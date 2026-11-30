@@ -1,0 +1,16 @@
+{
+	"name": "@pf/identity",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"dependencies": {
+		"@pf/db": "workspace:*",
+		"@pf/kernel": "workspace:*",
+		"drizzle-orm": "0.45.4"
+	},
+	"devDependencies": {
+		"@pf/testkit": "workspace:*"
+	}
+}
