@@ -8,7 +8,7 @@ import type {
 	Result,
 	Uuid,
 } from "@pf/kernel";
-import type { RevokeScope } from "../../domain/session.ts";
+import type { RevokeScope } from "../../domain/session";
 import type { SessionRepository } from "../../port/session-repository.ts";
 
 export type RevokeInput = {

@@ -1,11 +1,9 @@
 // 사용자 쓰기 포트 — identity.user_account 를 바꾼다. 모든 메서드가 트랜잭션을 첫 인자로 받는다.
 import type { TxContext } from "@pf/db";
 import type { Instant } from "@pf/kernel";
-import type {
-	DisplayName,
-	UserAccount,
-	UserId,
-} from "../domain/user-account.ts";
+import type { DisplayName } from "../domain/display-name";
+import type { UserAccount } from "../domain/user-account";
+import type { UserId } from "../domain/user-id";
 import type { GithubProfile } from "./github-client.ts";
 
 export interface UserRepository {

@@ -1,15 +1,19 @@
-// 세션 읽기 포트 — 인증 조회 예외(X4)로 identity.session 과 identity.user_account 를 함께 읽는다.
-// 읽기 전용이라 트랜잭션을 받지 않는다.
-import type { Session, TokenHash } from "../domain/session.ts";
-import type { UserAccount } from "../domain/user-account.ts";
+import type { Session } from "../domain/session";
+import type { TokenHash } from "../domain/token-hash";
+import type { UserAccount } from "../domain/user-account";
 
-/** 익명 세션은 사용자가 없으므로 user 는 null 이다. */
+/** 세션과 그 소유 사용자. 익명 세션이거나 사용자 행이 없으면 `user` 는 null 이다. */
 export type SessionWithUser = {
 	readonly session: Session;
 	readonly user: UserAccount | null;
 };
 
+/** 세션 읽기 포트. 오류는 `AppError` 를 던진다. */
 export interface SessionLookup {
-	findByTokenHash(hash: TokenHash): Promise<Session | null>;
+	/**
+	 * 토큰 해시로 세션과 사용자를 찾는다. 없으면 null 이다.
+	 * 만료 여부는 판정하지 않는다 — 호출자(usecase)가 `now` 로 판정한다.
+	 * 로그인 세션인데 사용자 행이 없으면 세션과 `user: null` 을 돌려준다.
+	 */
 	findWithUserByTokenHash(hash: TokenHash): Promise<SessionWithUser | null>;
 }

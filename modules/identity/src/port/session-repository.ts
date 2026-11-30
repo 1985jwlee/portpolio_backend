@@ -1,21 +1,25 @@
-// 세션 쓰기 포트 — identity.session 을 바꾼다. 모든 메서드가 트랜잭션을 첫 인자로 받는다.
-import type { TxContext } from "@pf/db";
 import type { Instant } from "@pf/kernel";
-import type { RevokeScope, Session, SessionId } from "../domain/session.ts";
+import type { Session } from "../domain/session";
+import type { SessionId } from "../domain/session-id";
 
+/**
+ * 세션 쓰기 포트. 오류는 `AppError` 를 던진다(kernel 포트 관례).
+ * 메서드 이름이 `insert` 가 아니라 `add` 인 것은 의도다 — B11-write 가 어댑터 밖의 `.insert(` 호출을 위반으로 잡는다.
+ */
 export interface SessionRepository {
-	insert(tx: TxContext, session: Session): Promise<void>;
-	/** 마지막 사용이 intervalMs 이상 지났을 때만 갱신한다. 갱신했으면 true. */
+	/**
+	 * 새 세션을 저장한다. `token_hash` 또는 id 가 이미 있으면 `ConflictError`, 일시 장애면 `TransientError` 를 던진다.
+	 */
+	add(session: Session): Promise<void>;
+
+	/**
+	 * `last_seen_at <= now - intervalMs` 이고 `expires_at > now` 인 세션만 마지막 사용을 `now` 로, 만료를 `newExpiresAt` 로 갱신한다.
+	 * 갱신했으면 true, 조건에 안 맞거나 세션이 없으면 false 다(오류가 아니다).
+	 */
 	touchIfStale(
-		tx: TxContext,
 		id: SessionId,
 		now: Instant,
-		newExpiry: Instant,
+		newExpiresAt: Instant,
 		intervalMs: number,
 	): Promise<boolean>;
-	expireNow(tx: TxContext, id: SessionId, now: Instant): Promise<boolean>;
-	/** 범위의 활성 세션을 만료시키고 개수를 돌려준다. */
-	expireWhere(tx: TxContext, scope: RevokeScope, now: Instant): Promise<number>;
-	/** --dry-run 용 — 바꾸지 않고 개수만 센다. */
-	countActive(tx: TxContext, scope: RevokeScope, now: Instant): Promise<number>;
 }

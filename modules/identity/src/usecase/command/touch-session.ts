@@ -1,21 +1,21 @@
-// 세션 갱신(S2-1) — 마지막 사용 시각과 만료를 미룬다. 갱신했으면 true.
-// 스켈레톤: execute 본문은 아직 없다.
-import type { UnitOfWork } from "@pf/db";
-import type { AppError, CommandHandler, Result } from "@pf/kernel";
-import type { SessionId } from "../../domain/session.ts";
-import type { SessionRepository } from "../../port/session-repository.ts";
-import type { SessionPolicy } from "../../service/session-policy.ts";
-
-export type TouchSessionInput = { readonly sessionId: SessionId };
+import type { AppError, Clock, CommandHandler, Result } from "@pf/kernel";
+import type { SessionId } from "../../domain/session-id";
+import type { SessionRepository } from "../../port/session-repository";
+import type { SessionPolicy } from "../../service/session-policy";
+import { captureAppError } from "../capture-app-error";
 
 export type TouchSessionDeps = {
-	readonly uow: UnitOfWork;
-	readonly sessions: SessionRepository;
+	readonly repository: SessionRepository;
 	readonly policy: SessionPolicy;
+	readonly clock: Clock;
 };
 
+/**
+ * 세션의 마지막 사용·만료를 옮긴다. 갱신했으면 true, 간격이 안 찼거나 이미 만료·부재면 false 다.
+ * 오류는 `Err` 로 돌려준다 — 호출자(가드)가 경고 로그만 남기고 요청은 계속한다(F10 §6).
+ */
 export class TouchSession
-	implements CommandHandler<TouchSessionInput, boolean, unknown>
+	implements CommandHandler<{ readonly sessionId: SessionId }, boolean>
 {
 	readonly #deps: TouchSessionDeps;
 
@@ -23,10 +23,19 @@ export class TouchSession
 		this.#deps = deps;
 	}
 
-	async execute(
+	execute(
 		_ctx: unknown,
-		_input: TouchSessionInput,
+		input: { readonly sessionId: SessionId },
 	): Promise<Result<boolean, AppError>> {
-		throw new Error("not implemented: S2-1 TouchSession.execute");
+		const { repository, policy, clock } = this.#deps;
+		const now = clock.now();
+		return captureAppError(() =>
+			repository.touchIfStale(
+				input.sessionId,
+				now,
+				policy.expiresAtFrom(now),
+				policy.touchIntervalMs,
+			),
+		);
 	}
 }
