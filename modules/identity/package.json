@@ -6,6 +6,11 @@
 		".": "./src/index.ts"
 	},
 	"dependencies": {
-		"@pf/kernel": "workspace:*"
+		"@pf/db": "workspace:*",
+		"@pf/kernel": "workspace:*",
+		"drizzle-orm": "0.45.4"
+	},
+	"devDependencies": {
+		"@pf/testkit": "workspace:*"
 	}
 }
