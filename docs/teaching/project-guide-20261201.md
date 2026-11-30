@@ -65,6 +65,8 @@ Bun 1.4.4(`.bun-version` 고정) 워크스페이스. 모듈 경계는 `bun run a
 | 앱 설정 스키마 | `mergeSchemas(baseSchema, defineSchema({...}), [교차 규칙])` | 교차 규칙은 필드 오류가 없을 때만 돈다. 오류는 값 없이 이름만 담은 `ConfigError`, 종료 코드는 `exitCodeFor`(설정 오류 전용 78) |
 | 비밀 필드 | `field.*({ secret: true })` | 비밀에는 기본값 금지 — 타입(오버로드)과 `build` 런타임 가드 **둘 다**. 오버로드 순서가 틀리면 `SecretString` 이 `string` 으로 추론된다 |
 | `.env` 가 필요한 명령 | `bun --env-file=.env <명령>` | 루트에서 도는 `bun test`·`bun <파일>` 은 `.env` 를 읽지 않는다. `[test] preload` 를 넣으면 `scripts/bunfig-env.test.ts` D2 가 빨개진다 |
+| `bun run check` 에 검사 추가 | 루트 `package.json` 의 `check` 문자열 끝에 `&& bun run <검사>` | 지금 `check` 는 `lint && typecheck` 뿐이고 `bun test`·`arch` 는 들어 있지 않다 — 둘은 CI 잡이 따로 돈다 |
+| 라이선스 문구 | `README.md` 의 `## 라이선스` 절과 `scripts/check-license.test.ts` 의 허용 목록을 같이 | 한쪽만 고치면 AC-032 시험이 빨개진다 |
 | 시간·난수 직접 호출 금지 범위 | `scripts/check-purity.ts` 의 `TIME_RANDOM_MEMBERS` 에 `[객체, 속성]` 추가 + `check-purity.test.ts` 양·음성 | `Temporal.Now.*` 는 잡는다. 구조분해·별칭(`const d = Date; d.now()`, `{ Now } = Temporal`)은 **여전히 못 잡는다** — 판정 함수(`timeRandomMember`)와 AST 분기를 고쳐야 한다 |
 
 ### 3-2. 오류·도메인 기반(kernel)
@@ -110,6 +112,12 @@ Bun 1.4.4(`.bun-version` 고정) 워크스페이스. 모듈 경계는 `bun run a
 | swc 버전 변경 | 루트 `package.json` 의 `@swc/core` | 누적 동작이 생기면 span 보정 가드를 이전 버전에서처럼 재증명 |
 | Windows 에서 `@swc/core` 로드 실패 | 환경변수 `SWC_NATIVE_BINDING_CACHE`(본인 소유·타 사용자가 교체 못 하는 절대 경로), `docs/design/02-dev-environment.md` §3 | |
 | 경로 구분자 문제 | `arch.ts` 의 `enumerateSources`·`readDeclarations` | `/` 로 통일 |
+| 그래프 규칙(B1~B14) 추가·수정 | `.dependency-cruiser.cjs` 의 `forbidden` 배열(규칙 `name` = 위반 ID) | 위반 픽스처(`scripts/fixtures/arch/violating/…`) + `arch.test.ts` 의 기대 줄 + `docs/design/01-repository-structure.md` §5 표 한 줄을 **함께**. 하나라도 빠지면 `arch.test.ts` 의 T4 가 잡는다 |
+| 모듈이 어댑터를 노출하는 길 | `B4-deep-compose`, `B6-adapter` | `index.ts` 는 어댑터를 재노출하지 않는다(B6). 조립 루트만 `adapter/` 를 깊은 경로로 임포트 |
+| 검사 루트·열거 확장자 | `scripts/arch.ts` 의 `ROOTS`(`apps`·`modules`·`packages`·`scripts`·`test`)와 glob | 루트가 모두 존재해야 한다. 실저장소 검사에서 뺄 경로는 `.dependency-cruiser.cjs` 의 `options.exclude`(열거도 같은 제외를 읽는다) |
+| 위반 픽스처가 lint·typecheck 를 깨뜨림 | `biome.json` 의 `!scripts/fixtures`, `scripts/tsconfig.json` 의 `exclude: ["fixtures/**"]` | 의도적 위반 파일이라 **두 곳 모두**에서 빠져야 한다 |
+| B11 면제 경로 | `scripts/check-purity.ts` 의 `B11_WRITE_EXEMPT` | DB 를 건드리지 않는 곳의 같은 이름 메서드(`Map.delete`·`cipher.update`)를 **경로로** 막는다 — 면제 경로(testkit 포함)의 실제 DB 쓰기는 자동 가드가 없다 |
+| Biome·dependency-cruiser·`@swc/core` 를 올릴 때 | 루트 `package.json`(현재 Biome 2.6.8·dependency-cruiser 18.7.2·`@swc/core` 1.16.22, 전부 정확 고정) | 올린 뒤 포매터 줄바꿈 모양을 다시 열거하는 수단은 없다(TD-3 m-3). `arch.test.ts` T8 과 비공허성 가드가 첫 신호. TS 7.1+ 와 dependency-cruiser 18.8+ 가 호환되면 swc 를 계속 둘지 다시 본다 |
 | 포트 종류 선언 | `modules/<m>/port-kinds.json` | `kind` 는 `write`·`read`·`none`. 표를 건드리면 `none` 금지, `tables` 는 `<스키마>.<표>`. **`none` 은 `tables: []` 만**이고 방향 검사(B3)를 면제받는다 |
 | 다른 모듈 표를 읽는 포트 | `modules/cqrs-exceptions.json` 에 행(X4 등) | 정본은 `docs/design/phases/00-platform-evolution.md` §2.4 |
 
@@ -122,6 +130,8 @@ Bun 1.4.4(`.bun-version` 고정) 워크스페이스. 모듈 경계는 `bun run a
 | 잡·DB 버전·헬스체크·타임아웃 | `.github/workflows/ci.yml`(모든 잡 `timeout-minutes: 15` — 성능 게이트가 아니라 매달림 검출) | `integration` 의 `TEST_DATABASE_URL` 비밀번호는 버려지는 클러스터 값이라 비밀이 아니다 |
 | 액션 버전 | `ci.yml`·`.github/actions/setup-bun/action.yml` 의 `uses:` 커밋 SHA 와 뒤 주석 버전 | 입력 이름이 바뀌었는지 그 태그의 `action.yml` 대조 |
 | 보안 6규칙 | 일회성 점검이었고 시험으로 남아 있지 않다 | 자동화하려면 별도 작업 |
+| `.claude/verification.json` | 파이프라인이 자동으로 돌리는 검증 목록 | `audit`·`migration:immutable`·`test:integration` 이 아직 없다(`.claude/**` 는 런 중 수정 금지라 사람이 한다) |
+| 필수 상태 검사 | GitHub 브랜치 보호 | 새 잡(`roles` 등)이 필수 검사에 올라 있는지 사람이 확인 |
 | 분류·역할·계약 | `check:classification`(schema.ts 가 있는 모듈의 모든 열이 보호 등급 맵에 있어야 함), `check:roles`, `check:contract-version`, `check:isolated`, `check:migration-isolation` | |
 
 ### 3-6. 기동·종료·암호화·로그(`packages/infra`, `modules/observability`)
@@ -132,7 +142,10 @@ Bun 1.4.4(`.bun-version` 고정) 워크스페이스. 모듈 경계는 `bun run a
 | 기동 단계(phase) 추가 | 앱 `compose/` 의 `build()` | 오름차순 시작·내림차순 정지, 같은 phase 는 build 순서 |
 | 암호화 키 추가·회전 | `FIELD_KEYS`(JSON `{ active, keys }`), `keyring.ts` | 키는 32바이트 base64(44자), 새 `active` 는 `keys` 안에 있어야 한다 |
 | 로그 마스킹 | `modules/observability/src/redactor.ts` 의 `DENY_KEYS`·`VALUE_PATTERNS` | 패턴 순서 유지. 오탐은 목록에 함께 적는다 |
-| 계약 lock·마이그레이션 격리 | `scripts/check-contract-version.ts`, `scripts/check-migration-isolation.ts` | |
+| 계약 패키지 변경 | 그 패키지 `package.json` 버전을 올린 뒤 `bun scripts/check-contract-version.ts --update` | 서식만 바꿔도 내용 해시가 바뀌므로 버전을 올려야 한다. 내용이 바뀌었는데 버전이 안 오른 패키지의 lock 은 `--update` 가 쓰지 않는다(위반을 지우지 않게) |
+| 새 모듈의 마이그레이션·분류 | `modules/<m>/migrations/` + `adapter/postgres/classification.ts` + `packages/db/roles.json` | 한정 이름은 자기 스키마만. `scripts/check-migration-isolation.ts` 가 남의 스키마 참조를 막는다 |
+| 장애 주입점 추가 | `packages/testkit/src/fault-points.ts` | 운영 모듈이 가진 문자열 사본과 일치하는 시험도 갱신 |
+| Postgres 전달의 `NOTIFY` 위치 | `postgres-event-transport.ts` 의 `publish` | 옮기려면 `notify` 호출을 지우고 `ReceiveMessage` 가 쓰게 한다(계획 G-14) |
 | 시험 도구 | `packages/testkit/src` | **제품 소스로 취급**돼 B9-env 대상이다 — `TestDb` 같은 도구는 환경변수를 직접 읽지 않고 URL 을 인자로 받는다 |
 
 L3(DB 필요) 시험은 로컬에서 직접 돌리려면 `bun run compose:up`(호스트 포트 55432) 후 `bun run db:migrate`. 로컬 compose 점검의 사람 확인은 WSL2 + Docker 로 TD-8 8-8 에서 실측해 닫혔다.
@@ -194,7 +207,56 @@ L3(DB 필요) 시험은 로컬에서 직접 돌리려면 `bun run compose:up`(�
 
 ---
 
-## 6. 생각해 볼 질문
+## 6. 앞으로 작성하거나 고칠 때 먼저 할 일 (인계, 현재 기준)
+
+옛 문서들이 "다음에 이걸 하라"고 적어 둔 것 중 **지금도 열려 있는 것**만 남겼다. 이미 닫힌 것(`insert` 개명, `Temporal.Now` 금지, `@pf/kernel` 의존 선언 규약, `check-purity` 의 AST 교체, DV-008 행 깨짐, 관리 역할 compose 실측 등)은 `tech-debt.md` 의 닫힌 항목에 있다. 열린 부채의 담당·기한·완료 판정은 `docs/domains/tech-debt.md` 가 정본이니 아래는 **길잡이**다.
+
+### 6-1. 사용자가 정할 것 (코드가 정하지 못하는 결정)
+
+- **`DisplayName` 의 서식 문자 범위**(리뷰 m1): `modules/identity/src/domain/display-name.ts` 는 `\p{Cc}`(제어문자)만 거부해 RLO(`U+202E`)·ZWSP(`U+200B`) 같은 서식 문자가 통과한다. `/[\p{Cc}\p{Cf}]/u` 로 넓히면 ZWJ 이모지(가족 이모지 등)도 막힌다. 어디까지 막을지는 사용자가 정한다 — 정한 뒤 `display-name.test.ts` 에 경계 시험을 같이.
+- **`SESSION_TTL_DAYS` 상한**(J3): `SessionPolicy.create` 는 하한(1 이상 정수)만 검사한다. 1e8일 이하는 사실상 영구 세션이고, 1e12일이면 만료 시각이 `NaN` 이라 요청마다 새 세션이 발급된다(영구 세션은 안 생긴다 — fail-closed). 상한을 둘지는 운영 결정이다.
+- **`token-hash.test.ts` 의 `직접 작성 끝` 세 곳 확인**(m2): 닫는 표기를 AI 가 블록 범위를 추정해 달았다(현재 `// 직접 작성(H)` 3개 ↔ `// 직접 작성 끝` 3개). **블록 범위가 맞는지 사용자가 확인해야** CLAUDE.md §3 의 "누가 썼는지" 구분이 맞는다.
+- **`pf_gateway_ro` 의 `user_account` 권한**(TD-10 10-11): gateway 가 세션을 해석하게 되기 전에 정한다.
+- **`SessionRepository` 의 tx 인자 일관성**: `add`·`touchIfStale` 은 tx 가 없고 이후 메서드는 있다(DV-038 ↔ S2-1). UoW 안으로 들어오는 첫 usecase 가 생기면 그 둘을 어떻게 할지(§4-2).
+
+### 6-2. 다음 구현 전에 열어 볼 것
+
+| 하려는 작업 | 먼저 볼 것 |
+|---|---|
+| `PgSessionRepository` 구현(S2-1 경계 ④) | 가짜 저장소가 실제 SQL 의미와 맞는지는 **같은 계약 스위트 `sessionStoreContract` 를 실제 Postgres 에서 통과**해야 증명된다(`test/support/`). `bytea` 반환형이 `Uint8Array` 인지(H 후보), `schema.ts` 의 `bytea` customType, 유일 위반(23505) 매핑 → `ConflictError`, 일시 장애 → `TransientError`. 그 전엔 "DB 에 토큰 원문이 없음"이 가짜 저장소 직렬화 검색(L2 근사)뿐이다 |
+| 어댑터가 표를 건드리는 모든 구현 | `kind: "none"` 포트의 어댑터가 `schema.ts` 표를 임포트하지 않는지 대조하는 검사를 먼저(TD-6·TD-10 10-6) |
+| `request_key` 에 처음 쓰기 | `jsonbObject` 로 교체(TD-10 10-12) |
+| `HmacOAuthStateCodec`(S2-3) | `.update` 를 피하는 구현(TD-10 10-1) |
+| `UpdateProfile`(S2-3) | `Idempotency-Key` 필수인데 멱등 장치(`IdempotencyStore`) 담당 행이 11 plan 에 없다(10-7) |
+| 라우트 조립(S2-2) | `Me.writeLocked` 의 출처(10-9), `SessionPolicy.create` 의 `Err` 를 기동 실패로(10-4), `ADMIN_GITHUB_IDS`→`AdminPolicy` 변환 지점 하나(10-5) |
+| 새 오류 종류(402·202·422 등) | `AppErrorKind` 는 닫힌 집합이라 추가 = 공개 표면 변경이다(TD-7 7-4) — `APP_ERROR_TABLE` 행·클래스·`index.ts` 열거 시험 + 계약 버전 |
+| 오류를 JSON·로그로 내보내기 | 직렬화 경계의 판별은 `kind` 가 아니라 `name`·`code` 다. 오류 JSON 에 `message`·`cause`·`kind` 가 **없고**, 로그의 `err.kind` 는 `modules/observability/src/error-fields.ts` 가 따로 만든다(TD-7 7-5). 설계의 `github_rejected`(502) 는 16 §6.5 순서도와 충돌한다(7-9) |
+| 이벤트 payload 의 `Instant` | JSON 왕복 뒤에는 문자열이다. DB `now()` 컬럼과 섞이는 자리에서 변환 지점을 정한다(TD-7 7-6) |
+| 설계 문서의 오류 이름·상태 | kernel 표와 기계로 대조하는 장치가 없다(7-10) |
+| 새 `ProcessEnvSource` 소비자 | `ProcessEnvSource` 가 공개돼 있어 모듈이 B9(`process.env` 직접 읽기 금지)을 우회할 수 있다 — 조립 루트만 써야 한다. 첫 실제 `main.ts` 가 생기면 B1~B3 시험을 샘플 스키마가 아니라 실제 앱으로 재구성 |
+| 종료 코드 78 | compose 의 `restart: unless-stopped` 를 멈추지 못한다 — 설정 오류가 재시작 루프가 되지 않게 배포 쪽(S8-6)에서 다룬다 |
+| 마이그레이션 | drizzle-kit 저널 공백 2칸 ↔ Biome 탭 충돌(8-5), 잠금 대기 상한 없음(8-6), `assertUpToDate` 없음(8-2) — 첫 모듈 마이그레이션을 추가하는 사람이 열어 본다 |
+| 정규식·AST 한계를 더 줄이기 | `const p = process; p.env.X`·`{ Now } = Temporal`·`const d = Date; d.now()` 는 AST 로도 안 잡힌다. 닫으려면 별칭 추적이 필요하고 그래프 규칙 `B9-process-import` 와 비용이 겹치는지부터 본다 |
+
+### 6-3. 실행·환경 쪽 사람 몫
+
+- 이 호스트에서 `arch` 가 돌아가게 하려면 `SWC_NATIVE_BINDING_CACHE` 설정(§3-4) — 안 되면 CI 가 정본.
+- 로컬 DB(L3): `bun run compose:up` → `bun run db:migrate`(종료 0, 78 아님) → 필요하면 `bun run test:integration`. 첫 확인 목록(`dev` 의 `/readyz`·`/healthz`, SIGTERM 시 `readyz` 503 먼저 + phase 역순 정지, postgres 정지 시 `readyz` 503·`healthz` 200, `db:seed` 의 운영 거부)은 한 번에 훑는 용도다.
+- 실패 시 먼저 의심할 곳: `infra/compose/init/01-roles.sh`(실제 postgres entrypoint 안에서 도는 셸 — `source`·서브셸의 `set -eu`·`psql` 기본값), CI `integration` 이 빨가면 `PostgresEventTransport` 시험과 `roles.json` 적용 단계.
+
+---
+
+## 7. 더 학습하면 좋은 개념
+
+- **TypeScript**: project references/`tsc -b`(TS6310 의 배경), `types` 자동 포함(TS 5.x 는 `@types` 를 전부, 6 이상은 빈 목록), 판별 유니온, `satisfies` 대 타입 주석, `new.target`, 오버로드와 `NoInfer`, 구조적 타입 시스템, `#private` 대 TS `private`.
+- **Bun·환경**: `.env` 자동 로드와 `--env-file`, gitignore 의 순서 규칙(뒤가 앞을 이김), `sysexits` `EX_CONFIG`(78), Docker secrets 의 `_FILE` 관례(공식 postgres 이미지는 `NAME`·`NAME_FILE` 동시 지정을 오류로 보지만 이 저장소는 `NAME` 우선 + 경고 — 규약이 다르다는 사실만 기억).
+- **Postgres**: 트랜잭션 로컬 설정(`set_config(…, true)` 대 `SET LOCAL`), advisory lock(세션 단위라 같은 연결에서 풀어야 함), 카탈로그 질의(`pg_namespace`·`pg_depend`·`pg_extension`)로 "누구 것인가" 판별, SQLSTATE(`23505` 유일·`23514` CHECK·`40001`/`40P01` 재시도 — 메시지 문구보다 안정적), `jsonb` 이중 직렬화(ORM 과 드라이버가 둘 다 JSON 화하면 객체가 문자열 스칼라가 된다, DV-034), `aclitem` 텍스트 모양(`피부여자=권한/부여자`, PUBLIC 은 피부여자 빈 문자열).
+- **구조**: 포트와 어댑터(헥사고날), CQRS 포트 분리와 B3, `UnitOfWork` 와 tx 전달(암묵 전역이 아니라 인자로), `AsyncLocalStorage`(비동기 사슬을 따라가는 저장소 — 중첩 판정), Result 패턴.
+- **검사·시험**: 텍스트 매칭 대 AST(구조를 물으면 AST), 비공허성(vacuity) 가드(대상을 하나도 안 봤으면 실패), 정규식의 전방 탐색·이차 복잡도, 변이 검증(규칙을 하나씩 지워 시험이 빨개지는지), **대조군이 있는 시험**("안 보인다"를 증명하려면 "보이는 경우"가 같은 방법으로 보임을 먼저 증명 — `.env` 차단 D1·D2, 관찰 수단이 위반을 구별함을 상시 증명), 회귀 시험의 방향("통과한다"가 아니라 "고치기 전에는 실패한다"), 시험 등급 L1~L4(`.claude/agent-rules/pipeline-verification/01-grades.md`), 마이그레이션 불변성.
+
+---
+
+## 8. 생각해 볼 질문
 
 1. `FileBackedEnvSource.lookup` 이 `NAME` 이 있으면 `NAME_FILE` 을 읽지 않는 이유와, 그 결과 `bothSet` 이 어떻게 만들어지는가?
 2. `field.int({ secret: true })` 를 변수에 담아 넘기면 타입 검사는 통과한다. 이때 어느 코드가 언제 막고, 그 가드를 지우면 비밀은 어디로 나가는가?
@@ -203,3 +265,11 @@ L3(DB 필요) 시험은 로컬에서 직접 돌리려면 `bun run compose:up`(�
 5. `migration.test.ts` 가 `events` 마이그레이션도 적용하는 이유를 `runMigrations` 의 권한 단계와 `roles.json` 으로 설명할 수 있는가?
 6. `new NotFoundError()` 와 `new NotFoundError({ message: "없다" })` 의 `JSON.stringify` 결과는 같은가, 같다면 왜 그렇게 만들었는가?
 7. `Date` 두 개를 담은 `ValueObject` 가 같은 시각이어도 `equals` 가 `false` 인 이유와 고치는 자리는?
+8. `validatePoolSize` 를 `withMigrationLock` 안으로 옮기면 무엇이 달라지는가? (잠금을 쥔 뒤에 거절하게 되고, 이미 연결 하나를 예약했다.)
+9. 새 모듈의 저널에 `when` 이 앞 항목과 같은 항목을 넣으면 `db:migrate` 와 `migration:immutable` 은 각각 어떻게 반응하는가?
+10. 누군가 루트 `bunfig.toml` 에 `[test] preload` 를 넣으면 어느 시험이 왜 빨개지고, 고치는 올바른 방향은 무엇인가?
+11. 새 앱 `apps/<이름>` 을 더할 때 `biome.json` 허용 목록·`references`·`package.json` 중 하나를 빠뜨리면 `bun run check` 는 실패하는가, 조용히 통과하는가?
+12. `check-purity` 를 AST 로 바꿔도 `const p = process; p.env.X` 가 안 잡힌다. 닫으려면 무엇이 더 필요하고, 그 비용이 그래프 규칙 `B9-process-import` 와 겹치는가?
+13. 테스트 도구(`testkit`)의 실제 DB 쓰기를 B11 이 못 본다(면제 경로) — 그 대가를 어떤 장치(별도 경로 규칙, 리뷰 체크)로 메울 것인가?
+14. **인계**는 왜 목록이 아니라 규칙으로 써야 하는가? 이 저장소의 어떤 사건이 그 근거인가? (§2 의 `audit-writer.test.ts` 사례)
+15. 첫 영향분석(P-1)과 재분석(P-3)은 각각 "무엇을 놓쳤는가"가 어떻게 다른가? 되돌릴 수 있는가가 사용자의 선택(재계획 대 인계)을 어떻게 갈랐는가?
