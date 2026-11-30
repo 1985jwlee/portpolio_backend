@@ -1,5 +1,5 @@
 // B3(CQRS) 판정 — 그래프 간선과 선언을 받아 위반을 돌려주는 순수 함수다(파일을 읽지 않는다).
-// 포트의 종류(쓰기/읽기)는 파일명이 아니라 그 포트가 건드리는 스키마 표로 정하고,
+// 포트의 종류(쓰기/읽기)는 파일명이 아니라 그 포트가 건드리는 스키마 표로 정하고(표를 건드리지 않는 포트는 none),
 // 그 선언을 modules/<m>/port-kinds.json 에 둔다(docs/design/01-repository-structure.md §5 B3).
 // S1-5 는 선언의 형식·정합과 usecase 방향까지 본다. 어댑터가 실제로 건드리는 표와 선언의 대조는
 // 첫 모듈 스키마 작업(S2-1)이 이어받는다. 실행은 `bun run arch` 로만 한다(scripts/arch.ts).
@@ -30,7 +30,7 @@ export const CQRS_RULE_IDS: readonly string[] = [
 const EXCEPTIONS_PATH = "modules/cqrs-exceptions.json";
 const USECASE_PATH = /^modules\/([^/]+)\/src\/usecase\/(command|query)\//;
 
-type Kind = "write" | "read";
+type Kind = "write" | "read" | "none";
 type PortDecl = { readonly kind: Kind; readonly tables: readonly string[] };
 type PortEntry = PortDecl | "broken";
 type Exception = { readonly reader: string; readonly schemaObject: string };
@@ -109,8 +109,14 @@ function parsePortDecl(raw: unknown): PortDecl | string {
 		return "포트 선언은 { kind, tables } 객체여야 한다";
 	}
 	const { kind, tables } = raw;
-	if (kind !== "write" && kind !== "read") {
-		return 'kind 는 "write" 또는 "read" 여야 한다';
+	if (kind !== "write" && kind !== "read" && kind !== "none") {
+		return 'kind 는 "write"·"read"·"none" 중 하나여야 한다';
+	}
+	if (kind === "none") {
+		// none 은 DB 표를 건드리지 않는 포트다 — 표를 적을 수 있으면 읽기·쓰기 검사를 피하는 문이 된다.
+		return Array.isArray(tables) && tables.length === 0
+			? { kind, tables: [] }
+			: "kind none 은 tables 가 빈 배열이어야 한다";
 	}
 	if (
 		!Array.isArray(tables) ||
@@ -130,6 +136,9 @@ function checkPortSemantics(
 	decl: PortDecl,
 	exceptions: readonly Exception[],
 ): ArchViolation[] {
+	if (decl.kind === "none") {
+		return [];
+	}
 	const violations: ArchViolation[] = [];
 	const writeSchema = module;
 	const readSchema = `${module}_read`;

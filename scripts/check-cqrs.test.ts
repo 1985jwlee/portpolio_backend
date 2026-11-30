@@ -170,7 +170,42 @@ describe("선언 정합 (B3-declaration)", () => {
 	test("kind 가 write·read 가 아니면 위반이다", () => {
 		expect(
 			reasons(decl({ "src/port/w.ts": { kind: "rw", tables: ["m.a"] } })),
-		).toEqual(['kind 는 "write" 또는 "read" 여야 한다']);
+		).toEqual(['kind 는 "write"·"read"·"none" 중 하나여야 한다']);
+	});
+
+	// none 포트 — DB 표를 건드리지 않는 포트(토큰·해시·외부 API 등). 선언한 포트 파일이 검사 결과에 있어야 한다.
+	const NONE_PORT = "modules/m/src/port/n.ts";
+	const withNone = (nonePort: unknown, over: Partial<CqrsInput> = {}) =>
+		input({
+			declarations: new Map([["m", { ports: { "src/port/n.ts": nonePort } }]]),
+			files: new Set([NONE_PORT, COMMAND, QUERY]),
+			...over,
+		});
+
+	test("none 포트는 tables 가 빈 배열이면 위반이 아니다", () => {
+		expect(labels(withNone({ kind: "none", tables: [] }))).toEqual([]);
+	});
+
+	test("none 포트가 표를 선언하면 위반이다 — none 이 표를 숨기는 문이 되면 안 된다", () => {
+		expect(reasons(withNone({ kind: "none", tables: ["m.entry"] }))).toEqual([
+			"kind none 은 tables 가 빈 배열이어야 한다",
+		]);
+	});
+
+	test("command 와 query 가 모두 none 포트를 임포트해도 위반이 아니다", () => {
+		expect(
+			labels(
+				withNone(
+					{ kind: "none", tables: [] },
+					{
+						edges: [
+							{ from: COMMAND, to: NONE_PORT },
+							{ from: QUERY, to: NONE_PORT },
+						],
+					},
+				),
+			),
+		).toEqual([]);
 	});
 
 	test("tables 가 비었거나 문자열이 아니면 위반이다", () => {

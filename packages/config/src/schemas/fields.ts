@@ -7,6 +7,7 @@ export const fields = Object.freeze({
 	PUBLIC_ORIGIN: field.url(),
 	SESSION_COOKIE_NAME: field.string({ default: "__Host-sid" }),
 	COOKIE_SECURE: field.bool({ default: true }),
+	SESSION_TTL_DAYS: field.int({ default: 7 }),
 	GITHUB_CLIENT_ID: field.string(),
 	GITHUB_CLIENT_SECRET: field.string({ secret: true }),
 	GITHUB_REDIRECT_URI: field.url(),

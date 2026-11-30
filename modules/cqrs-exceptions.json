@@ -1,0 +1,14 @@
+{
+	"exceptions": [
+		{
+			"id": "X4",
+			"reader": "modules/identity/src/port/session-lookup.ts",
+			"schemaObject": "identity.session"
+		},
+		{
+			"id": "X4",
+			"reader": "modules/identity/src/port/session-lookup.ts",
+			"schemaObject": "identity.user_account"
+		}
+	]
+}

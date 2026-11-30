@@ -7,6 +7,7 @@
 		"@pf/config": "workspace:*",
 		"@pf/db": "workspace:*",
 		"@pf/events": "workspace:*",
+		"@pf/identity": "workspace:*",
 		"@pf/infra": "workspace:*",
 		"@pf/kernel": "workspace:*",
 		"@pf/observability": "workspace:*",

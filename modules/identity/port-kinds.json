@@ -1,0 +1,20 @@
+{
+	"ports": {
+		"src/port/session-repository.ts": {
+			"kind": "write",
+			"tables": ["identity.session"]
+		},
+		"src/port/session-lookup.ts": {
+			"kind": "read",
+			"tables": ["identity.session", "identity.user_account"]
+		},
+		"src/port/user-repository.ts": {
+			"kind": "write",
+			"tables": ["identity.user_account"]
+		},
+		"src/port/token-generator.ts": { "kind": "none", "tables": [] },
+		"src/port/token-hasher.ts": { "kind": "none", "tables": [] },
+		"src/port/github-client.ts": { "kind": "none", "tables": [] },
+		"src/port/oauth-state-codec.ts": { "kind": "none", "tables": [] }
+	}
+}

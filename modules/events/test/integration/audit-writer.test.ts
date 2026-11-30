@@ -28,6 +28,10 @@ import { adminUrl, ensureManagedRoles, sqlState } from "./support.ts";
 
 const SETUP_TIMEOUT_MS = 60_000;
 const MIGRATIONS = fileURLToPath(new URL("../../migrations", import.meta.url));
+// roles.json 이 identity 표도 적으니 권한 단계가 성립하려면 identity 스키마도 있어야 한다(TD-8 8-4) — 오늘의 db:migrate 와 같은 모듈 집합(이름순).
+const IDENTITY_MIGRATIONS = fileURLToPath(
+	new URL("../../../identity/migrations", import.meta.url),
+);
 const ROLES_JSON = new URL(
 	"../../../../packages/db/roles.json",
 	import.meta.url,
@@ -52,7 +56,10 @@ beforeAll(async () => {
 	// 실제 권한 명세(packages/db/roles.json)를 그대로 적용한다 — 시험이 명세와 갈라지지 않게.
 	const roles: unknown = JSON.parse(await Bun.file(ROLES_JSON).text());
 	const migrated = await runMigrations(pool, {
-		modules: [{ name: "events", folder: MIGRATIONS }],
+		modules: [
+			{ name: "events", folder: MIGRATIONS },
+			{ name: "identity", folder: IDENTITY_MIGRATIONS },
+		],
 		roles,
 	});
 	if (!migrated.ok) {

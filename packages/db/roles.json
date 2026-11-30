@@ -4,6 +4,19 @@
 		"events.audit_log": {
 			"pf_api_rw": ["SELECT", "INSERT"],
 			"pf_worker_rw": ["SELECT", "INSERT", "DELETE"]
+		},
+		"identity.user_account": {
+			"pf_api_rw": ["SELECT", "INSERT", "UPDATE", "DELETE"],
+			"pf_worker_rw": ["SELECT", "INSERT", "UPDATE", "DELETE"]
+		},
+		"identity.session": {
+			"pf_api_rw": ["SELECT", "INSERT", "UPDATE", "DELETE"],
+			"pf_worker_rw": ["SELECT", "INSERT", "UPDATE", "DELETE"],
+			"pf_gateway_ro": ["SELECT"]
+		},
+		"identity.request_key": {
+			"pf_api_rw": ["SELECT", "INSERT", "UPDATE", "DELETE"],
+			"pf_worker_rw": ["SELECT", "INSERT", "UPDATE", "DELETE"]
 		}
 	}
 }
