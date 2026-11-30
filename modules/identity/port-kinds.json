@@ -1,0 +1,14 @@
+{
+	"ports": {
+		"src/port/session-repository.ts": {
+			"kind": "write",
+			"tables": ["identity.session"]
+		},
+		"src/port/session-lookup.ts": {
+			"kind": "read",
+			"tables": ["identity.session", "identity.user_account"]
+		},
+		"src/port/token-generator.ts": { "kind": "none" },
+		"src/port/token-hasher.ts": { "kind": "none" }
+	}
+}

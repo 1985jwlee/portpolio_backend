@@ -75,6 +75,9 @@
       "dependencies": {
         "@pf/kernel": "workspace:*",
       },
+      "devDependencies": {
+        "@pf/testkit": "workspace:*",
+      },
     },
     "modules/observability": {
       "name": "@pf/observability",

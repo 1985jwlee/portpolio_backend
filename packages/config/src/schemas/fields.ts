@@ -7,6 +7,8 @@ export const fields = Object.freeze({
 	PUBLIC_ORIGIN: field.url(),
 	SESSION_COOKIE_NAME: field.string({ default: "__Host-sid" }),
 	COOKIE_SECURE: field.bool({ default: true }),
+	// 세션 수명(일). 1 이상의 정수 검증은 identity 의 SessionPolicy.create 가 한다.
+	SESSION_TTL_DAYS: field.int({ default: 7 }),
 	GITHUB_CLIENT_ID: field.string(),
 	GITHUB_CLIENT_SECRET: field.string({ secret: true }),
 	GITHUB_REDIRECT_URI: field.url(),

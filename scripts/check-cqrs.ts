@@ -3,6 +3,7 @@
 // 그 선언을 modules/<m>/port-kinds.json 에 둔다(docs/design/01-repository-structure.md §5 B3).
 // S1-5 는 선언의 형식·정합과 usecase 방향까지 본다. 어댑터가 실제로 건드리는 표와 선언의 대조는
 // 첫 모듈 스키마 작업(S2-1)이 이어받는다. 실행은 `bun run arch` 로만 한다(scripts/arch.ts).
+// S2-1 이 표 없는 보조 포트(토큰 생성·해시)의 형식을 `kind: "none"` 으로 확정했다 — 표를 건드리지 않는 포트에만 쓴다.
 import type { ArchViolation } from "./arch.ts";
 
 export type CqrsInput = {
@@ -30,7 +31,8 @@ export const CQRS_RULE_IDS: readonly string[] = [
 const EXCEPTIONS_PATH = "modules/cqrs-exceptions.json";
 const USECASE_PATH = /^modules\/([^/]+)\/src\/usecase\/(command|query)\//;
 
-type Kind = "write" | "read";
+// none — 표를 건드리지 않는 보조 포트. 방향(command·query) 제약이 없고 tables 는 비어 있다.
+type Kind = "write" | "read" | "none";
 type PortDecl = { readonly kind: Kind; readonly tables: readonly string[] };
 type PortEntry = PortDecl | "broken";
 type Exception = { readonly reader: string; readonly schemaObject: string };
@@ -109,8 +111,16 @@ function parsePortDecl(raw: unknown): PortDecl | string {
 		return "포트 선언은 { kind, tables } 객체여야 한다";
 	}
 	const { kind, tables } = raw;
-	if (kind !== "write" && kind !== "read") {
-		return 'kind 는 "write" 또는 "read" 여야 한다';
+	if (kind !== "write" && kind !== "read" && kind !== "none") {
+		return 'kind 는 "write"·"read"·"none" 중 하나여야 한다';
+	}
+	if (kind === "none") {
+		// 표를 선언하는 순간 none 이 B3 를 느슨하게 한다 — 표가 있으면 write·read 로 선언해야 한다.
+		const hasNoTables =
+			tables === undefined || (Array.isArray(tables) && tables.length === 0);
+		return hasNoTables
+			? { kind, tables: [] }
+			: 'kind "none" 포트는 tables 를 선언하지 않는다';
 	}
 	if (
 		!Array.isArray(tables) ||
@@ -130,6 +140,9 @@ function checkPortSemantics(
 	decl: PortDecl,
 	exceptions: readonly Exception[],
 ): ArchViolation[] {
+	if (decl.kind === "none") {
+		return [];
+	}
 	const violations: ArchViolation[] = [];
 	const writeSchema = module;
 	const readSchema = `${module}_read`;
@@ -244,6 +257,7 @@ function checkDirection(
 	decl: PortDecl,
 	exceptions: readonly Exception[],
 ): ArchViolation | undefined {
+	// none 은 어느 방향의 금지 kind 도 아니라 여기서 걸리지 않는다.
 	const forbiddenKind: Kind = direction === "command" ? "read" : "write";
 	if (decl.kind !== forbiddenKind) {
 		return undefined;

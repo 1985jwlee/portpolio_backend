@@ -106,11 +106,10 @@ classDiagram
         +value bigint
     }
     class TokenHash {
-        +bytes Uint8Array
+        +value Readonly~Uint8Array~
         +length 32
     }
     class RawSessionToken {
-        +value string
         +toString() string
         +reveal() string
     }
@@ -128,7 +127,6 @@ classDiagram
     ValueObject <|-- UserId
     ValueObject <|-- GithubId
     ValueObject <|-- TokenHash
-    ValueObject <|-- RawSessionToken
     ValueObject <|-- DisplayName
     ValueObject <|-- ActorKey
 
@@ -212,7 +210,7 @@ classDiagram
 ```
 
 - `Session`·`UserAccount` 는 불변 객체처럼 다룬다(메서드는 새 값을 돌려준다). `AggregateRoot.version` 은 identity 에서 **쓰지 않는다**(낙관적 버전 대상이 아니다, §3.5).
-- `RawSessionToken` 은 **어디에도 저장·로그하지 않는다.** `toString()` 은 `***` 로 마스킹하고 쿠키 설정 순간에만 `reveal()` 한다.
+- `RawSessionToken` 은 **어디에도 저장·로그하지 않는다.** `toString()`·`toJSON()` 은 `***` 로 마스킹하고 쿠키 설정 순간에만 `reveal()` 한다. 원문은 공개 필드가 아니고(`ValueObject` 를 상속하지 않는다 — 공개 `value` 가 있으면 `JSON.stringify`·`Bun.inspect` 로 샌다) `SessionRepository` 의 쓰기 메서드 이름은 `insert` 가 아니라 `add` 다(`check-purity` B11-write 가 어댑터 밖의 `.insert(` 호출을 잡는다 — DV-037).
 - `Actor` 계층은 00 §4 의 `ActorContext`(kernel)를 구현하는 identity 쪽 런타임 표현이다. 다른 모듈은 `ActorContext` 인터페이스만 본다.
 
 ### 2.2 포트와 어댑터
@@ -227,7 +225,7 @@ classDiagram
     }
     class SessionRepository {
         <<interface>>
-        +insert(session) void
+        +add(session) void
         +touchIfStale(id, now, newExpiry, interval) bool
         +expireNow(id, now) bool
         +deleteByIds(ids) int
@@ -537,11 +535,11 @@ sequenceDiagram
     G->>G: ResolveSession → 부재
     G->>U: execute(ctx)
     U->>U: 토큰 생성 · 해시 · SessionId 생성 · 만료 계산
-    U->>R: insert(session)
+    U->>R: add(session)
     alt token_hash 유일 키 충돌 (확률 무시 가능)
         R-->>U: UniqueViolation
         U->>U: 새 토큰으로 1회 재시도
-        U->>R: insert(session)
+        U->>R: add(session)
     else 정상
         R-->>U: ok
     end
