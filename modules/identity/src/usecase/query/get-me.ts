@@ -2,7 +2,7 @@
 // 스켈레톤: execute 본문은 아직 없다.
 import type { AppError, QueryHandler, Result } from "@pf/kernel";
 import type { Actor } from "../../domain/actor.ts";
-import type { UserId } from "../../domain/user-account.ts";
+import type { UserId } from "../../domain/user-id";
 import type { AdminPolicy } from "../../service/admin-policy.ts";
 import type { AnonymousNamePolicy } from "../../service/anonymous-name-policy.ts";
 

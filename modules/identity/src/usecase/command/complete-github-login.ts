@@ -8,7 +8,7 @@ import type {
 	IdGenerator,
 	Result,
 } from "@pf/kernel";
-import type { SessionId } from "../../domain/session.ts";
+import type { SessionId } from "../../domain/session-id";
 import type { GithubClient } from "../../port/github-client.ts";
 import type { OAuthStateCodec } from "../../port/oauth-state-codec.ts";
 import type { SessionRepository } from "../../port/session-repository.ts";

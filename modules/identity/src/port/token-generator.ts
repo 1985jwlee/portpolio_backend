@@ -1,7 +1,6 @@
-// 세션 토큰·불투명 문자열 생성 포트 — DB 표를 건드리지 않는다.
-import type { RawSessionToken } from "../domain/session.ts";
+import type { RawSessionToken } from "../domain/raw-session-token";
 
+/** 세션 토큰 원문의 출처. 구현은 32바이트 CSPRNG 를 base64url 43자로 쓴다. */
 export interface TokenGenerator {
 	newToken(): RawSessionToken;
-	newOpaque(bytes: number): string;
 }

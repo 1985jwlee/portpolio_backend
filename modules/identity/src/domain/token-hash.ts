@@ -38,7 +38,8 @@ export class TokenHash extends ValueObject<Readonly<Uint8Array>> {
 	// 직접 작성 끝
 
 	// 직접 작성(H): 바이트 단위 값 비교 — 기본 equals 는 Object.is 라 같은 바이트의 두 배열이 다르다고 나온다
-	override equals(other: ValueObject<Uint8Array<ArrayBufferLike>>): boolean {
+	// AI 수정: 매개변수 타입을 부모(ValueObject<T>.equals, T=Readonly<Uint8Array>)와 같은 ValueObject<Readonly<Uint8Array>> 로 맞췄다. 부모 시그니처와 어긋난 채 덮어쓰고 있었고 본문·동작은 그대로다
+	override equals(other: ValueObject<Readonly<Uint8Array>>): boolean {
 		if (other.constructor !== this.constructor) return false;
 		if (Object.is(this.value, other.value)) return true;
 		if (this.value.length !== other.value.length) return false;
@@ -50,7 +51,8 @@ export class TokenHash extends ValueObject<Readonly<Uint8Array>> {
 	// 직접 작성 끝
 
 	// 직접 작성(H): 내부 바이트를 바꾸지 못하도록 복사본을 돌려준다
-	toBytes(): Uint8Array {
+	// AI 수정: 반환 타입을 Uint8Array<ArrayBuffer> 로 좁혔다. 표기를 더한 b187759 에서 추론되던 Uint8Array<ArrayBuffer> 가 Uint8Array<ArrayBufferLike> 로 넓어져 crypto.subtle.digest 같은 BufferSource 인자에 못 넘기게 됐다. 구현이 항상 new Uint8Array(...) 복사본이라 ArrayBuffer 기반이라는 보장은 참이다
+	toBytes(): Uint8Array<ArrayBuffer> {
 		return new Uint8Array(this.value);
 	}
 	// 직접 작성 끝

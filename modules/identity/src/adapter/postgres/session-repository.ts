@@ -2,12 +2,9 @@
 // 스켈레톤(S2-1): 본문은 아직 없다. 쓰기는 각 메서드가 받는 tx.db 로, 조회는 생성자가 받는 읽기 핸들로 한다.
 import type { ReadDb, TxContext } from "@pf/db";
 import type { Instant } from "@pf/kernel";
-import type {
-	RevokeScope,
-	Session,
-	SessionId,
-	TokenHash,
-} from "../../domain/session.ts";
+import type { RevokeScope, Session } from "../../domain/session";
+import type { SessionId } from "../../domain/session-id";
+import type { TokenHash } from "../../domain/token-hash";
 import type {
 	SessionLookup,
 	SessionWithUser,
@@ -21,12 +18,12 @@ export class PgSessionRepository implements SessionRepository, SessionLookup {
 		this.#db = db;
 	}
 
-	async insert(_tx: TxContext, _session: Session): Promise<void> {
-		throw new Error("not implemented: S2-1 PgSessionRepository.insert");
+	// S2-1 포트(`add`·`touchIfStale`)는 UoW 밖 단문이라 tx 인자가 없다 — 병합 때 S2-1 쪽 시그니처를 따랐다(DV-038 은 tx 가 필요한 S2-3 이후 메서드에 적용).
+	async add(_session: Session): Promise<void> {
+		throw new Error("not implemented: S2-1 PgSessionRepository.add");
 	}
 
 	async touchIfStale(
-		_tx: TxContext,
 		_id: SessionId,
 		_now: Instant,
 		_newExpiry: Instant,

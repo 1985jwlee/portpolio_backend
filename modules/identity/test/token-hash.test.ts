@@ -21,6 +21,7 @@ const failureOf = (input: unknown): FromFailure => {
 };
 
 // 직접 작성(H)
+// AI 수정: 이유 보충 — 여는 줄에 한 줄 이유가 없어 describe 제목에서 읽어 적는다(AI 추정): TokenHash.from 의 입력 검증·복사 격리를 확인하는 시험 블록
 describe("TokenHash.from 동작 검증", () => {
 	test("32바이트 Uint8Array → ok, 보관값 길이 32", () => {
 		const array = new Uint8Array(32);
@@ -93,8 +94,11 @@ describe("TokenHash.from 동작 검증", () => {
 		},
 	);
 });
+// AI 수정: CLAUDE.md §3 형식에 맞춰 직접 작성 블록의 닫는 표기를 더했다
+// 직접 작성 끝
 
 // 직접 작성(H)
+// AI 수정: 이유 보충 — 여는 줄에 한 줄 이유가 없어 describe 제목에서 읽어 적는다(AI 추정): TokenHash.equals 의 바이트 단위 값 비교·클래스 비교를 확인하는 시험 블록
 describe("TokenHash.equals 동작 검증", () => {
 	test("같은 바이트의 서로 다른 인스턴스 → true, 자기 자신 → true.", () => {
 		const inst_a = new Uint8Array(32);
@@ -128,8 +132,11 @@ describe("TokenHash.equals 동작 검증", () => {
 		expect(result.value.equals(t)).toBe(false);
 	});
 });
+// AI 수정: CLAUDE.md §3 형식에 맞춰 직접 작성 블록의 닫는 표기를 더했다
+// 직접 작성 끝
 
 // 직접 작성(H)
+// AI 수정: 이유 보충 — 여는 줄에 한 줄 이유가 없어 describe 제목에서 읽어 적는다(AI 추정): TokenHash.toBytes 의 복사본 반환·내부 값 격리를 확인하는 시험 블록
 describe("TokenHash.toBytes 동작 검증", () => {
 	test("호출마다 새 배열(a !== b), 내용은 같음", () => {
 		const inst = new Uint8Array(32);
@@ -149,5 +156,18 @@ describe("TokenHash.toBytes 동작 검증", () => {
 		out.fill(1);
 		expect(hash.value[0]).toBe(7);
 		expect(hash.toBytes()).toEqual(new Uint8Array(32).fill(7));
+	});
+});
+// AI 수정: CLAUDE.md §3 형식에 맞춰 직접 작성 블록의 닫는 표기를 더했다
+// 직접 작성 끝
+
+// AI 작성: toBytes() 반환 타입이 ArrayBuffer 기반임을 타입 수준에서 고정하는 회귀 가드. 반환형이 Uint8Array<ArrayBufferLike> 로 넓어지면 crypto.subtle.digest 의 인자(BufferSource)에 맞지 않아 typecheck 가 TS2345 로 실패한다. b187759 에서 표기를 더하며 한 번 넓어졌던 것을 되돌리지 않기 위한 장치다
+describe("TokenHash.toBytes 반환 타입", () => {
+	test("crypto.subtle.digest 에 그대로 넘길 수 있다", async () => {
+		const digest = await crypto.subtle.digest(
+			"SHA-256",
+			hashOf(new Uint8Array(32)).toBytes(),
+		);
+		expect(digest.byteLength).toBe(32);
 	});
 });

@@ -1,69 +1,24 @@
-// 세션 도메인 — 식별자·토큰 값 객체와 세션 애그리거트, 폐기 범위.
-// 스켈레톤(S2-1): 메서드 본문은 아직 없다. 규칙은 각 행(S2-1~S2-6)이 채운다.
-import {
-	AggregateRoot,
-	type Instant,
-	type Uuid,
-	ValueObject,
-} from "@pf/kernel";
-import type { ActorKey } from "./actor.ts";
-import type { UserId } from "./user-account.ts";
-
-export class SessionId extends ValueObject<Uuid> {
-	private constructor(value: Uuid) {
-		super(value);
-	}
-
-	static of(_value: Uuid): SessionId {
-		throw new Error("not implemented: S2-1 SessionId.of");
-	}
-}
-
-export class TokenHash extends ValueObject<Uint8Array> {
-	private constructor(bytes: Uint8Array) {
-		super(bytes);
-	}
-
-	/** 32 바이트 해시. */
-	static of(_bytes: Uint8Array): TokenHash {
-		throw new Error("not implemented: S2-1 TokenHash.of");
-	}
-
-	// 기본 equals 는 Object.is 라 바이트 배열에는 맞지 않아 덮는다.
-	override equals(_other: ValueObject<Uint8Array>): boolean {
-		throw new Error("not implemented: S2-1 TokenHash.equals");
-	}
-}
-
-export class RawSessionToken extends ValueObject<string> {
-	private constructor(value: string) {
-		super(value);
-	}
-
-	static of(_value: string): RawSessionToken {
-		throw new Error("not implemented: S2-1 RawSessionToken.of");
-	}
-
-	/** 로그에 새지 않도록 마스킹한다. */
-	override toString(): string {
-		throw new Error("not implemented: S2-1 RawSessionToken.toString");
-	}
-
-	reveal(): string {
-		throw new Error("not implemented: S2-1 RawSessionToken.reveal");
-	}
-}
+import { AggregateRoot, type Instant, type Uuid } from "@pf/kernel";
+import { ActorKey } from "./actor-key";
+import type { SessionId } from "./session-id";
+import type { TokenHash } from "./token-hash";
+import type { UserId } from "./user-id";
 
 export type SessionProps = {
 	readonly id: SessionId;
 	readonly tokenHash: TokenHash;
-	/** null 이면 익명 세션이다. */
+	/** 익명 세션이면 null. */
 	readonly userId: UserId | null;
 	readonly createdAt: Instant;
 	readonly lastSeenAt: Instant;
 	readonly expiresAt: Instant;
 };
 
+/**
+ * 세션. 값은 바뀌지 않고 `touch`·`revoke` 는 새 세션을 돌려준다.
+ * 시각(`Instant`)은 `Date` 라 호출자가 돌려받은 값을 바꾸지 않는다는 약속 위에 있다.
+ * 모든 시각 비교는 호출자가 넘긴 `now` 로 한다 — 이 클래스는 시계를 읽지 않는다.
+ */
 export class Session extends AggregateRoot<SessionId> {
 	readonly tokenHash: TokenHash;
 	readonly userId: UserId | null;
@@ -71,8 +26,8 @@ export class Session extends AggregateRoot<SessionId> {
 	readonly lastSeenAt: Instant;
 	readonly expiresAt: Instant;
 
-	// version 은 쓰지 않는다(F10 §2.1).
-	constructor(props: SessionProps) {
+	// 버전은 0 으로 고정한다 — 세션은 낙관적 잠금 대상이 아니다(F10 §2.1·§3.5).
+	protected constructor(props: SessionProps) {
 		super(props.id, 0);
 		this.tokenHash = props.tokenHash;
 		this.userId = props.userId;
@@ -81,28 +36,54 @@ export class Session extends AggregateRoot<SessionId> {
 		this.expiresAt = props.expiresAt;
 	}
 
+	static of(props: SessionProps): Session {
+		return new Session(props);
+	}
+
 	isAnonymous(): boolean {
-		throw new Error("not implemented: S2-1 Session.isAnonymous");
+		return this.userId === null;
 	}
 
-	isExpired(_now: Instant): boolean {
-		throw new Error("not implemented: S2-1 Session.isExpired");
+	/** 만료 시각 이후(같은 시각 포함)면 만료다 — SQL 의 `expires_at <= now` 와 같은 판정이다. */
+	isExpired(now: Instant): boolean {
+		// `<=` 를 쓰지 않고 `>` 의 부정으로 쓴 것은 의도다 — 잘못된 시각(Invalid Date, NaN)은 어떤 비교도 false 라 `<=` 로는 영원히 만료되지 않는다. 이 형태는 그런 값을 만료로 본다(fail-closed).
+		return !(this.expiresAt.getTime() > now.getTime());
 	}
 
-	needsTouch(_now: Instant, _intervalMs: number): boolean {
-		throw new Error("not implemented: S2-1 Session.needsTouch");
+	/** 마지막 사용 후 간격 이상 지났으면(경계 포함) 갱신 대상이다 — UPDATE 조건 `last_seen_at <= now - interval` 과 같다. */
+	needsTouch(now: Instant, intervalMs: number): boolean {
+		return this.lastSeenAt.getTime() <= now.getTime() - intervalMs;
 	}
 
-	touch(_now: Instant, _ttlMs: number): Session {
-		throw new Error("not implemented: S2-1 Session.touch");
+	/** 마지막 사용 시각을 now 로, 만료를 now + ttl 로 옮긴 새 세션. */
+	touch(now: Instant, ttlMs: number): Session {
+		return Session.of({
+			...this.props(),
+			lastSeenAt: now,
+			expiresAt: new Date(now.getTime() + ttlMs),
+		});
 	}
 
-	revoke(_now: Instant): Session {
-		throw new Error("not implemented: S2-6 Session.revoke");
+	/** 폐기는 즉시 만료다. */
+	revoke(now: Instant): Session {
+		return Session.of({ ...this.props(), expiresAt: now });
 	}
 
 	actorKey(): ActorKey {
-		throw new Error("not implemented: S2-1 Session.actorKey");
+		return this.userId === null
+			? ActorKey.forSession(this.id)
+			: ActorKey.forUser(this.userId);
+	}
+
+	private props(): SessionProps {
+		return {
+			id: this.id,
+			tokenHash: this.tokenHash,
+			userId: this.userId,
+			createdAt: this.createdAt,
+			lastSeenAt: this.lastSeenAt,
+			expiresAt: this.expiresAt,
+		};
 	}
 }
 

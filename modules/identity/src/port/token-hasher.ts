@@ -1,6 +1,7 @@
-// 세션 토큰 해시 포트 — DB 표를 건드리지 않는다.
-import type { RawSessionToken, TokenHash } from "../domain/session.ts";
+import type { RawSessionToken } from "../domain/raw-session-token";
+import type { TokenHash } from "../domain/token-hash";
 
+/** 토큰 원문 → 저장용 해시. 같은 원문은 항상 같은 해시이고 동기로 끝난다. 구현은 SHA-256 이다. */
 export interface TokenHasher {
 	hash(raw: RawSessionToken): TokenHash;
 }

@@ -2,11 +2,9 @@
 // 스켈레톤(S2-3): 본문은 아직 없다.
 import type { TxContext } from "@pf/db";
 import type { Instant } from "@pf/kernel";
-import type {
-	DisplayName,
-	UserAccount,
-	UserId,
-} from "../../domain/user-account.ts";
+import type { DisplayName } from "../../domain/display-name";
+import type { UserAccount } from "../../domain/user-account";
+import type { UserId } from "../../domain/user-id";
 import type { GithubProfile } from "../../port/github-client.ts";
 import type { UserRepository } from "../../port/user-repository.ts";
 
