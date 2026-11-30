@@ -8,6 +8,7 @@ import {
 	runMigrations,
 } from "@pf/db";
 import { PermanentError, Result } from "@pf/kernel";
+import { parseRolesSpec } from "../src/roles-spec.ts";
 
 const pool = createDbPool({ url: "postgres://u:p@127.0.0.1:1/none" });
 const validRoles = { roles: ["pf_api_rw"], tables: {} };
@@ -73,6 +74,41 @@ describe("runMigrations 입력 검증", () => {
 			{ roles: ["r"], tables: { "s.t": { r: ["SELECT", "SELECT"] } } },
 			"tables.s.t.r",
 		],
+		[
+			"시퀀스에 표 권한(INSERT)",
+			{ roles: ["r"], tables: {}, sequences: { "s.q": { r: ["INSERT"] } } },
+			"sequences.s.q.r",
+		],
+		[
+			"함수에 표 권한(SELECT)",
+			{ roles: ["r"], tables: {}, functions: { "s.f": { r: ["SELECT"] } } },
+			"functions.s.f.r",
+		],
+		[
+			"함수 키가 세 마디",
+			{ roles: ["r"], tables: {}, functions: { "a.b.c": { r: ["EXECUTE"] } } },
+			"functions.a.b.c",
+		],
+		[
+			"시퀀스에 roles 에 없는 역할",
+			{ roles: ["r"], tables: {}, sequences: { "s.q": { other: ["USAGE"] } } },
+			"sequences.s.q.other",
+		],
+		[
+			"함수 키가 식별자 하나",
+			{ roles: ["r"], tables: {}, functions: { f: {} } },
+			"functions.f",
+		],
+		[
+			"sequences 가 객체가 아님",
+			{ roles: ["r"], tables: {}, sequences: [] },
+			"sequences",
+		],
+		[
+			"함수에 빈 권한 배열",
+			{ roles: ["r"], tables: {}, functions: { "s.f": { r: [] } } },
+			"functions.s.f.r",
+		],
 	];
 
 	for (const [label, roles, key] of rolesCases) {
@@ -135,6 +171,56 @@ describe("runMigrations 풀 상한", () => {
 			}
 		});
 	}
+});
+
+describe("parseRolesSpec — 시퀀스·함수 선택 키", () => {
+	test("sequences·functions 가 없으면 빈 배열이다", () => {
+		const parsed = parseRolesSpec({ roles: ["r"], tables: {} });
+		expect(parsed.ok).toBe(true);
+		if (parsed.ok) {
+			expect(parsed.value.sequences).toEqual([]);
+			expect(parsed.value.functions).toEqual([]);
+		}
+	});
+
+	test("올바른 시퀀스·함수는 종류별 목록으로 읽힌다", () => {
+		const parsed = parseRolesSpec({
+			roles: ["r"],
+			tables: {},
+			sequences: { "s.q": { r: ["USAGE", "SELECT", "UPDATE"] } },
+			functions: { "s.f": { r: ["EXECUTE"] } },
+		});
+		expect(parsed.ok).toBe(true);
+		if (parsed.ok) {
+			expect(parsed.value.sequences).toEqual([
+				{
+					schema: "s",
+					sequence: "q",
+					grants: [{ role: "r", privileges: ["USAGE", "SELECT", "UPDATE"] }],
+				},
+			]);
+			expect(parsed.value.functions).toEqual([
+				{
+					schema: "s",
+					function: "f",
+					grants: [{ role: "r", privileges: ["EXECUTE"] }],
+				},
+			]);
+		}
+	});
+
+	test("올바른 시퀀스·함수 명세는 검증을 통과해 연결 단계로 간다", async () => {
+		const error = await failureOf({
+			modules: [],
+			roles: {
+				roles: ["r"],
+				tables: {},
+				sequences: { "s.q": { r: ["USAGE"] } },
+				functions: { "s.f": { r: ["EXECUTE"] } },
+			},
+		});
+		expect(error.details).toEqual({ stage: "lock" });
+	});
 });
 
 describe("저장소 roles.json", () => {

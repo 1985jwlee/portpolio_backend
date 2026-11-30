@@ -3,6 +3,7 @@
 
 export { Actor } from "./domain/actor.ts";
 export type { RevokeScope } from "./domain/session.ts";
+export { TokenHash } from "./domain/token-hash.ts";
 export { BeginGithubLogin } from "./usecase/command/begin-github-login.ts";
 export { CompleteGithubLogin } from "./usecase/command/complete-github-login.ts";
 export { IssueAnonymousSession } from "./usecase/command/issue-anonymous-session.ts";

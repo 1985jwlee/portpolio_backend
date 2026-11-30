@@ -3,6 +3,7 @@
 export const classification = {
 	user_account: {
 		id: "PSD",
+		// 평문 — 유일 조회·관리자 허용목록 대조에 필요한 공개 프로필 값.
 		github_id: "PII",
 		login: "PII",
 		display_name: "PII",
@@ -11,7 +12,7 @@ export const classification = {
 	},
 	session: {
 		id: "PSD",
-		// 세션 토큰의 해시 — 원문은 저장하지 않는다.
+		// SHA-256 — 토큰 원문은 저장하지 않는다.
 		token_hash: "HSH",
 		user_id: "PSD",
 		created_at: "SYS",
@@ -19,12 +20,14 @@ export const classification = {
 		expires_at: "SYS",
 	},
 	request_key: {
-		// 행위자 키 — 로그·지표 레이블 금지.
+		// 행위자 키 — 로그·지표 레이블 금지. 24시간 후 삭제.
 		actor_key: "PSD",
 		key: "SYS",
+		// 비밀 키 HMAC-SHA256. 키 없는 해시는 HSH 가 아니다.
 		request_hash: "HSH",
 		status: "SYS",
 		response_status: "SYS",
+		// 재생용 원 응답 — 24시간 후 삭제.
 		response_body: "PSD",
 		created_at: "SYS",
 	},

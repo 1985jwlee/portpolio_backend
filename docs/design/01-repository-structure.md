@@ -258,6 +258,7 @@ flowchart LR
 | `compose:up` · `compose:down` | 로컬 인프라 |
 | `k3d:up` · `k3d:down` | 로컬 K8s 검증 환경 (02) |
 | `check:classification` | 모든 Drizzle 컬럼이 `classification.ts` 에 등급(PUB·SYS·PSD·PII·HSH·ENC)을 가졌는지 검사 (ADR-026) |
+| `check:roles` | 모듈의 모든 Drizzle 표가 `packages/db/roles.json` 의 `tables` 에 있는지 검사 — 명세에 없으면 권한이 0 이다 (TD-8 8-4) |
 | `check:contract-version [--update]` | 계약 패키지(`modules/*-contract`·`packages/kernel`·`packages/protocol`)의 `src`·`golden` 내용이 바뀌었는데 `package.json` 버전이 오르지 않았으면 종료 1(ADR-052 결정 3). `--update` 는 버전을 올린 뒤 `contract.lock.json` 을 다시 쓴다 — 버전이 안 오른 패키지는 쓰지 않는다 |
 | `check:isolated` | 모듈마다 선언한 `@pf/*` 의존만으로 타입체크·번들되는지 임시 디렉토리에서 확인한다(ADR-052 결정 5, 격리 타입체크 필수) |
 | `check:migration-isolation` | 모듈 마이그레이션 SQL 이 다른 모듈의 스키마 객체를 참조하면 종료 1(B14 SQL 절) |
