@@ -246,7 +246,86 @@ L3(DB 필요) 시험은 로컬에서 직접 돌리려면 `bun run compose:up`(�
 
 ---
 
-## 7. 더 학습하면 좋은 개념
+## 7. 코드를 어떻게 쓰면 좋은가 — 패턴·이유·주의
+
+옛 교육 문서의 "코드 블록별 해설"에서 **지금도 코드에 있는 패턴**만 영역별로 모았다. 각 항목은 "무엇을 / 왜 그렇게 / 잘못 쓰면"이다. 줄 번호는 적지 않았으니 파일에서 심볼로 찾는다.
+
+### 7-1. kernel — 오류·값·도메인
+
+- **`Result` 는 메서드 없는 평면 유니온 + 이름공간 함수.** 타입 `Result` 와 값 `Result` 가 같은 이름으로 공존한다(`Result.ok(1)`, 타입은 `Result<number, E>`). 클래스로 만들면 usecase 의 `if (!r.ok) return r;` 조기 반환이 반환 타입이 달라 `TS2322` 가 난다(DV-009). `map` 은 `Err` 를 새로 만들지 않고 받은 것을 그대로 돌려준다. `unwrapOrThrow` 는 시험·조립 루트 전용이다. 비동기(`Promise<Result>`) 합성은 이 파일의 책임이 아니다.
+- **오류 매핑은 "전수 레코드".** `APP_ERROR_TABLE` 의 키 타입이 `AppErrorKind` 전체라 새 종류를 추가하면 행을 안 채울 수 없다(tsc 가 막는다). "읽기 전용"과 "조기 반환이 되는가" 같은 **타입 가드는 `@ts-expect-error` 시험으로 걸려 있고 `bun run check`(tsc)에서만 판정된다** — `bun test` 만 돌리면 이 가드는 안 돈다. 수정 전에는 `TS2578`(쓰이지 않은 expect-error)로 실패하는지 확인한다.
+- **`kind` 는 인스턴스 필드가 아니라 프로토타입 getter.** 부모 생성자가 도는 동안 자식 클래스의 인스턴스 필드는 아직 초기화 전이므로, 하위 클래스마다 `override get kind()` 한 줄을 둔다. 생성자는 `super` **앞**에서 `new.target.prototype.kind` 로 `code` 를 구해 메시지로 넘긴다(대입한 속성은 열거 가능이라 `message` 유무에 따라 `JSON.stringify` 결과가 갈렸다). 그 결과 `message` 는 비열거라 JSON 에 안 나오고 `kind`·`cause` 도 없다 — 응답·로그에는 변환 함수를 거쳐 싣는다.
+- **재시도 여부는 훅으로.** `readonly` 필드는 하위 클래스가 못 바꾸므로 부모가 생성자에서 보호 메서드 `isRetryable(code)` 를 부르고 필요한 하위 클래스만 덮어쓴다(`GithubUpstreamError`). 훅 안에서 인스턴스 필드를 읽지 않는다.
+- **`AggregateRoot` 는 `#` 비공개 필드.** `#version`·`#pending` 은 하위 클래스도 직접 못 건드리고 `record(event)` 로만 쌓는다. `pullEvents()` 는 기록 순서대로 돌려주고 비운다. **버전을 언제 올리는지는 이 파일이 정하지 않는다.**
+- **`ValueObject.equals` 는 `Object.is`.** `Date`·`Instant`·`Uint8Array` 같은 값은 같은 내용이어도 `false` 다 — 그런 값을 감싸는 값 객체는 `equals` 를 덮어쓴다(`TokenHash` 가 그 예).
+- **포트는 "필요하다"는 선언만.** `Clock`·`IdGenerator` 는 주입하고 시험에서는 고정 대역(`FakeClock`·`FakeIdGenerator`)을 넣어 결과를 결정적으로 만든다. `Date.now()`·`crypto.randomUUID()` 를 직접 부르면 `check-purity` B2 가 막는다.
+
+### 7-2. config — 환경변수
+
+- **비밀은 `#value`.** TypeScript `private` 은 컴파일 때만 숨겨 `{...obj}`·`Object.keys`·`structuredClone` 에 잡힌다. `SecretString` 은 ECMAScript `#value` 라 언어가 막고, 꺼내는 길은 `reveal()` 하나다. **센티널 문자열을 소스에 리터럴로 쓰지 않는다** — 시험이 실패할 때 오류 출력이 소스 줄을 찍으며 새기 때문이다. `toContain("***")` 단언이 없으면 훅이 사라져도 `SecretString {}` 로 출력될 뿐 값은 안 새서 시험이 초록으로 남는다.
+- **원천은 `lookup(name)` 하나, 결과는 네 갈래**(`absent`·`env`(`bothSet` 포함)·`file` 값·`file` 실패). 순서·빈 값·끝 개행 처리는 원천이, "빈 파일이면 invalid"는 로더가 정한다.
+- **오류는 첫 번째에서 멈추지 않고 전부 모은다**(운영자가 한 번에 누락 목록을 보도록). `ConfigError.details` 는 `missing`·`invalid`(이름 + 닫힌 사유 코드)·`violations`(규칙 id) 이고 **입력 값은 어디에도 싣지 않는다.** 사유는 닫힌 코드이고 내부 kind(`field.enum`)가 아니라 `PUBLIC_NAME` 표의 공개 이름을 쓴다.
+- **오버로드 순서가 곧 규칙.** 컴파일러는 위에서부터 처음 맞는 것을 고른다 — `secret + optional` 오버로드를 **맨 앞에** 두지 않으면 `SecretString` 이 `string` 으로 추론된다. 타입만으로 안 막히는 성질(옵션을 변수에 담아 넘기면 비밀 기본값 금지가 우회됨)은 `build` 의 **런타임 가드**가 막는다. 오류 문구 시험은 갈래마다 하나씩 대조한다(한쪽만 대조하면 다른 쪽을 되돌려도 초록).
+- **`mergeSchemas(a, b, rules?)`** 의 세 번째 인자가 병합 뒤 두 조각의 키를 함께 읽는 규칙이다(예: `APP_ENV` × `COOKIE_SECURE`). 조각을 만들지 않고 필드 객체를 펼쳐 `defineSchema` 에 한 번에 넣으면 **`base` 의 규칙이 조용히 버려진다.**
+- **`bunfig.toml` 의 `env = false` 는 최상위여야 한다.** `[test]` 표 안의 `env = false` 는 여전히 `.env` 를 읽는다.
+- **종료 코드 시험은 자식 프로세스로.** `boot.test.ts`·`boot-probe.ts` 가 실제 종료 78 을 경계에서 본다. 경로는 `fileURLToPath`.
+
+### 7-3. db — 풀·트랜잭션·마이그레이션·권한
+
+- **공개 타입에 열쇠를 두지 않는다.** `DbPool` 은 `{ read, close }` 뿐이고 진짜 클라이언트와 쓰기 가능한 Drizzle DB 는 모듈 안 `WeakMap` 에 풀 객체를 키로 보관해 `handleOf` 로만 꺼낸다. 소비자가 `pool.read.insert` 를 쓰면 컴파일 에러(`@ts-expect-error` 시험)이고 우회해도 런타임에 메서드가 없다. 가짜 풀은 `{ read, close }` 만 흉내 내면 되지만 `runMigrations`·`run` 은 거절한다 — 버그가 아니라 설계다.
+- **`UnitOfWork.run` 의 반환은 `Result<T, E | PermanentError>`.** 예상 가능한 실패는 `Err` 값으로, 예상 못 한 DB 예외는 `PermanentError` 로 감싼다. `fn` 이 `Err` 를 돌려주면 롤백하고(`RollbackSignal`) **재시도 판정보다 먼저** 빠져나간다. `now` 는 `run` 시작에 한 번 고정돼 `fn` 안에서 시간이 흐르지 않는다. 트랜잭션 핸들은 `tx.db`(옛 문서의 `tx.query` 는 틀린 이름).
+- **재시도는 옵션이고 순수 함수로 쪼갠다.** `retryDelayMs` 는 `[0,1)` 난수를 인자로 받아 20~50 정수로 바꾼다(양 끝을 L2 로 시험, `Math.random()` 은 1 에 닿지 않으니 51 은 도달 불가). `retryableSqlstate` 는 Drizzle 이 감싼 `cause` 사슬을 깊이 5 까지 따라 `errno`(문자열)를 본다 — `code` 에만 있는 값은 보지 않는다. 초과하면 `TransientError{sqlstate, attempts}`.
+- **advisory lock 은 예약한 연결에서만.** 세션 단위 잠금이라 풀에서 아무 연결로 잠그고 풀면 잠금이 새거나 안 풀린다. `client.reserve()` 로 연결 하나를 빼 그 연결에서 잡고 푼다. 이 때문에 풀 연결이 2 미만이면 영구 정지한다.
+- **권한은 "회수 먼저, 부여 나중".** `schemaStatements` 가 스키마마다 `PUBLIC`+관리 역할에 `revoke all` 을 먼저 걸고 `USAGE`·표별 `GRANT` 를 준다 — 그래서 반복 적용이 멱등이고, 명세에서 표를 빼면 권한이 걷힌다. 전역 `alter default privileges revoke execute on functions from PUBLIC` 가 **첫 문장**이어야 하고 `in schema` 형태는 전역 기본값에 더해질 뿐 회수하지 못한다. `check:roles` 는 한 방향(Drizzle 표가 명세에 없음)만 본다.
+- **Drizzle 은 마이그레이션 SQL 해시를 비교하지 않는다.** 마지막 적용 행의 `created_at` 이 저널 `when` 보다 작은 항목만 실행하므로, 적용된 `.sql` 을 고쳐도 조용히 무시되고 새 항목의 `when` 이 거꾸로 가면 영원히 건너뛴다. 그래서 `check-migration-immutable` 이 CI 에서 지킨다. 이 검사는 `(idx·tag·when)` 접두 일치만 보고 SQL 내용의 의미는 보지 않으며 얕은 checkout 이면 merge-base 가 없어 `fetch-depth: 0` 이 필요하다.
+- **"관찰이 위반을 구별한다"를 상시 증명한다.** 통합 시험은 잡 대역(`job-double`)으로 먼저 "위반이 있으면 관찰 수단이 빨강으로 보인다"를 증명한 뒤 정상 경로를 본다 — 대조군이 없는 "안 보인다"는 증거가 아니다. 통합 시험은 패키지 디렉토리가 아니라 **루트**에서 `bun run test:integration` 으로 돌린다(`bunfig.toml` 이 cwd 기준).
+
+### 7-4. 경계 검사 — arch·purity·cqrs
+
+- **규칙 이름이 곧 위반 ID.** `.dependency-cruiser.cjs` 의 `forbidden[].name` 이 출력의 위반 ID 가 되어, 빨강을 본 사람이 `01 §5` 표의 같은 ID 로 곧장 간다. `from.path`·`to.path` 는 정규식이고 괄호 그룹 `$1` 을 to 쪽에서 되받아 "같은 모듈"을 표현한다(`B1-domain`).
+- **검사는 대상이 0건이면 실패한다.** 아무것도 안 보고 초록인 가드가 가장 위험하다(비공허성). 새 검사를 만들 때 "대상 0건이면 실패" 시험을 같이 둔다. 의도적 위반 픽스처(`scripts/fixtures/arch/violating/…`)는 lint·typecheck 대상에서 빠져야 한다.
+- **`check-purity` 는 AST 순회.** 구조(호출·구조분해·단언 래퍼)를 물으니 텍스트가 아니라 구문 트리를 본다. 줄 번호는 **바이트 기준**으로 보정하며(한글·이모지·CRLF·BOM·셰뱅 시험 묶음), `SWC_NATIVE_BINDING_CACHE` 가 필요한 호스트가 있다. `scanPurity` 는 순수 함수라 입력 텍스트로 시험한다. 새 규칙은 양성·음성 시험 쌍을 같이 두고, 고친 뒤 규칙 한 줄을 지워 시험이 빨개지는지(변이) 본다.
+- **`check-cqrs` 는 파일명이 아니라 표로 포트 종류를 정한다.** `modules/<m>/port-kinds.json` 의 선언이 정본이고(쓰기 스키마 `<m>`, 읽기 스키마 `<m>_read`), 선언이 없는 포트는 `B3-undeclared-port` 로 `arch` 를 빨갛게 한다. `kind: "none"` 은 표를 적을 수 없게(`tables: []`) 해서 읽기·쓰기 검사를 피하는 문이 되지 않게 했다. 다른 모듈의 표를 읽어야 하면 `modules/cqrs-exceptions.json` 에 **표마다** 행을 더한다(X4 는 `identity.session` 하나가 아니라 `ResolveSession` 이 `user_account` 도 읽어 두 행).
+- **B11-write 는 이름만 본다.** `.update(`·`.delete(` 가 `Map.delete`·`cipher.update` 에도 걸려서 면제 경로 배열(`B11_WRITE_EXEMPT`)을 두었다. 새 면제는 "그 경로가 DB 를 임포트하지 않는가"를 먼저 확인한다 — testkit 처럼 DB 를 임포트하는 면제 경로의 쓰기는 가드가 안 본다.
+- **조립만 구현을 고른다(B4-deep-compose·B6·B13).** 모듈 `index.ts` 는 어댑터를 다시 내보내지 않고 `apps/*/src/compose/` 만 `adapter/` 를 깊은 경로로 임포트한다. 조립 밖 앱 코드는 모듈 구현을 임포트할 수 없으니 앱 시험은 `ApiRoot`·`WorkerRoot` 를 경유한다(구현 단위 시험은 모듈 안에).
+
+### 7-5. CI 워크플로
+
+- **보안 규칙 6개**: 액션은 40자 커밋 SHA 로 고정(뒤에 `# v7.0.1` 주석), `permissions: contents: read` 는 파일 최상단 한 곳, `run:` 안에서 `${{ }}` 를 쓰지 않고 `env:` 로 받는다, checkout 은 `persist-credentials: false`, `secrets.*` 0개, `pull_request_target` 안 씀. 액션을 올릴 때는 태그가 아니라 `git ls-remote` 로 확인한 SHA 로 바꾼다. **함정**: 머리말 주석에 `secrets.`·`pull_request_target` 같은 토큰을 쓰면 grep 점검이 주석에 걸려 스스로 무효화된다.
+- **`integration` 잡**: `services.postgres`(`postgres:18`) + 헬스체크, `TEST_DATABASE_URL` 하나만 준다(시험이 URL 하나만 받으므로 Testcontainers 를 쓰지 않는다). 시험 안에서 `pg_dump` 가 필요하면 서비스 컨테이너의 것을 `docker exec` 로 쓴다(러너 클라이언트 버전에 기대지 않음).
+- **`migration-immutable` 잡**: PR 이벤트에서만 돌고(main push 에서는 skip), `fetch-depth: 0` 으로 이력을 받아 기준을 `origin/$BASE_REF` 로 준다 — PR 체크아웃은 분리 HEAD 라 로컬 `main` 이 없다.
+- **`setup-bun` 공용 액션**: `.bun-version` → `~/.bun/install/cache` 캐시(키 = os·arch·`bun.lock` 해시, `restore-keys` 없음) → **캐시 적중과 상관없이** `bun install --frozen-lockfile`. `node_modules` 는 캐시하지 않는다(isolated 링커의 심볼릭 링크 트리라 복원본이 lock 과 어긋나도 설치를 건너뛰면 모른다).
+
+### 7-6. infra·observability·testkit
+
+- **`PostgresEventTransport`**: 이벤트 전달이 **호출자의 트랜잭션 안에서** 일어나게 한다 — 롤백되면 받은 쪽 기록도 같이 사라진다. `publish(envelopes, tx)` 가 같은 `tx` 에서 `pg_notify('inbox_new', consumer)` 를 보낸다. 어댑터는 표를 소유하지 않고 SQL 도 직접 쓰지 않는다(NOTIFY 는 `packages/db` 의 raw 어댑터 쪽). 구독 등록·중복 거부는 메모리·Postgres 가 공통으로 쓴다.
+- **`CompositionRoot`**: `phase` 오름차순으로 시작하고, 하나가 실패하면 **이미 시작한 것만** 역순으로 정리(`START_FAILURE_STOP_MS` 5초 안에)한 뒤 **원래 실패를 그대로 던진다.** `stop` 은 역순이고 하나가 실패해도 나머지를 계속 정지한다. 새 컴포넌트는 앱 `compose/` 의 `build()` 에 phase 와 함께 등록한다. 종료 시험은 `exit` 을 가짜로 주입하므로 실제 `process.exit`·SIGTERM 전달은 사람이 한 번 본다.
+- **필드 암호화**: 봉투 형식은 `v1.<keyId>.<base64url(iv ‖ 암호문 ‖ tag)>`, AES-256-GCM, iv 는 호출마다 새로 뽑고 **AAD 로 암호문을 행·컬럼에 묶는다**(다른 행에 복사해도 복호화 실패). 복호화는 봉투의 `keyId` 키를 쓴다. `rewrap` 의 봉투 단락은 복호화 없이 형식만 본다(검증은 `decrypt` 몫). 오류는 평문·키를 싣지 않는다. 키링 형식 검증은 `keyring.ts`.
+- **`Redactor` 는 2차선.** 1차선은 애초에 로그에 넘기지 않는 것이다. 키 거부목록(대소문자 무시, 키 이름 **전체 일치**)과 값 패턴(연결 문자열·Bearer·긴 토큰·IPv6·IPv4 — **순서에 의미**, 긴 것을 잡는 패턴이 앞)을 `[redacted]` 로 바꾼다. 순환 참조는 `[circular]`. 알려진 오탐: `a::b`·`::`·`ver 1.2.3.4` 도 IP 로 보고 치환(놓치는 쪽이 아니라 더 가리는 쪽).
+- **계약 lock**: 대상(`modules/*-contract`·kernel·protocol) 각각의 `contract.lock.json` 에 `{version, hash}` 가 있고 `src/**/*.ts`·`golden/**/*.json` 의 sha256 과 비교한다. 해시는 소스 바이트라 주석·서식만 바꿔도 버전을 올려야 한다. 마이그레이션 격리 검사는 한정하지 않은 이름·동적 SQL 을 못 보고 `x.id` 별칭을 한정 이름으로 오인하는 오탐이 있다(파일 상단 주석에 한계).
+- **testkit 은 제품 소스로 취급된다.** `TestDb` 는 환경변수를 읽지 않고 **URL 을 생성자 인자로** 받는다(B9-env). 도구는 `FakeClock`·`FakeIdGenerator`(정렬 가능한 id)·`FaultInjector`+`FAULT_POINTS`(이름 붙은 장애 주입점, 게이트로 순서 제어)·`TestDb`(시험마다 새 스키마)·하니스·kernel 포트 대역이다.
+
+### 7-7. identity — 이 모듈의 쓰는 법
+
+- **`RawSessionToken`**: `ValueObject` 를 상속하지 않고 `#value` 를 비공개로 두며 `toString`·`toJSON` 은 `***`, 꺼내는 길은 `reveal()` 하나다. 형식 `/^[A-Za-z0-9_-]{43}$/`(32바이트 base64url), 오류 `details` 에 입력 원문을 싣지 않는다. 쿠키 값을 직렬화하는 순간에만 `reveal()`.
+- **만료 판정은 fail-closed.** `isExpired` 는 `!(expiresAt > now)` 이다. 처음 `<=` 였을 때 `ttlDays=1e12` 가 `Invalid Date` 를 만들면 `NaN <= now` 가 false 라 영원히 만료되지 않는 세션이 됐다. 상한이라는 새 임계값을 만들지 않고 판정만 NaN 을 만료로 본다.
+- **`DisplayName.create`** 의 오류 `details.rule` 은 `type`·`control`·`edge-space`·`repeated-space`·`length`, 입력 원문은 싣지 않는다.
+- **`ResolveSession`** 은 형식이 틀리면 저장소를 부르지 않고 `malformed`, 그 외 `miss`·`expired`·`orphan`(로그인 세션인데 사용자 행 없음)·`hit{session, user, needsTouch}`. 결과 값이 F10 §5 지표 라벨의 근거이고 로그·지표는 가드(S2-2)가 낸다. 갱신(`TouchSession`)은 조회와 분리돼 있다.
+- **`IssueAnonymousSession`**: `add` 가 `ConflictError` 면 새 토큰·새 id 로 **한 번만** 재시도하고 또 충돌하면 `PermanentError`(cause 에 `ConflictError`). `captureAppError` 가 `AppError` 만 `Result` 로 바꾸고 나머지 예외는 그대로 던진다.
+- **토큰 어댑터**: 해시는 `Bun.CryptoHasher.hash` 일회 호출(32바이트, B11-write 회피), 생성은 `crypto.getRandomValues` 32바이트 base64url 43자(`TOKEN_PATTERN` 과 짝).
+- **DDL 은 한 번에 맞게.** 마이그레이션은 병합 후 고정이라 사용자가 "정본 DDL 그대로 확정"을 명시로 승인했다. `session.user_id` 는 NULL 허용(NULL 이면 익명 세션). `UNIQUE`·FK·CHECK·인덱스는 SQL 이 정본이라 `schema.ts` 에 옮기지 않는다. `bytea` 는 drizzle-orm 0.45.4 에 내장 빌더가 없어 값을 그대로 통과시키는 `customType` 을 만들었다. 새 DDL 시험은 `modules/events/test/integration/support.ts` 를 복사한 `support.ts`(첫 줄 주석만 다름)를 쓰고, 시험마다 새 DB 를 만들어 상태를 공유하지 않는다. 오류 판별은 메시지 문구가 아니라 SQLSTATE(`23505`·`23514`)와 제약 이름(`session_token_hash_unique`·`request_key_status_check`).
+- **조립부는 파일로만 두기도 한다.** `apps/api/src/compose/guards.ts`·`identity-routes.ts`·worker 의 `revoke-sessions.ts` 는 앱에 연결하지 않았다 — 연결하면 `/api/me` 가 404 에서 `throw` 500 으로 바뀌고 필요한 설정이 없으면 기동이 실패한다. 본문을 채운 뒤에 연결한다.
+
+### 7-8. 시험을 쓸 때
+
+- **`describe` 이름이 추적표 `시험` 칸의 이름이다**(`docs/traceability.md`). AC 이름을 바꾸면 `check-trace` 가 잡는다. 아직 못 쓴 행위는 `it.todo`/`test.skip` 으로 AC 이름만 붙여 두면 CI 가 초록으로 남는다(표시 시험).
+- **읽기만 하는 시험은 외부를 건드리지 않는다**(쓰기·네트워크·시계·서브프로세스 없음 → L2). 외부 의존이 있으면 L3 이고 `integration/` 아래에 둔다.
+- **"고치기 전에는 실패한다"를 본다.** 단언을 되돌려 빨강을 확인하고, 부분 문자열 단언은 입력 표로 먼저 돌려 본다. 가드를 만들면서 훅·검사를 지워 보는 변이로 시험의 감도를 증명한다.
+- **시험 이름·주석에 센티널·비밀 리터럴을 쓰지 않는다**, 경로는 `fileURLToPath`, 시각은 `FakeClock`, id 는 `FakeIdGenerator`.
+
+---
+
+## 8. 더 학습하면 좋은 개념
 
 - **TypeScript**: project references/`tsc -b`(TS6310 의 배경), `types` 자동 포함(TS 5.x 는 `@types` 를 전부, 6 이상은 빈 목록), 판별 유니온, `satisfies` 대 타입 주석, `new.target`, 오버로드와 `NoInfer`, 구조적 타입 시스템, `#private` 대 TS `private`.
 - **Bun·환경**: `.env` 자동 로드와 `--env-file`, gitignore 의 순서 규칙(뒤가 앞을 이김), `sysexits` `EX_CONFIG`(78), Docker secrets 의 `_FILE` 관례(공식 postgres 이미지는 `NAME`·`NAME_FILE` 동시 지정을 오류로 보지만 이 저장소는 `NAME` 우선 + 경고 — 규약이 다르다는 사실만 기억).
@@ -256,7 +335,7 @@ L3(DB 필요) 시험은 로컬에서 직접 돌리려면 `bun run compose:up`(�
 
 ---
 
-## 8. 생각해 볼 질문
+## 9. 생각해 볼 질문
 
 1. `FileBackedEnvSource.lookup` 이 `NAME` 이 있으면 `NAME_FILE` 을 읽지 않는 이유와, 그 결과 `bothSet` 이 어떻게 만들어지는가?
 2. `field.int({ secret: true })` 를 변수에 담아 넘기면 타입 검사는 통과한다. 이때 어느 코드가 언제 막고, 그 가드를 지우면 비밀은 어디로 나가는가?
