@@ -306,6 +306,7 @@ classDiagram
     }
     class TxOptions {
         +timeoutMs int
+        +retryOnSerialization bool
     }
     class PostgresUnitOfWork
     UnitOfWork <|.. PostgresUnitOfWork
@@ -322,9 +323,9 @@ classDiagram
     MigrationRunner ..> MigrationJournal
 ```
 
-**S1-4 구현 범위** (`packages/db`): `DbPool` 은 읽기 전용 핸들 `read`(select 계열 4개)와 `close()` 만 밖으로 준다(ADR-025 — 쓰기·트랜잭션은 `UnitOfWork.run` 안에서만). `TxContext.db` 는 Drizzle 트랜잭션에서 `rollback`·`setTransaction` 을 뺀 것이고 롤백은 `Err` 를 돌려주는 것으로만 한다. `run` 은 중첩을 거절하고(`PermanentError`), 시간 제한 3종(`statement_timeout` 5s 또는 `timeoutMs`·`idle_in_transaction_session_timeout` 10s·`lock_timeout` 2s)을 트랜잭션 로컬로 걸며, `tx.now` 를 `Clock` 에서 한 번 고정한다. `runMigrations(pool, { modules, roles })` 는 동시 실행 잠금을 쥐고 모듈별로 순방향 적용한 뒤 `roles.json` 의 권한을 적용한다.
+**S1-4 구현 범위** (`packages/db`): `DbPool` 은 읽기 전용 핸들 `read`(select 계열 4개)와 `close()` 만 밖으로 준다(ADR-025 — 쓰기·트랜잭션은 `UnitOfWork.run` 안에서만). `TxContext.db` 는 Drizzle 트랜잭션에서 `rollback`·`setTransaction` 을 뺀 것이고 롤백은 `Err` 를 돌려주는 것으로만 한다. `run` 은 중첩을 거절하고(`PermanentError`), 시간 제한 3종(`statement_timeout` 5s 또는 `timeoutMs`·`idle_in_transaction_session_timeout` 10s·`lock_timeout` 2s)을 트랜잭션 로컬로 걸며, `tx.now` 를 `Clock` 에서 한 번 고정한다(재시도해도 같은 값). `TxOptions.retryOnSerialization`(기본 꺼짐)을 켜면 SQLSTATE `40001`·`40P01` 을 만났을 때 롤백 → 20~50ms 지터 대기 → `fn` 재실행을 최대 2회(`fn` 최대 3번 실행) 하고, 한도를 넘으면 `TransientError`(`details.sqlstate`·`attempts`)를 돌려준다 — `fn` 이 다시 실행되므로 멱등 키가 있는 명령에만 켠다. `runMigrations(pool, { modules, roles })` 는 동시 실행 잠금을 쥐고 모듈별로 순방향 적용한 뒤 `roles.json` 의 권한을 적용한다.
 
-**미구현(TD-8)**: `retryOnSerialization`·`name`·`stats`·`close(deadlineMs)`·`assertUpToDate`·`expectedVersion`·`appliedVersion`·`ListenerConnection`·`savepoint(name)`(대신 `tx.db.transaction()` 이 savepoint 다).
+**미구현(TD-8)**: `name`·`stats`·`close(deadlineMs)`·`assertUpToDate`·`expectedVersion`·`appliedVersion`·`ListenerConnection`·`savepoint(name)`(대신 `tx.db.transaction()` 이 savepoint 다).
 
 ### 3.5 보조 포트와 어댑터
 

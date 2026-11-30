@@ -14,6 +14,7 @@
 		"arch": "bun scripts/arch.ts",
 		"gen:schema": "bun scripts/gen-schema.ts",
 		"check:classification": "bun scripts/check-classification.ts",
+		"check:roles": "bun scripts/check-roles.ts",
 		"check:trace": "bun scripts/check-trace.ts",
 		"check:contract-version": "bun scripts/check-contract-version.ts",
 		"check:isolated": "bun scripts/check-isolated.ts",
