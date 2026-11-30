@@ -50,7 +50,7 @@ export class TokenHash extends ValueObject<Readonly<Uint8Array>> {
 	// 직접 작성 끝
 
 	// 직접 작성(H): 내부 바이트를 바꾸지 못하도록 복사본을 돌려준다
-	toBytes() {
+	toBytes() : Uint8Array {
 		return new Uint8Array(this.value);
 	}
 	// 직접 작성 끝
