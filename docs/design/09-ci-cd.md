@@ -68,6 +68,7 @@ flowchart TD
 | `lint` · `typecheck` · `arch` | [01](01-repository-structure.md) §5·§6 과 같은 명령 | 머지 불가 |
 | `gen:schema --check` | 커밋된 JSON Schema 가 `@pf/protocol` 정의와 다르면 실패(다름·없음·남음을 목록으로 출력). 잡 id 는 `gen-schema` | 재생성 후 커밋 |
 | `classification` | `bun run check:classification` — 모듈 스키마의 모든 컬럼에 보호 등급이 있는지 대조(AC-024). 대상 모듈이 0개면 "검사 대상 0" 으로 통과 | 머지 불가 |
+| `roles` | `bun run check:roles` — 모듈의 모든 Drizzle 표가 `packages/db/roles.json` 의 `tables` 에 있는지 대조(TD-8 8-4). 대상 모듈이 0개면 "검사 대상 0" 으로 통과 | 머지 불가 |
 | `trace` | `bun run check:trace` — 추적표·명세 AC 집합 일치, `검증` 행의 시험 존재, 시험 이름이 가리키는 AC 존재(AC-032). 소스 문자열 판정이라 시험을 돌리지 않는다 | 머지 불가 |
 | `contract` | `bun run check:contract-version`(계약 패키지의 내용이 바뀌었는데 버전이 오르지 않았거나 lock 을 갱신하지 않았으면 실패 — 기준선은 패키지의 `contract.lock.json` 이라 git 이력이 필요 없다) + `bun run check:isolated`(모듈이 선언한 `@pf/*` 의존만으로 타입체크·번들되는지 — 번들만으로는 `import type` 의존 누락을 못 본다, G11 기준 4). ADR-052 결정 3·5, S1-18 | 머지 불가 |
 | `unit` | `bun test` (DB 없음, L2) | |
@@ -87,7 +88,7 @@ flowchart TD
 
 - E2E·재접속·부하 시험은 PR 마다 돌리지 않는다. **main 머지 후 야간/수동** 워크플로(`e2e` 잡)로 분리해 PR 시간을 지킨다(08 에서 범위 확정).
 - 필수 상태 검사(branch protection)는 `lint`·`typecheck`·`arch`·`gen:schema`·`unit`·`integration`·`secret-scan`·`migration`(reproduce·n-1·lint)·`web build`·`config check` 로 한다.
-- **S1-6 시점에 존재하는 잡**(`.github/workflows/ci.yml`)은 `lint`·`typecheck`·`arch`·`unit`·`integration`·`audit`·`migration-immutable` 일곱이다. S1-9·S1-13·S1-16 이 `gen-schema`(`bun run gen:schema --check`)·`classification`(`bun run check:classification`)·`trace`(`bun run check:trace`)를 더해 열이 됐고, S1-15 가 `secret-scan` 을, S1-18 이 `contract`(`check:contract-version`·`check:isolated`)를 더해 열둘이다. 나머지는 해당 작업(S8-6 등)이 잡을 더할 때 필수 검사에 올린다. 브랜치 보호 설정 자체는 저장소 설정이라 코드 범위 밖이며, 잡 id 가 곧 필수 상태 검사 이름이므로 바꾸면 설정도 함께 고친다.
+- **S1-6 시점에 존재하는 잡**(`.github/workflows/ci.yml`)은 `lint`·`typecheck`·`arch`·`unit`·`integration`·`audit`·`migration-immutable` 일곱이다. S1-9·S1-13·S1-16 이 `gen-schema`(`bun run gen:schema --check`)·`classification`(`bun run check:classification`)·`trace`(`bun run check:trace`)를 더해 열이 됐고, S1-15 가 `secret-scan` 을, S1-18 이 `contract`(`check:contract-version`·`check:isolated`)를 더해 열둘이고, S2-1 선행(TD-8 8-4)이 `roles`(`check:roles`)를 더해 열셋이다. 나머지는 해당 작업(S8-6 등)이 잡을 더할 때 필수 검사에 올린다. 브랜치 보호 설정 자체는 저장소 설정이라 코드 범위 밖이며, 잡 id 가 곧 필수 상태 검사 이름이므로 바꾸면 설정도 함께 고친다.
 
 ## 3. 이미지 빌드와 매니페스트 병합 (`build.yml`)
 
