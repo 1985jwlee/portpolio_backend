@@ -178,14 +178,14 @@ classDiagram
     }
     class PkceService {
         +newVerifier(bytes) string
-        +challengeOf(verifier) string
+        +challengeOf(verifier) Promise~string~
     }
     class AdminPolicy {
         -adminIds Set~bigint~
         +isAdmin(githubId) bool
     }
     class ActorFactory {
-        +build(session, user, admin) Actor
+        +build(session, user, isAdmin) Actor
     }
     class Actor {
         <<abstract>>
@@ -210,7 +210,7 @@ classDiagram
 ```
 
 - `Session`·`UserAccount` 는 불변 객체처럼 다룬다(메서드는 새 값을 돌려준다). `AggregateRoot.version` 은 identity 에서 **쓰지 않는다**(낙관적 버전 대상이 아니다, §3.5).
-- `RawSessionToken` 은 **어디에도 저장·로그하지 않는다.** `toString()`·`toJSON()` 은 `***` 로 마스킹하고 쿠키 설정 순간에만 `reveal()` 한다. 원문은 공개 필드가 아니고(`ValueObject` 를 상속하지 않는다 — 공개 `value` 가 있으면 `JSON.stringify`·`Bun.inspect` 로 샌다) `SessionRepository` 의 쓰기 메서드 이름은 `insert` 가 아니라 `add` 다(`check-purity` B11-write 가 어댑터 밖의 `.insert(` 호출을 잡는다 — DV-037).
+- `RawSessionToken` 은 **어디에도 저장·로그하지 않는다.** `toString()`·`toJSON()` 은 `***` 로 마스킹하고 쿠키 설정 순간에만 `reveal()` 한다. 원문은 공개 필드가 아니고(`ValueObject` 를 상속하지 않는다 — 공개 `value` 가 있으면 `JSON.stringify`·`Bun.inspect` 로 샌다) `SessionRepository` 의 쓰기 메서드 이름은 `insert` 가 아니라 `add` 다(`check-purity` B11-write 가 어댑터 밖의 `.insert(` 호출을 잡는다 — DV-040).
 - `Actor` 계층은 00 §4 의 `ActorContext`(kernel)를 구현하는 identity 쪽 런타임 표현이다. 다른 모듈은 `ActorContext` 인터페이스만 본다.
 
 ### 2.2 포트와 어댑터
@@ -225,16 +225,16 @@ classDiagram
     }
     class SessionRepository {
         <<interface>>
-        +add(session) void
-        +touchIfStale(id, now, newExpiry, interval) bool
-        +expireNow(id, now) bool
+        +add(tx, session) void
+        +touchIfStale(tx, id, now, newExpiry, interval) bool
+        +expireNow(tx, id, now) bool
         +deleteByIds(ids) int
     }
     class UserRepository {
         <<interface>>
-        +upsertByGithubId(profile, now, newId, defaultName) UserAccount
-        +findById(id) UserAccount
-        +updateDisplayName(id, name) UserAccount
+        +upsertByGithubId(tx, profile, now, newId, defaultName) UserAccount
+        +findById(tx, id) UserAccount
+        +updateDisplayName(tx, id, name) UserAccount
     }
     class TokenGenerator {
         <<interface>>
@@ -274,7 +274,7 @@ classDiagram
 
     class SessionWithUser {
         +session Session
-        +user UserAccount
+        +user UserAccount?
     }
     class GithubProfile {
         +id bigint
@@ -1376,6 +1376,7 @@ classDiagram
     class RevokeInput {
         +scope RevokeScope
         +dryRun bool
+        +traceId Uuid
     }
     class RevokeScope {
         <<abstract>>
@@ -1392,8 +1393,8 @@ classDiagram
     }
     class SessionRepository {
         <<interface>>
-        +expireWhere(scope, now) int
-        +countActive(scope, now) int
+        +expireWhere(tx, scope, now) int
+        +countActive(tx, scope, now) int
     }
     class AuditWriter {
         <<interface>>
@@ -1479,6 +1480,7 @@ flowchart TD
 | 동시 첫 로그인 | `github_id` 유일 키 | 동시성 L3 (08 §5 방식) | `.../login-race.test.ts` |
 | 정리·익명화 | ID-10 순서·멱등·중단 복구 | 장애 시험 L3 | `apps/worker/test/purge-sessions.test.ts` |
 | 세션 폐기 | ID-11 범위별 폐기·`--dry-run`·멱등·롤백 시 감사 행 부재 | 모듈 통합 L3 | `modules/identity/test/integration/revoke-sessions.test.ts` |
+| 마이그레이션 적용 | identity DDL — 적용·재적용 무변경·유일/CHECK 제약 | 모듈 통합 L3 | `modules/identity/test/integration/migration.test.ts` |
 | 구조 | 조회 usecase 가 쓰기 포트 불가, usecase 가 어댑터 임포트 불가 | 정적 L1 | 경계 검사 B3(`check-cqrs`)·B6(dependency-cruiser) |
 | 계약 | `GET /api/me` 응답, 쿠키 속성, 리다이렉트 | 계약 L2 | `packages/protocol/test/` |
 | E2E | 첫 진입 세션 발급, 로그인(대역 GitHub), 로그아웃 | E2E L3, 실제 GitHub L4 | `tests/e2e/` |
@@ -1497,6 +1499,7 @@ flowchart TD
 | `scope` 없는 요청의 응답 필드(PKCE 지원은 확인됨, 2026-11-05) | 구현 초기(G 관문 아님, 교체 가능) |
 | ~~`timingSafeEqual` 의 Bun 동작~~ | **확인됨(2026-11-04 실측)**: Bun 1.4.4 에서 동작하며 **길이가 다른 버퍼는 예외**(`ERR_CRYPTO_TIMING_SAFE_EQUAL_LENGTH`)를 던진다 → 비교 전에 길이를 확인하거나 양쪽을 해시한 뒤 비교한다. uuid v7 은 `Bun.randomUUIDv7()` 내장 |
 | `purged:` 접두 형식 확정 | F11 `AnonymizeSessionData` 설계 시 |
+| `SessionRepository.insert` 이름이 `check-purity` B11-write(어댑터 밖 `.insert(` 호출 금지)와 충돌 — 이름 변경 또는 규칙 조정 | S2-1 착수 전(TD-10 10-1) |
 
 **수정 요청 (다른 문서)** — 아래는 작성 시점의 이력이다. 반영 완료(2026-11-04)이며 충돌 시 정본 문서가 우선한다.
 1. 01 환경변수 표에 `OAUTH_STATE_SECRET`(비밀, api 필수) 추가 — ID-05 쿠키 서명 키.

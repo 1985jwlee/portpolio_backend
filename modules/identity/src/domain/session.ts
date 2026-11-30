@@ -1,4 +1,4 @@
-import { AggregateRoot, type Instant } from "@pf/kernel";
+import { AggregateRoot, type Instant, type Uuid } from "@pf/kernel";
 import { ActorKey } from "./actor-key";
 import type { SessionId } from "./session-id";
 import type { TokenHash } from "./token-hash";
@@ -86,3 +86,9 @@ export class Session extends AggregateRoot<SessionId> {
 		};
 	}
 }
+
+/** 세션 폐기 범위(ID-11). 경계 입력이라 식별자는 문자열로 받는다. */
+export type RevokeScope =
+	| { readonly kind: "all" }
+	| { readonly kind: "user"; readonly userId: Uuid }
+	| { readonly kind: "session"; readonly sessionId: Uuid };

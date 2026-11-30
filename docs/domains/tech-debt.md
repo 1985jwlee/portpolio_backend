@@ -23,6 +23,7 @@
 | **TD-7** | S1-2(kernel) 가 남긴 것 — 실구현체 미배정(7-1), 직렬화·표 한계, 문서 대조 자동화 없음 | 항목마다 다름 (S1-6·S1-18·S2-1·CM-03·**미배정 1건**; 7-3 은 S1-3, 7-2·7-11 은 2026-11-18, 7-1 과 7-5 의 S1-11 몫은 2026-11-26 에 닫힘) | 각 담당 작업 시작 전 | 열림 | 추출 게이트(S1-18)가 판별을 `kind` 위에 세우면 운영에서 모든 도메인 오류가 500 으로 나감 (7-5 의 계약 DTO 몫) |
 | **TD-8** | S1-4(`packages/db`) 가 남긴 것 — UoW 지표·느린 tx 로그·연결 오류 분류, `assertUpToDate`, 풀 통계·종료 기한, `identity` 표의 `roles.json` 항목(S2-1), drizzle-kit 저널 형식 ↔ Biome 충돌, 잠금 대기 상한, 관리 역할 폐기 시 권한 잔존, 관리 역할 선행 조건(8-8)·로컬 `.env` 키 불일치(8-9) | 항목마다 다름 (8-3·8-9 는 2026-11-26 S1-7 에서 닫힘, 8-8 은 배선됨 — 사람 확인 대기, 8-5 는 S2-1, **나머지 미배정**) | 각 담당 작업 시작 전 | 열림 | UoW 지표·느린 tx 로그가 없어 재시도·지연이 운영에서 보이지 않음 (8-1) |
 | **TD-9** | S1-8(`PostgresEventTransport`)이 남긴 것 — 통합 시험의 inbox 표가 시험 전용 DDL 이라 실제 inbox 와 어긋날 수 있음 | **S3-4** | S3-4 가 inbox 마이그레이션을 만들 때 | 열림 | 실제 inbox 의 열·제약이 바뀌어도 이 시험은 그대로 초록이라 전달 어댑터와 실제 표의 계약이 검증되지 않음 |
+| **TD-10** | S2 identity 스켈레톤이 다음 행에 넘기는 것 — B11-write 와 포트 이름 충돌, tx 안 재시도, CLI 비동기, 설정 범위, `bigint` 표현, 권한, `jsonb` 매핑, 서술 불일치 | S2-1~S2-6(항목마다), 미배정 2건 | 각 담당 행 착수 전 | 열림 | `SessionRepository.insert` 를 부르는 첫 usecase 가 CI `arch`(check-purity B11-write)를 빨갛게 한다 |
 
 ---
 
@@ -177,9 +178,9 @@
 |---|---|---|
 | B3 어댑터 스키마 대조 | S2-1 경계 ④(DB 런) | DV-005, `11` 의 S2-1 행. 2026-11-30 경계 ①~③ 은 어댑터 스키마를 만들지 않아 판정 재료가 없다 — 스키마·`PgSessionRepository` 와 함께 닫는다 |
 | **(2026-11-27 닫힘 — `scripts/check-migration-isolation.ts` · `bun run check:migration-isolation`, CI `migration-immutable` 잡의 둘째 단계)** B14 SQL 절 | S1-18 | DV-005, `11` 의 S1-18 행 |
-| **(2026-11-30 닫힘 — 첫 실모듈 `modules/identity` 가 `port-kinds.json`(write·read·`none`)·`modules/cqrs-exceptions.json`(X4 두 행)을 만들었고, 표 없는 보조 포트 형식을 `kind: "none"`(tables 없음)으로 확정했다. `scripts/check-cqrs.ts`·시험·01 §5 를 함께 고쳤다. 한계: `none` 이 실제로 표를 건드리는지는 선언만으로 못 잡는다 — 어댑터 스키마 대조(위 첫 행)가 닫는다)** `port-kinds.json`·`cqrs-exceptions.json` 형식 | S2-1 | 실제 모듈 없이 정함 — 계획이 스스로 가장 약한 고리로 적음. 바뀌면 선언·픽스처·`check-cqrs` 가 함께 다시 쓰인다 |
+| **(2026-11-28 닫힘 — 실제 모듈 `modules/identity` 가 두 파일을 만들었고 `kind: "none"` 을 더해 형식을 확정했다)** `port-kinds.json`·`cqrs-exceptions.json` 형식 | S2-1 | 실제 모듈 없이 정함 — 계획이 스스로 가장 약한 고리로 적음. 바뀌면 선언·픽스처·`check-cqrs` 가 함께 다시 쓰인다 |
 | 실저장소 `@pf/*` 워크스페이스 해석 | S1-3(패키지 간) | S1-2: 자기 참조(`packages/kernel/test` → `@pf/kernel`)가 tsc·`bun test`·`bun run arch` 에서 해석됨 — 실측 배치는 isolated(`node_modules/.bun/` 있음, `node_modules/@pf` 없음). 패키지 간 해석은 kernel 을 의존하는 첫 패키지가 잰다. **S1-3 실저장소 실측(2026-11-18, `packages/config`)**: `"@pf/kernel": "workspace:*"` 선언 있음 — `bun run typecheck`·`bun test packages/config`·`bun run arch` 종료 0, 링크 `packages/config/node_modules/@pf/kernel -> ../../../kernel`. 선언 없음(`dependencies` 를 지우고 `bun install`) — `typecheck` 종료 1(`TS2307`, 그 결과로 `@ts-expect-error` 가 쓸모없어져 `TS2578` 이 따라 난다), `bun test` 는 `Cannot find module '@pf/kernel'`, `arch` 는 `unresolvable packages/config/src/loader.ts → @pf/kernel` 위반으로 종료 1. 선언을 복원하고 `bun install` 을 다시 돌려 `package.json`·`bun.lock` 이 바이트까지 같음을 확인했다 |
-| B6 조립 경로 모호점·`GB → ID` 다이어그램 충돌 | S2-1 경계 ④(DB 런) | 01 §5 "문서 자체의 모호점" 에 적혀 있다. B12 는 범위 밖(제안 단계) |
+| **(2026-11-28 닫힘 — B14 기준으로 01 §2 다이어그램의 `GB → ID`·`RT → ID` 를 지웠다, DV-039)** B6 조립 경로 모호점·`GB → ID` 다이어그램 충돌 | S2-1 | 01 §5 "문서 자체의 모호점" 에 적혀 있다. B12 는 범위 밖(제안 단계) |
 
 **근거**: [교육 문서 TD-6](../teaching/s1-5-boundary-rules-20261116-1724.md) · [`../design/11-implementation-plan.md`](../design/11-implementation-plan.md).
 
@@ -251,6 +252,27 @@ S1-4 는 완료 기준과 후속이 코드로 기대는 계약까지만 구현�
 | # | 무엇 / 왜 지금 안 했나 | 누가 · 언제까지 | 닫는 방법 / 완료 판정 |
 |---|---|---|---|
 | 9-1 | **시험 전용 inbox 표(`packages/infra/test/integration/fixtures/inbox.sql`)가 실제 inbox 와 어긋날 수 있다.** 열은 DBS §4-5 공통 형태의 일부이고 `arrival` 은 시험 전용 열이다. 실제 inbox 마이그레이션이 없어 지금은 맞출 대상이 없다 | **S3-4** · inbox 마이그레이션을 만들 때 | 이 fixture 를 실제 inbox 마이그레이션 적용(`runMigrations`)으로 바꾸고 `storeInInbox` 가 실제 열을 쓰게 한다. 완료: `inbox.sql` 삭제, `postgres-event-transport.test.ts` 가 마이그레이션된 표로 초록 |
+
+---
+
+## TD-10 — S2 identity 스켈레톤이 남긴 것
+
+출처는 S2 identity 스켈레톤(`@pf/identity`, S2-1~S2-6)의 계획·리뷰·영향분석이다. 근거 산출물은 gitignore 된 `.pipeline-dev/s2-skeleton/` 에만 있어 ADR-050 의 표기에 따라 **사실만** 옮긴다. 각 행은 무엇이 부딪히는지·누가 언제·닫는 방법의 선택지·완료 판정까지만 적고, 방법의 선택은 담당 행이 정한다.
+
+| # | 무엇 / 왜 지금 안 했나 | 누가 · 언제까지 | 닫는 방법 / 완료 판정 |
+|---|---|---|---|
+| 10-1 | `check-purity` B11-write 가 `adapter/postgres/` 밖의 `.insert(`·`.update(`·`.delete(` **호출**을 객체와 무관하게 막는다(`scripts/check-purity.ts:291`·`:371-380`, 예외 경로 `:343-347`). 그래서 usecase 의 `sessions.insert(tx, s)`(`modules/identity/src/port/session-repository.ts:7`, F10 `docs/design/features/10-identity.md:230`)와 `adapter/crypto/` 의 `createHash(...).update(...)`·`createHmac(...).update(...)` 가 걸린다. 스켈레톤은 F10 이름을 그대로 두었다(이 런의 확정 결정). | S2-1(`IssueAnonymousSession`·`Sha256TokenHasher`) · S2-3(`HmacOAuthStateCodec`) — 첫 호출을 쓰기 전 | 포트 메서드 이름을 바꾸고(F10 §2.2·§4 시퀀스·DV 함께) 또는 B11 규칙을 조정(ADR-025)한다 / crypto 는 `.update` 를 부르지 않는 API(`Bun.CryptoHasher.hash` 정적 · `crypto.subtle`)로 피한다. 판정: 그 usecase·어댑터가 든 상태로 CI `arch` 녹색 |
+| 10-2 | `IssueAnonymousSession` 의 유일 키 충돌 1회 재시도(`docs/design/features/10-identity.md:541-546`)를 같은 tx 안에서 하면 첫 실패가 tx 를 망친다 — 쓰기 포트가 tx 를 첫 인자로 받기 때문이다. | S2-1 — 첫 쓰기 구현 전 | 재시도를 UoW 밖에서 하거나 savepoint(`db.transaction()` — `packages/db/src/unit-of-work.ts:20-21` 주석)로 한다. 판정: 유일 키 충돌을 주입한 시험이 둘째 시도에서 성공 |
+| 10-3 | `CliCommand.run` 이 동기 `number` 다(`apps/worker/src/cli/run-cli.ts:4-8`) — `runRevokeSessions` 는 `Promise<number>` 다. F10 의 `worker admin revoke-sessions` 는 두 낱말 하위 명령이다. | S2-6 — 명령을 등록할 때 | 명령표 타입·`runCli`·`main.ts` 를 비동기로 넓힌다. 판정: 등록 후 worker CLI 시험이 종료 코드를 단언 |
+| 10-4 | `SESSION_TTL_DAYS` 가 0·음수·과대값을 받아들인다(`packages/config/src/schemas/fields.ts:10` `field.int({ default: 7 })`). 지금은 읽는 곳이 0이다 (리뷰 m-2). | 이 키를 처음 읽어 `SessionPolicy` 를 조립하는 행(S2-1 또는 S2-2) — 그 조립 전 | 스키마 수준 범위 검사 또는 `SessionPolicy` 생성 시 검증 중 하나. 판정: 0·음수 값으로 조립하면 설정 오류로 멈추는 시험 |
+| 10-5 | 층마다 표현이 다르다 — `GithubId` 는 `bigint`(`modules/identity/src/domain/user-account.ts:22`)이고 `AdminPolicy` 는 `ReadonlySet<bigint>` 를 받지만 `ADMIN_GITHUB_IDS` 는 `field.csvInt()` 가 `readonly number[]` 로 준다(`packages/config/src/schemas/fields.ts:15`). `bigint` 가 로그·응답의 `JSON.stringify` 에 닿으면 `TypeError` 가 난다(영향분석 6차원). | S2-4(`AdminPolicy` 조립) · S2-2(응답·로그) | 조립에서 변환 지점을 하나로 정하고, 응답·로그에는 문자열로 싣거나 싣지 않는다. 판정: `ADMIN_GITHUB_IDS` 로 조립한 `AdminPolicy` 시험 + 직렬화 경로 시험 |
+| 10-6 | TD-6 의 B3 어댑터 스키마 대조 행이 생길 때 **`kind: "none"` 포트도 대상이어야 한다** — `none` 은 B3 방향 검사를 통째로 면제받아(`scripts/check-cqrs.ts:139`) "표를 건드리는데 `none` 으로 거짓 선언"을 그 검사만 잡을 수 있다 (리뷰 m-3 — TD-6 의 그 행 문구는 고치지 않았다). | S2-1(TD-6 의 B3 행과 같은 담당) | 대조 검사가 `none` 포트의 어댑터가 `schema.ts` 표를 임포트하면 위반을 낸다. 판정: 그 형태의 픽스처가 빨강 |
+| 10-7 | CM-02 멱등 장치(`IdempotencyStore`·`Idempotent` — `docs/design/features/16-cross-cutting.md:659` 가 kernel 포트로 둔다)의 담당 행이 11 plan 에 없다. | 미배정 — S2-3 `UpdateProfile`(`Idempotency-Key` 필수) 전 | 11 plan 에 담당 행을 두거나 S2-3 범위로 정한다. kernel 계약 버전 게이트 대상이다. 판정: `Idempotency-Key` 재사용 시험 |
+| 10-8 | OAuth 임시 쿠키 이름(운영 `__Secure-oauth`·개발 `oauth`, `docs/design/features/10-identity.md:452`)의 설정 키가 01 §8 에 없다 — usecase 는 `oauthCookieName: string` 으로만 받는다. | S2-3 — 조립 전 | `COOKIE_SECURE` 에서 파생하거나 새 키를 01 §8·`fields.ts`·`.env.example` 에 함께 둔다. 판정: 조립 시험이 두 환경의 이름을 단언 |
+| 10-9 | `GET /api/me` 응답 `Me.writeLocked` 의 출처가 guestbook `GetWriteLockState`(`docs/design/features/10-identity.md:749`, S3)다. | S2-2 — 라우트 조립 전 | guestbook 없이 그 필드를 어떻게 채울지(고정값·생략·S3 까지 보류) 정한다. 판정: `Me` 계약 시험 |
+| 10-10 | 서술 불일치 — `docs/design/11-implementation-plan.md:124` 는 "S1 이 이미 닫은 것: kernel(…`UnitOfWork`·`ActorContext`…)" 이라 적었지만 `UnitOfWork` 는 `@pf/db` 에 있고 `ActorContext` 는 어디에도 없다. | 미배정 — S3(guestbook 이 행위자를 받을 때) 전 | 124행을 코드에 맞게 고치거나 S3 가 `ActorContext` 를 만든다. 판정: 문서와 코드가 같은 위치를 말한다 |
+| 10-11 | `roles.json` 에 identity 표 권한이 없다 — 새 표는 권한 0 이다. `docs/design/10-security.md:278-280` 의 역할 요약은 게이트웨이에 `identity.session` 만 적었는데 `ResolveSession` 은 `user_account` 도 읽는다(`docs/design/features/10-identity.md:623`). | S2-1 — 첫 쿼리 전 | `roles.json` `tables` 에 identity 행을 더하고 10-security 요약과 맞춘다. **같은 변경에서 통합 시험의 적용 모듈 목록도 맞춘다** — `modules/events/test/integration/audit-writer.test.ts:54-57` 은 events 마이그레이션만 적용하는데, 권한 단계는 `roles.json` 의 모든 표에 회수 문장을 내므로 identity 스키마가 없는 그 시험 DB 에서 실패할 수 있다(영향분석 판단 — 실행으로 확인하지 못했다). 판정: 역할별 권한 통합 시험(선례 `audit-writer.test.ts` 의 권한 describe) + events·identity 두 통합 시험이 함께 녹색 |
+| 10-12 | `request_key.response_body` 의 Drizzle 매핑이 내장 `jsonb` 다(`modules/identity/src/adapter/postgres/schema.ts:54`). 설치된 drizzle-orm 0.45.4 의 `jsonb` 는 값을 `JSON.stringify` 하고(`node_modules/drizzle-orm/pg-core/columns/jsonb.js:21-22`) Bun.SQL 이 다시 직렬화해 행에 객체 대신 JSON 문자열이 저장된다 — events 모듈에서 이미 겪어 [DV-034](../deviation-log.md) 가 "이후 jsonb 열은 같은 래퍼를 쓴다" 고 정했다. 지금은 이 열을 쓰는 코드가 0이라 드러나지 않고 지키는 시험도 없다(영향분석 판단 — 이중 직렬화는 실제 Postgres 에서 재현하지 못했다). | S2-5 또는 S2-3 — 이 열에 처음 쓰는 구현(`request_key` 저장)을 쓰기 전 | `schema.ts` 의 그 열을 `modules/events/src/adapter/postgres/schema.ts` 의 `jsonbObject`(customType, 객체를 그대로 드라이버에 넘김)와 같은 모양으로 바꾼다 — SQL·저널은 바뀌지 않는다. 판정: Drizzle 로 객체를 쓰고 `jsonb_typeof(response_body)` 가 `'object'` 인 통합 시험 |
 
 ---
 

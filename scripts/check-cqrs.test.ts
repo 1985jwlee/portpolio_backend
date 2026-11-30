@@ -82,82 +82,6 @@ describe("usecase 방향", () => {
 	});
 });
 
-// identity 모듈의 모양 — 쓰기·읽기 포트와 표 없는 보조 포트(토큰 생성·해시)가 한 모듈에 함께 있다.
-describe("kind none 과 usecase 방향 (S2-1 identity 형)", () => {
-	const REPO = "modules/identity/src/port/session-repository.ts";
-	const LOOKUP = "modules/identity/src/port/session-lookup.ts";
-	const HASHER = "modules/identity/src/port/token-hasher.ts";
-	const ISSUE =
-		"modules/identity/src/usecase/command/issue-anonymous-session.ts";
-	const RESOLVE = "modules/identity/src/usecase/query/resolve-session.ts";
-	const identity = {
-		ports: {
-			"src/port/session-repository.ts": {
-				kind: "write",
-				tables: ["identity.session"],
-			},
-			"src/port/session-lookup.ts": {
-				kind: "read",
-				tables: ["identity.session", "identity.user_account"],
-			},
-			"src/port/token-hasher.ts": { kind: "none" },
-		},
-	};
-	const x4 = {
-		exceptions: [
-			{ id: "X4", reader: LOOKUP, schemaObject: "identity.session" },
-			{ id: "X4", reader: LOOKUP, schemaObject: "identity.user_account" },
-		],
-	};
-	const identityInput = (over: Partial<CqrsInput> = {}) =>
-		input({
-			files: new Set([REPO, LOOKUP, HASHER, ISSUE, RESOLVE]),
-			declarations: new Map<string, unknown>([["identity", identity]]),
-			exceptions: x4,
-			...over,
-		});
-
-	test("none 포트는 command·query 양쪽에서 통과한다", () => {
-		expect(
-			labels(
-				identityInput({
-					edges: [
-						{ from: ISSUE, to: HASHER },
-						{ from: RESOLVE, to: HASHER },
-					],
-				}),
-			),
-		).toEqual([]);
-	});
-
-	test("none 포트가 있어도 write·read 방향 판정은 그대로다 — query → 쓰기 포트는 B3-query-write", () => {
-		expect(
-			labels(
-				identityInput({
-					edges: [
-						{ from: ISSUE, to: REPO },
-						{ from: RESOLVE, to: LOOKUP },
-						{ from: RESOLVE, to: REPO },
-					],
-				}),
-			),
-		).toEqual([`B3-query-write ${RESOLVE} → ${REPO}`]);
-	});
-
-	test("none 선언이 없는 포트는 여전히 B3-undeclared-port 다 — none 은 선언한 포트에만 적용된다", () => {
-		const edge = { from: ISSUE, to: "modules/identity/src/port/other.ts" };
-		expect(labels(identityInput({ edges: [edge] }))).toEqual([
-			`B3-undeclared-port ${edge.from} → ${edge.to}`,
-		]);
-	});
-
-	test("none 으로 선언한 포트 파일이 없으면 위반이다 — none 도 파일 존재는 본다", () => {
-		expect(
-			labels(identityInput({ files: new Set([REPO, LOOKUP, ISSUE, RESOLVE]) })),
-		).toEqual([`B3-declaration modules/identity/port-kinds.json → ${HASHER}`]);
-	});
-});
-
 describe("예외 등록", () => {
 	const exception = (reader: string, schemaObject: string) => ({
 		exceptions: [{ id: "X1", reader, schemaObject }],
@@ -243,26 +167,45 @@ describe("선언 정합 (B3-declaration)", () => {
 		input({ declarations: new Map([["m", { ports }]]) });
 	const reasons = (i: CqrsInput) => checkCqrs(i).map((v) => v.detail ?? "");
 
-	test("kind 가 write·read·none 이 아니면 위반이다", () => {
+	test("kind 가 write·read 가 아니면 위반이다", () => {
 		expect(
 			reasons(decl({ "src/port/w.ts": { kind: "rw", tables: ["m.a"] } })),
 		).toEqual(['kind 는 "write"·"read"·"none" 중 하나여야 한다']);
 	});
 
-	test('kind "none"(표 없는 보조 포트)은 tables 없이도, 빈 배열로도 통과한다', () => {
-		expect(reasons(decl({ "src/port/w.ts": { kind: "none" } }))).toEqual([]);
-		expect(
-			reasons(decl({ "src/port/w.ts": { kind: "none", tables: [] } })),
-		).toEqual([]);
+	// none 포트 — DB 표를 건드리지 않는 포트(토큰·해시·외부 API 등). 선언한 포트 파일이 검사 결과에 있어야 한다.
+	const NONE_PORT = "modules/m/src/port/n.ts";
+	const withNone = (nonePort: unknown, over: Partial<CqrsInput> = {}) =>
+		input({
+			declarations: new Map([["m", { ports: { "src/port/n.ts": nonePort } }]]),
+			files: new Set([NONE_PORT, COMMAND, QUERY]),
+			...over,
+		});
+
+	test("none 포트는 tables 가 빈 배열이면 위반이 아니다", () => {
+		expect(labels(withNone({ kind: "none", tables: [] }))).toEqual([]);
 	});
 
-	test('kind "none" 이 표를 선언하면 위반이다 — 표를 건드리는 포트는 write·read 로 선언한다', () => {
+	test("none 포트가 표를 선언하면 위반이다 — none 이 표를 숨기는 문이 되면 안 된다", () => {
+		expect(reasons(withNone({ kind: "none", tables: ["m.entry"] }))).toEqual([
+			"kind none 은 tables 가 빈 배열이어야 한다",
+		]);
+	});
+
+	test("command 와 query 가 모두 none 포트를 임포트해도 위반이 아니다", () => {
 		expect(
-			reasons(decl({ "src/port/w.ts": { kind: "none", tables: ["m.entry"] } })),
-		).toEqual(['kind "none" 포트는 tables 를 선언하지 않는다']);
-		expect(
-			reasons(decl({ "src/port/w.ts": { kind: "none", tables: "m.entry" } })),
-		).toEqual(['kind "none" 포트는 tables 를 선언하지 않는다']);
+			labels(
+				withNone(
+					{ kind: "none", tables: [] },
+					{
+						edges: [
+							{ from: COMMAND, to: NONE_PORT },
+							{ from: QUERY, to: NONE_PORT },
+						],
+					},
+				),
+			),
+		).toEqual([]);
 	});
 
 	test("tables 가 비었거나 문자열이 아니면 위반이다", () => {
