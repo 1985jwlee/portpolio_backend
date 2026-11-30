@@ -70,6 +70,12 @@
         "@pf/kernel": "workspace:*",
       },
     },
+    "modules/identity": {
+      "name": "@pf/identity",
+      "dependencies": {
+        "@pf/kernel": "workspace:*",
+      },
+    },
     "modules/observability": {
       "name": "@pf/observability",
       "dependencies": {
@@ -154,6 +160,8 @@
 
     "@pf/events-contract": ["@pf/events-contract@workspace:modules/events-contract"],
 
+    "@pf/identity": ["@pf/identity@workspace:modules/identity"],
+
     "@pf/infra": ["@pf/infra@workspace:packages/infra"],
 
     "@pf/kernel": ["@pf/kernel@workspace:packages/kernel"],
@@ -204,7 +212,7 @@
 
     "@types/bun": ["@types/bun@1.4.4", "", { "dependencies": { "bun-types": "1.4.4" } }, "sha512-9wkRDXUXK124pEnAutE6n/l18j+i9GC5IAHK8TmX/2nlySETmky0OU6yL5U8pW1AoKh++AN9auDCr647BfurjQ=="],
 
-    "@types/node": ["@types/node@26.6.6", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-MzQj+8Kx3XI40OmUAE6Qoh58ZMNstNNMwn2nfd3qWsfe7nDNSqJNzes4njhz6AHwrSHOffSLwXU6yb474Q4aog=="],
+    "@types/node": ["@types/node@26.6.11", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ=="],
 
     "@typescript/typescript-aix-ppc64": ["@typescript/typescript-aix-ppc64@7.0.2", "", { "os": "aix", "cpu": "ppc64" }, "sha512-MTKKkWB7p/0E9xi1d1tHtZ5PiLkGEMIq88pK2CubZjOsLtYTLqhgIgi6zepFa+9GHZ6h05NMCkQxGKiPXMxXtQ=="],
 

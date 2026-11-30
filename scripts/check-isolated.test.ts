@@ -226,6 +226,7 @@ describe("실저장소", () => {
 		expect(modules).toEqual([
 			"modules/events",
 			"modules/events-contract",
+			"modules/identity",
 			"modules/observability",
 		]);
 		expect(findings).toEqual([]);
