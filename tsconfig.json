@@ -10,6 +10,7 @@
 		{ "path": "./packages/testkit" },
 		{ "path": "./modules/events" },
 		{ "path": "./modules/events-contract" },
+		{ "path": "./modules/identity" },
 		{ "path": "./modules/observability" },
 		{ "path": "./apps/api" },
 		{ "path": "./apps/worker" }
