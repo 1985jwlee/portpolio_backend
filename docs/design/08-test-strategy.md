@@ -116,6 +116,7 @@ flowchart TB
 | 시험 | 기대값 | 등급 |
 |---|---|---|
 | `check:classification` | 모든 컬럼에 등급, 맵에 없는 컬럼/남은 항목 없음 | L1·L2 |
+| `check:roles` | 모든 Drizzle 표가 `roles.json` 의 `tables` 에 있음 | L1·L2 |
 | PSD 컬럼 값이 로그·지표 레이블에 | 나타나지 않음 | L3 |
 
 

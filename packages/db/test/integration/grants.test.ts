@@ -339,3 +339,154 @@ describe("권한 적용 — 확장이 관리하는 스키마", () => {
 		TIMEOUT_MS,
 	);
 });
+
+// 시퀀스·함수 권한과 전역 기본 권한. 함수·시퀀스는 픽스처 마이그레이션(불변)을 건드리지 않고 시험 안에서 관리 연결로 만든다.
+describe("권한 적용 — 시퀀스·함수·기본 권한", () => {
+	async function canExecute(role: string, signature: string): Promise<boolean> {
+		const rows = await queryRows(
+			database.url,
+			`select has_function_privilege('${role}', '${signature}', 'EXECUTE') as ok`,
+		);
+		return rows[0]?.ok === true;
+	}
+
+	async function canOnSequence(
+		role: string,
+		sequence: string,
+		privilege: string,
+	): Promise<boolean> {
+		const rows = await queryRows(
+			database.url,
+			`select has_sequence_privilege('${role}', '${sequence}', '${privilege}') as ok`,
+		);
+		return rows[0]?.ok === true;
+	}
+
+	const noObjects = { roles: ROLES, tables: {} };
+
+	test(
+		"G1 적용 뒤 접속 역할이 새로 만든 함수에는 PUBLIC EXECUTE 가 없고, 이미 있던 함수의 것도 회수된다",
+		async () => {
+			// 준비 — Postgres 기본값(함수는 PUBLIC EXECUTE)으로 되돌려 대조군을 만든다.
+			await queryRows(
+				database.url,
+				"alter default privileges grant execute on functions to public",
+			);
+			await queryRows(
+				database.url,
+				"create function alpha.before_fn() returns int language sql as 'select 1'",
+			);
+			// 대조군 — 적용 전에는 명세에 없는 함수도 관리 역할이 부른다.
+			expect(await canExecute("pf_api_rw", "alpha.before_fn()")).toBe(true);
+
+			const result = await apply(noObjects);
+			expect(result.ok).toBe(true);
+
+			await queryRows(
+				database.url,
+				"create function alpha.after_fn() returns int language sql as 'select 2'",
+			);
+			for (const role of ROLES) {
+				// 이미 있던 함수 — 루틴 일괄 회수가 일을 했다.
+				expect(await canExecute(role, "alpha.before_fn()")).toBe(false);
+				// 새 함수 — 전역 기본 권한이 일을 했다. `in schema` 형태였다면 여기서 true 가 나온다.
+				expect(await canExecute(role, "alpha.after_fn()")).toBe(false);
+			}
+			const acl = await queryRows(
+				database.url,
+				"select proacl::text as acl from pg_proc where proname = 'after_fn'",
+			);
+			// PUBLIC 항목은 `=X/소유자` 로 적힌다. 소유자 항목 `소유자=X/소유자` 에도 `=X/` 가 들어 있어 부분 문자열로는 PUBLIC 을 가리지 못한다.
+			// NULL(proacl 기본값)이면 PUBLIC 이 실행 가능하다는 뜻이라 먼저 배제한다.
+			expect(acl[0]?.acl).toMatch(/^\{/);
+			expect(acl[0]?.acl).not.toMatch(/(^\{|,)=X\//);
+		},
+		TIMEOUT_MS,
+	);
+
+	test(
+		"G2 명세 functions 에 적은 함수는 적은 역할만 EXECUTE 가 있다",
+		async () => {
+			const result = await apply({
+				...noObjects,
+				functions: { "alpha.after_fn": { pf_worker_rw: ["EXECUTE"] } },
+			});
+			expect(result.ok).toBe(true);
+			expect(await canExecute("pf_worker_rw", "alpha.after_fn()")).toBe(true);
+			expect(await canExecute("pf_api_rw", "alpha.after_fn()")).toBe(false);
+			expect(await canExecute("pf_gateway_ro", "alpha.after_fn()")).toBe(false);
+			// 적지 않은 함수는 여전히 무권한이다.
+			expect(await canExecute("pf_worker_rw", "alpha.before_fn()")).toBe(false);
+			// 스키마 USAGE 가 함께 나가 실제로 부를 수 있다.
+			expect(
+				await attempt("pf_worker_rw", "select alpha.after_fn()"),
+			).toBeUndefined();
+			expect(await attempt("pf_api_rw", "select alpha.after_fn()")).toBe(
+				"42501",
+			);
+		},
+		TIMEOUT_MS,
+	);
+
+	test(
+		"G3 명세 sequences 에 적은 시퀀스는 적은 역할·권한만 갖고, 적지 않은 시퀀스는 무권한이다",
+		async () => {
+			await queryRows(database.url, "create sequence alpha.ticket_seq");
+			await queryRows(database.url, "create sequence alpha.other_seq");
+			// 대조군 — 낡은 PUBLIC 권한이 있다.
+			await queryRows(
+				database.url,
+				"grant usage on sequence alpha.ticket_seq, alpha.other_seq to public",
+			);
+			expect(
+				await canOnSequence("pf_worker_rw", "alpha.other_seq", "USAGE"),
+			).toBe(true);
+
+			const result = await apply({
+				...noObjects,
+				sequences: { "alpha.ticket_seq": { pf_api_rw: ["USAGE", "SELECT"] } },
+			});
+			expect(result.ok).toBe(true);
+
+			expect(
+				await canOnSequence("pf_api_rw", "alpha.ticket_seq", "USAGE"),
+			).toBe(true);
+			expect(
+				await canOnSequence("pf_api_rw", "alpha.ticket_seq", "SELECT"),
+			).toBe(true);
+			// 적지 않은 권한(UPDATE)·역할·시퀀스는 없다.
+			expect(
+				await canOnSequence("pf_api_rw", "alpha.ticket_seq", "UPDATE"),
+			).toBe(false);
+			expect(
+				await canOnSequence("pf_worker_rw", "alpha.ticket_seq", "USAGE"),
+			).toBe(false);
+			expect(await canOnSequence("pf_api_rw", "alpha.other_seq", "USAGE")).toBe(
+				false,
+			);
+			expect(
+				await attempt("pf_api_rw", "select nextval('alpha.ticket_seq')"),
+			).toBeUndefined();
+			expect(
+				await attempt("pf_worker_rw", "select nextval('alpha.ticket_seq')"),
+			).toBe("42501");
+		},
+		TIMEOUT_MS,
+	);
+
+	test(
+		"G4 명세에서 시퀀스·함수 부여를 빼고 다시 적용하면 그 권한이 회수된다",
+		async () => {
+			expect(
+				await canOnSequence("pf_api_rw", "alpha.ticket_seq", "USAGE"),
+			).toBe(true);
+			const result = await apply(noObjects);
+			expect(result.ok).toBe(true);
+			expect(
+				await canOnSequence("pf_api_rw", "alpha.ticket_seq", "USAGE"),
+			).toBe(false);
+			expect(await canExecute("pf_worker_rw", "alpha.after_fn()")).toBe(false);
+		},
+		TIMEOUT_MS,
+	);
+});

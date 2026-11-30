@@ -73,6 +73,17 @@ jobs:
       - uses: ./.github/actions/setup-bun
       - run: bun run check:classification
 
+  # 모듈의 모든 Drizzle 표가 packages/db/roles.json 에 있는지 대조한다(TD-8 8-4). 대상 모듈이 없으면 "검사 대상 0" 으로 통과한다.
+  roles:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun
+      - run: bun run check:roles
+
   # 추적표·명세·시험 이름의 정합을 본다(S1-16, AC-032). 통과·실패 판정은 소스 문자열이라 시험을 돌리지 않는다.
   trace:
     runs-on: ubuntu-24.04

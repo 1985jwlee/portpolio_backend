@@ -8,7 +8,13 @@ import {
 	runMigrations,
 	type TxContext,
 } from "@pf/db";
-import { type Clock, ConflictError, PermanentError, Result } from "@pf/kernel";
+import {
+	type Clock,
+	ConflictError,
+	PermanentError,
+	Result,
+	TransientError,
+} from "@pf/kernel";
 import { sql } from "drizzle-orm";
 import {
 	alphaItem,
@@ -257,6 +263,166 @@ describe("PostgresUnitOfWork.run", () => {
 				expect(result.value).toBe(FIXED_NOW);
 			}
 			expect(clockCalls - before).toBe(1);
+		},
+		TIMEOUT_MS,
+	);
+});
+
+// 직렬화 재시도 — 오류는 fn 안에서 `RAISE … USING ERRCODE` 로 주입한다. 진짜 Postgres 오류라 Bun.SQL·Drizzle 의 오류 감싸기를
+// 그대로 지나가고, 한 연결로 결정적이다(두 연결 교착이나 격리 수준 변경이 필요 없다). 재시도 대기는 최대 100ms 라 시간 단언은 하지 않는다.
+describe("PostgresUnitOfWork.run — retryOnSerialization", () => {
+	const ON = { retryOnSerialization: true };
+
+	// sqlstate 는 시험 안 상수만 넘긴다 — DO 블록은 바인드를 못 받아 문자열로 이어 붙인다.
+	function raise(tx: TxContext, sqlstate: string) {
+		return tx.db.execute(
+			sql.raw(
+				`do $$ begin raise exception 'inject' using errcode = '${sqlstate}'; end $$`,
+			),
+		);
+	}
+
+	// 처음 failures 개 시도는 차례로 주입하고 그 뒤에는 Ok(시도 번호)를 돌려준다.
+	async function runFailing(
+		failures: ReadonlyArray<string>,
+		opts?: { retryOnSerialization?: boolean },
+	) {
+		let attempts = 0;
+		const result = await uow.run(async (tx) => {
+			const failure = failures[attempts];
+			attempts += 1;
+			if (failure !== undefined) {
+				await raise(tx, failure);
+			}
+			return Result.ok(attempts);
+		}, opts);
+		return { result, attempts };
+	}
+
+	test(
+		"R1 켜짐 · 40001 을 두 번 던진 뒤 성공 → Ok, fn 은 3번 실행된다",
+		async () => {
+			const { result, attempts } = await runFailing(["40001", "40001"], ON);
+			expect(result).toEqual({ ok: true, value: 3 });
+			expect(attempts).toBe(3);
+		},
+		TIMEOUT_MS,
+	);
+
+	test(
+		"R2 켜짐 · 40001 이 계속 → 재시도 2회 뒤 TransientError, fn 은 정확히 3번이다(경계)",
+		async () => {
+			const { result, attempts } = await runFailing(
+				["40001", "40001", "40001", "40001", "40001"],
+				ON,
+			);
+			expect(attempts).toBe(3);
+			expect(result.ok).toBe(false);
+			if (!result.ok) {
+				expect(result.error).toBeInstanceOf(TransientError);
+				expect(result.error.details).toEqual({
+					sqlstate: "40001",
+					attempts: 3,
+				});
+				expect(sqlstateOf(result.error.cause)).toBe("40001");
+			}
+		},
+		TIMEOUT_MS,
+	);
+
+	test(
+		"R3 켜짐 · 40P01(교착)을 한 번 던진 뒤 성공 → Ok, fn 은 2번",
+		async () => {
+			const { result, attempts } = await runFailing(["40P01"], ON);
+			expect(result).toEqual({ ok: true, value: 2 });
+			expect(attempts).toBe(2);
+		},
+		TIMEOUT_MS,
+	);
+
+	test(
+		"R4 꺼짐(옵션 없음) · 40001 → PermanentError, fn 은 1번",
+		async () => {
+			const { result, attempts } = await runFailing(["40001"]);
+			expect(attempts).toBe(1);
+			expect(result.ok).toBe(false);
+			if (!result.ok) {
+				expect(result.error).toBeInstanceOf(PermanentError);
+				expect(sqlstateOf(result.error.cause)).toBe("40001");
+			}
+		},
+		TIMEOUT_MS,
+	);
+
+	test(
+		"R5 켜짐 · 23505(unique_violation)는 재시도 대상이 아니다 → PermanentError, fn 은 1번",
+		async () => {
+			const { result, attempts } = await runFailing(["23505"], ON);
+			expect(attempts).toBe(1);
+			expect(result.ok).toBe(false);
+			if (!result.ok) {
+				expect(result.error).toBeInstanceOf(PermanentError);
+			}
+		},
+		TIMEOUT_MS,
+	);
+
+	test(
+		"R6 켜짐 · fn 이 Err(도메인 오류)를 돌려주면 재시도 없이 그 Err 가 그대로 돌아온다",
+		async () => {
+			let attempts = 0;
+			const failure = new ConflictError();
+			const result = await uow.run(async () => {
+				attempts += 1;
+				return Result.err(failure);
+			}, ON);
+			expect(attempts).toBe(1);
+			expect(result.ok).toBe(false);
+			if (!result.ok) {
+				expect(result.error).toBe(failure);
+			}
+		},
+		TIMEOUT_MS,
+	);
+
+	test(
+		"R7 켜짐 · 첫 시도가 행을 쓰고 실패 → 그 행은 롤백되고 둘째 시도의 행만 커밋된다",
+		async () => {
+			let attempts = 0;
+			const result = await uow.run(async (tx) => {
+				attempts += 1;
+				const id = 100 + attempts;
+				await tx.db
+					.insert(alphaItem)
+					.values({ id, entryId: id, actorId: "retry" });
+				if (attempts === 1) {
+					await raise(tx, "40001");
+				}
+				return Result.ok(id);
+			}, ON);
+			expect(result).toEqual({ ok: true, value: 102 });
+			const ids = await itemIds();
+			expect(ids).toContain(102);
+			expect(ids).not.toContain(101);
+		},
+		TIMEOUT_MS,
+	);
+
+	test(
+		"R8 켜짐 · 재시도해도 시계는 run 당 한 번만 읽고 모든 시도의 tx.now 가 같다",
+		async () => {
+			const before = clockCalls;
+			const seen: Date[] = [];
+			const result = await uow.run(async (tx) => {
+				seen.push(tx.now);
+				if (seen.length < 3) {
+					await raise(tx, "40001");
+				}
+				return Result.ok(seen.length);
+			}, ON);
+			expect(result).toEqual({ ok: true, value: 3 });
+			expect(clockCalls - before).toBe(1);
+			expect(seen.every((now) => now === FIXED_NOW)).toBe(true);
 		},
 		TIMEOUT_MS,
 	);

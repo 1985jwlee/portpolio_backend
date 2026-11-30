@@ -1,0 +1,6 @@
+{
+	"roles": ["pf_api_rw"],
+	"tables": {
+		"alpha.item": { "pf_api_rw": ["SELECT"] }
+	}
+}

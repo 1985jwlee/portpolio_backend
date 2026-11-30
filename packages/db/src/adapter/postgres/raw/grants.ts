@@ -1,7 +1,15 @@
 // raw SQL 레지스트리(ADR-025) — 권한 명세를 GRANT/REVOKE 문장 목록으로 바꾼다. DCL 은 Drizzle 빌더에 없다.
 // 식별자는 전부 sql.identifier 로 인용하고, 권한어는 화이트리스트(Privilege)뿐이라 명세 문자열이 SQL 에 이어 붙지 않는다.
 import { type SQL, sql } from "drizzle-orm";
-import type { Privilege, RolesSpec, TableGrants } from "../../../roles-spec.ts";
+import type {
+	FunctionGrants,
+	FunctionPrivilege,
+	Privilege,
+	RolesSpec,
+	SequenceGrants,
+	SequencePrivilege,
+	TableGrants,
+} from "../../../roles-spec.ts";
 
 /** 적용 직전에 접속 역할(= 소유자)을 확인하는 질의. 결과 행의 `name` 열을 읽는다. */
 export function currentUserQuery(): SQL {
@@ -28,54 +36,86 @@ function revokeTargets(roles: ReadonlyArray<string>): SQL {
 	);
 }
 
-function privilegeList(privileges: ReadonlyArray<Privilege>): SQL {
+// 권한어는 각 종류의 화이트리스트(roles-spec.ts) 값뿐이라 sql.raw 로 넣어도 명세 문자열이 SQL 에 이어 붙지 않는다.
+function privilegeList(
+	privileges: ReadonlyArray<Privilege | SequencePrivilege | FunctionPrivilege>,
+): SQL {
 	return sql.join(
 		privileges.map((privilege) => sql.raw(privilege)),
 		sql`, `,
 	);
 }
 
-function groupBySchema(
-	tables: ReadonlyArray<TableGrants>,
-): Map<string, TableGrants[]> {
-	const bySchema = new Map<string, TableGrants[]>();
-	for (const table of tables) {
-		const group = bySchema.get(table.schema);
+function groupBySchema<G extends { readonly schema: string }>(
+	items: ReadonlyArray<G>,
+): Map<string, G[]> {
+	const bySchema = new Map<string, G[]>();
+	for (const item of items) {
+		const group = bySchema.get(item.schema);
 		if (group === undefined) {
-			bySchema.set(table.schema, [table]);
+			bySchema.set(item.schema, [item]);
 		} else {
-			group.push(table);
+			group.push(item);
 		}
 	}
 	return bySchema;
 }
 
+type SchemaObjects = {
+	readonly tables: ReadonlyArray<TableGrants>;
+	readonly sequences: ReadonlyArray<SequenceGrants>;
+	readonly functions: ReadonlyArray<FunctionGrants>;
+};
+
 function schemaStatements(
 	schema: string,
-	tables: ReadonlyArray<TableGrants>,
+	objects: SchemaObjects,
 	roles: ReadonlyArray<string>,
 ): SQL[] {
 	const schemaName = sql.identifier(schema);
 	const targets = revokeTargets(roles);
 	const statements: SQL[] = [
-		// ① 스키마 권한 회수 ② 그 스키마 모든 표 권한 회수 — 회수가 먼저라 두 번 적용해도 같고, 명세에서 뺀 권한은 사라진다.
+		// ① 스키마 권한 회수 ②~④ 그 스키마 모든 표·시퀀스·루틴(함수·프로시저) 권한 회수 —
+		// 회수가 먼저라 두 번 적용해도 같고, 명세에서 뺀 권한은 사라진다.
 		sql`revoke all on schema ${schemaName} from ${targets}`,
 		sql`revoke all on all tables in schema ${schemaName} from ${targets}`,
+		sql`revoke all on all sequences in schema ${schemaName} from ${targets}`,
+		sql`revoke all on all routines in schema ${schemaName} from ${targets}`,
 	];
-	// ③ 그 스키마에 권한이 하나라도 있는 역할에만 USAGE.
+	// ⑤ 그 스키마의 표·시퀀스·함수 중 하나라도 권한이 있는 역할에만 USAGE.
+	const granted = [
+		...objects.tables.flatMap((table) => table.grants),
+		...objects.sequences.flatMap((sequence) => sequence.grants),
+		...objects.functions.flatMap((routine) => routine.grants),
+	];
 	const usageRoles = roles.filter((role) =>
-		tables.some((table) => table.grants.some((grant) => grant.role === role)),
+		granted.some((grant) => grant.role === role),
 	);
 	for (const role of usageRoles) {
 		statements.push(
 			sql`grant usage on schema ${schemaName} to ${sql.identifier(role)}`,
 		);
 	}
-	// ④ 표마다 역할별 명시 권한 부여.
-	for (const table of tables) {
+	// ⑥ 표 → 시퀀스 → 함수 순으로 역할별 명시 권한 부여.
+	for (const table of objects.tables) {
 		for (const grant of table.grants) {
 			statements.push(
 				sql`grant ${privilegeList(grant.privileges)} on table ${schemaName}.${sql.identifier(table.table)} to ${sql.identifier(grant.role)}`,
+			);
+		}
+	}
+	for (const sequence of objects.sequences) {
+		for (const grant of sequence.grants) {
+			statements.push(
+				sql`grant ${privilegeList(grant.privileges)} on sequence ${schemaName}.${sql.identifier(sequence.sequence)} to ${sql.identifier(grant.role)}`,
+			);
+		}
+	}
+	for (const routine of objects.functions) {
+		for (const grant of routine.grants) {
+			// 인자 목록이 없다 — 스키마 안에서 이름이 유일해야 하고, 겹치면 Postgres 가 모호하다며 거절해 적용이 큰 소리로 실패한다.
+			statements.push(
+				sql`grant ${privilegeList(grant.privileges)} on function ${schemaName}.${sql.identifier(routine.function)} to ${sql.identifier(grant.role)}`,
 			);
 		}
 	}
@@ -83,17 +123,40 @@ function schemaStatements(
 }
 
 /**
- * 순서가 의미를 갖는 문장 목록 — 스키마(이름순)마다 회수 → 회수 → USAGE → 표별 부여.
- * 대상 스키마는 `ownedSchemas`(접속 역할 소유) ∪ 명세 스키마다. 명세에 표가 없는 스키마는 회수 두 문장만 나간다.
+ * 순서가 의미를 갖는 문장 목록 — 맨 앞에 전역 기본 권한 한 문장, 이어서 스키마(이름순)마다
+ * 회수 4문장(스키마·표·시퀀스·루틴) → USAGE → 표·시퀀스·함수별 부여.
+ * 대상 스키마는 `ownedSchemas`(접속 역할 소유) ∪ 명세의 표·시퀀스·함수 스키마다. 명세에 객체가 없는 스키마는 회수 네 문장만 나간다.
  */
 export function grantStatements(
 	spec: RolesSpec,
 	ownedSchemas: ReadonlyArray<string>,
 ): ReadonlyArray<SQL> {
-	const bySchema = groupBySchema(spec.tables);
-	return [...new Set([...ownedSchemas, ...bySchema.keys()])]
-		.sort()
-		.flatMap((schema) =>
-			schemaStatements(schema, bySchema.get(schema) ?? [], spec.roles),
-		);
+	const tables = groupBySchema(spec.tables);
+	const sequences = groupBySchema(spec.sequences);
+	const functions = groupBySchema(spec.functions);
+	const schemas = [
+		...new Set([
+			...ownedSchemas,
+			...tables.keys(),
+			...sequences.keys(),
+			...functions.keys(),
+		]),
+	].sort();
+	return [
+		// Postgres 는 함수 EXECUTE 를 PUBLIC 에 기본으로 준다. 이후 접속 역할이 만드는 함수는 그 기본값 때문에 명세 없이도 호출돼 버린다.
+		// 반드시 스키마 지정 없는(전역) 형태여야 한다 — `in schema S` 형태의 기본 권한은 전역 기본값에 *더해질* 뿐이라
+		// 전역으로 준 PUBLIC EXECUTE 를 회수하지 못한다(효과 없음). 표·시퀀스는 기본이 소유자 외 무권한이라 필요 없다.
+		sql`alter default privileges revoke execute on functions from PUBLIC`,
+		...schemas.flatMap((schema) =>
+			schemaStatements(
+				schema,
+				{
+					tables: tables.get(schema) ?? [],
+					sequences: sequences.get(schema) ?? [],
+					functions: functions.get(schema) ?? [],
+				},
+				spec.roles,
+			),
+		),
+	];
 }

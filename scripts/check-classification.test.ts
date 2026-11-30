@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
 	CLASSIFICATION_RULE_IDS,
 	type ClassificationViolation,
@@ -121,6 +121,83 @@ describe("판정 함수 (파일 없이)", () => {
 				},
 			]),
 		).toEqual([]);
+	});
+});
+
+// identity 모듈은 S2-1 이 schema.ts 를 만들기 전이라 check:classification 이 건너뛴다. 분류 맵이 설계(database-schema §4-1·§9 identity 절)의
+// 3표 19컬럼과 어긋나지 않게 여기서 고정한다. S2-1 이 schema.ts 를 만들면 check:classification 이 같은 일을 하므로 이 시험은 지워도 된다.
+describe("identity 분류 맵 (S2-1 schema.ts 이전)", () => {
+	const DESIGN_TABLES = new Map([
+		[
+			"user_account",
+			[
+				"id",
+				"github_id",
+				"login",
+				"display_name",
+				"created_at",
+				"last_login_at",
+			],
+		],
+		[
+			"session",
+			[
+				"id",
+				"token_hash",
+				"user_id",
+				"created_at",
+				"last_seen_at",
+				"expires_at",
+			],
+		],
+		[
+			"request_key",
+			[
+				"actor_key",
+				"key",
+				"request_hash",
+				"status",
+				"response_status",
+				"response_body",
+				"created_at",
+			],
+		],
+	]);
+
+	async function identityInput(
+		tables: ReadonlyMap<string, ReadonlySet<string>>,
+	): Promise<ModuleInput> {
+		// 경로를 계산해 동적으로 읽는다 — scripts 에서 modules 로 가는 정적 간선을 만들지 않는다(loadModules 와 같은 이유).
+		const path = `${REPO}modules/identity/src/adapter/postgres/classification.ts`;
+		const loaded: unknown = await import(pathToFileURL(path).href);
+		return {
+			module: "identity",
+			tables,
+			hasClassificationFile: true,
+			classification: Reflect.get(Object(loaded), "classification"),
+		};
+	}
+
+	function designTables(): Map<string, Set<string>> {
+		return new Map(
+			[...DESIGN_TABLES].map(([table, names]) => [table, new Set(names)]),
+		);
+	}
+
+	test("설계의 3표 19컬럼이 전부 분류돼 있고 남는 항목이 없다", async () => {
+		const total = [...DESIGN_TABLES.values()].reduce((n, c) => n + c.length, 0);
+		expect(total).toBe(19);
+		expect(checkClassification([await identityInput(designTables())])).toEqual(
+			[],
+		);
+	});
+
+	test("설계 컬럼 하나가 맵에 없으면 CLS-unclassified-column 으로 잡는다(대조군)", async () => {
+		const tables = designTables();
+		tables.get("session")?.add("extra_column");
+		expect(summary(checkClassification([await identityInput(tables)]))).toEqual(
+			["CLS-unclassified-column session.extra_column"],
+		);
 	});
 });
 
