@@ -32,16 +32,18 @@ export class TouchSession
 	): Promise<Result<boolean, AppError>> {
 		const { uow, repository, policy, clock } = this.#deps;
 		const now = clock.now();
-		return uow.run((tx) =>
-			captureAppError(() =>
-				repository.touchIfStale(
-					tx,
-					input.sessionId,
-					now,
-					policy.expiresAtFrom(now),
-					policy.touchIntervalMs,
+		return uow.run(
+			(tx) =>
+				captureAppError(() =>
+					repository.touchIfStale(
+						tx,
+						input.sessionId,
+						now,
+						policy.expiresAtFrom(now),
+						policy.touchIntervalMs,
+					),
 				),
-			),
+			{ name: "identity.touch_session" },
 		);
 	}
 }

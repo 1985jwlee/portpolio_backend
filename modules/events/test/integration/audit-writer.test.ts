@@ -162,6 +162,38 @@ describe("행위와 감사 행의 원자성", () => {
 		expect(await countsOf(id)).toEqual({ probe: 0, audit: 0 });
 	});
 
+	test("행이 CHECK 를 어겨 드라이버가 거부해도(23514) 오류 표면에 바인드 값이 없고 cause 도 싣지 않는다(TD-8 8-10)", async () => {
+		const id = crypto.randomUUID();
+		const sentinel = "SENTINEL-td8-10-audit-5d27";
+		const writer = new PostgresAuditWriter(new FaultInjector());
+
+		const result = await uow.run(async (tx) => {
+			await tx.db.insert(probe).values({ id });
+			// reason_code 는 64자 이하여야 한다 — 센티널이 든 긴 값이 바인드로 가서 위반한다.
+			await writer.record(tx, {
+				...entryFor(id),
+				reasonCode: `${sentinel}${"x".repeat(70)}`,
+			});
+			return Result.ok(undefined);
+		});
+
+		expect(result.ok).toBe(false);
+		if (!result.ok) {
+			const { error } = result;
+			expect(error).toBeInstanceOf(PermanentError);
+			expect(error.details).toMatchObject({ sqlstate: "23514" });
+			expect("cause" in error).toBe(false);
+			const surfaces = [
+				error.message,
+				JSON.stringify(error.details ?? null),
+				Bun.inspect(error),
+				error.stack,
+			].join("\n");
+			expect(surfaces).not.toContain(sentinel);
+		}
+		expect(await countsOf(id)).toEqual({ probe: 0, audit: 0 });
+	});
+
 	test("detail 이 규칙을 어기면 PermanentError 로 끝나고 둘 다 없다", async () => {
 		const id = crypto.randomUUID();
 		const writer = new PostgresAuditWriter(new FaultInjector());
