@@ -312,7 +312,7 @@ M1 규약(F16 §8.2)은 "command usecase 만 `uow.run` 을 부르고 중첩을 �
 | X1 | `game_event`(대국 방 로그)를 ws-gateway 의 `RoomEventSource.after`, query usecase `SyncGame`, `GET /api/games/{id}/events` 가 쓰기 스키마에서 직접 읽는다 | 방 로그가 곧 정본 순번이고 fast lane 이 이를 읽어야 지연 예산을 지킨다(§6.7) | Phase 1 |
 | X2 | ws-gateway 의 chat `RoomSnapshotProvider`/`RoomEventSource` 구현이 읽기 모델 지연에 대비해 쓰기 모델 `chat.room.last_seq` 로 `head` 를 읽는다(구독 먼저 등록 → head → 읽기 모델 대기·재시도) | 읽기 모델이 `head` 보다 늦어도 재개 순번이 어긋나지 않게 | 6a |
 | X3 | events 의 `GetTrace`(`GET /api/flow/trace/{id}`)와 공개 포트 `TraceReader.after`(ws-gateway 의 `TraceWatcher` 소비)가 events **쓰기 스키마** `events.trace_step`(추가 전용 단계 기록)을 직접 읽는다. 대응 읽기 모델은 없다(`flow_counter` 는 익명 집계라 건별 단계를 담지 않는다). 소유 모듈의 query usecase 가 자기 표를 읽는 것이고 ws-gateway 는 테이블이 아니라 `TraceReader` 포트만 쓴다 | 건별·커서 조회가 `(trace_id, id)` 인덱스 하나로 닫히고 별도 읽기 모델은 같은 행의 복제일 뿐이다(database-schema §4-3, F13 EV-11, F14 D5) | M1 |
-| X4 | identity 의 `ResolveSession`·`GetMe` 가 쓰기 스키마 `identity.session` 을 요청마다 단건 키로 읽는다(`GET /api/me` 는 명령 쪽 보조 조회). ws-gateway 는 `ResolveSession` 공개 usecase 로만 쓴다 | 요청마다 필요한 단건 키 조회라 읽기 모델을 만들 이유가 없다(ADR-018 "조회가 없으면 읽기 모델 없음") | M1 |
+| X4 | identity 의 `ResolveSession`·`GetMe` 가 쓰기 스키마 `identity.session`(과 사용자 조회를 위한 `identity.user_account`)을 요청마다 단건 키로 읽는다(`GET /api/me` 는 명령 쪽 보조 조회). ws-gateway 는 `ResolveSession` 공개 usecase 로만 쓴다 | 요청마다 필요한 단건 키 조회라 읽기 모델을 만들 이유가 없다(ADR-018 "조회가 없으면 읽기 모델 없음") | M1 |
 
 **X 예외의 기계 정의**: 이 표를 `modules/cqrs-exceptions.json` 이 옮겨 담는다(`id`·`reader`(모듈/usecase 또는 포트)·`schemaObject`). 경계 검사 B3(design/01)은 이 목록에 없는 쓰기 스키마 읽기를 CI 실패로 처리한다. 새 X 는 이 표와 JSON 을 같이 고친다(번호는 이어서 부여).
 

@@ -2,7 +2,7 @@
 
 이 저장소가 **알면서 미룬 것**의 정본. 무엇을 왜 미뤘고, 언제까지 누가 어떻게 닫는지를 항목마다 적는다.
 **작업 계획을 세우기 전, `check-purity`·`arch` 를 건드리기 전, S1-6·S2-1 을 시작하기 전에** 펼친다.
-첫 기록은 S1-5(경계 규칙) 런의 6단계 교육 문서 [`## 기술부채`](../teaching/s1-5-boundary-rules-20261116-1724.md) 절에서 옮겨 정리했다. 상세한 코드 위치·시험 목록은 그 절이 원천이다. TD-7 은 S1-2(kernel) 런의 영향분석 인계(H-2~H-8)와 6단계 교육 문서 [`## 한계와 확인하지 못한 것`](../teaching/s1-2-kernel-20261117-1532.md)에서 옮겨 정리했다.
+첫 기록은 S1-5(경계 규칙) 런의 6단계 교육 문서 `## 기술부채` (옛 교육 문서 `s1-5-boundary-rules-20261116-1724.md` — 통합 후 git 이력에만 있다) 절에서 옮겨 정리했다. 상세한 코드 위치·시험 목록은 그 절이 원천이다. TD-7 은 S1-2(kernel) 런의 영향분석 인계(H-2~H-8)와 6단계 교육 문서 `## 한계와 확인하지 못한 것` (옛 교육 문서 `s1-2-kernel-20261117-1532.md` — 통합 후 git 이력에만 있다)에서 옮겨 정리했다.
 
 ## 기록 규칙
 
@@ -21,8 +21,9 @@
 | TD-5 | `bun test` 가 `.env` 를 자동으로 읽음 | S1-3 | `.env` 값에 기대는 첫 시험 전 | **닫힘 2026-11-18** | 문서에는 없고 KB 에만 있는 사실 |
 | TD-6 | 계획이 이미 이월한 범위 (B3·B14 등) | S2-1·S1-18·첫 제품 패키지 | 각 담당 작업 | 담당이 문서에 있음 | `port-kinds.json` 형식이 실제 모듈 없이 정해져 바뀔 수 있음 |
 | **TD-7** | S1-2(kernel) 가 남긴 것 — 실구현체 미배정(7-1), 직렬화·표 한계, 문서 대조 자동화 없음 | 항목마다 다름 (S1-6·S1-18·S2-1·CM-03·**미배정 1건**; 7-3 은 S1-3, 7-2·7-11 은 2026-11-18, 7-1 과 7-5 의 S1-11 몫은 2026-11-26 에 닫힘) | 각 담당 작업 시작 전 | 열림 | 추출 게이트(S1-18)가 판별을 `kind` 위에 세우면 운영에서 모든 도메인 오류가 500 으로 나감 (7-5 의 계약 DTO 몫) |
-| **TD-8** | S1-4(`packages/db`) 가 남긴 것 — UoW 지표·느린 tx 로그·연결 오류 분류, `assertUpToDate`, 풀 통계·종료 기한, `identity` 표의 `roles.json` 항목(S2-1), drizzle-kit 저널 형식 ↔ Biome 충돌, 잠금 대기 상한, 관리 역할 폐기 시 권한 잔존, 관리 역할 선행 조건(8-8)·로컬 `.env` 키 불일치(8-9) | 항목마다 다름 (8-3·8-9 는 2026-11-26 S1-7 에서 닫힘, 8-8 은 배선됨 — 사람 확인 대기, 8-5 는 S2-1, **나머지 미배정**) | 각 담당 작업 시작 전 | 열림 | UoW 지표·느린 tx 로그가 없어 재시도·지연이 운영에서 보이지 않음 (8-1) |
+| **TD-8** | S1-4(`packages/db`) 가 남긴 것 — UoW 지표·느린 tx 로그·연결 오류 분류, `assertUpToDate`, 풀 통계·종료 기한, drizzle-kit 저널 형식 ↔ Biome 충돌, 잠금 대기 상한, 관리 역할 폐기 시 권한 잔존, 관리 역할 선행 조건(8-8)·로컬 `.env` 키 불일치(8-9) | 항목마다 다름 (8-3·8-9 는 2026-11-26 S1-7 에서 닫힘, 8-8 은 배선됨 — 사람 확인 대기, 8-5 는 S2-1, **나머지 미배정**) | 각 담당 작업 시작 전 | 열림 | UoW 지표·느린 tx 로그가 없어 재시도·지연이 운영에서 보이지 않음 (8-1) |
 | **TD-9** | S1-8(`PostgresEventTransport`)이 남긴 것 — 통합 시험의 inbox 표가 시험 전용 DDL 이라 실제 inbox 와 어긋날 수 있음 | **S3-4** | S3-4 가 inbox 마이그레이션을 만들 때 | 열림 | 실제 inbox 의 열·제약이 바뀌어도 이 시험은 그대로 초록이라 전달 어댑터와 실제 표의 계약이 검증되지 않음 |
+| **TD-10** | S2 identity 스켈레톤이 다음 행에 넘기는 것 — HMAC 코덱의 B11-write 충돌, CLI 비동기, 설정 오류 승격, `bigint` 표현, gateway 권한, `jsonb` 매핑, 서술 불일치 (10-2 와 10-1·10-4·10-11 의 S2-1 몫은 2026-12-01 닫힘) | S2-2~S2-6(항목마다), 미배정 2건 | 각 담당 행 착수 전 | 열림 | `request_key.response_body` 를 처음 쓰는 구현이 `jsonb` 이중 직렬화로 객체 대신 JSON 문자열을 저장한다 (10-12) |
 
 ---
 
@@ -72,7 +73,7 @@
 
 어느 안이든 D-2(01 의 "확정" 문구) 정정은 필요하다.
 
-**근거**: [교육 문서 TD-1](../teaching/s1-5-boundary-rules-20261116-1724.md) · 사용자 결정은 S1-5 런 `ANSWERS.md` 의 체크포인트 C(gitignore 대상 `.pipeline-dev/` 에만 있음, 저장소에 없음) · 편차 DV-008 은 [`../deviation-log.md`](../deviation-log.md).
+**근거**: 교육 문서 TD-1 (옛 교육 문서 `s1-5-boundary-rules-20261116-1724.md` — 통합 후 git 이력에만 있다) · 사용자 결정은 S1-5 런 `ANSWERS.md` 의 체크포인트 C(gitignore 대상 `.pipeline-dev/` 에만 있음, 저장소에 없음) · 편차 DV-008 은 [`../deviation-log.md`](../deviation-log.md).
 
 ---
 
@@ -93,7 +94,7 @@
 | D-3 | `docs/design/08-test-strategy.md:44` | 등급 칸이 L2·L2(조건부)뿐인데 규모 시험 3개(`check-purity.test.ts:804` 이하)는 실시계를 읽는다. 같은 문서 10행 원칙상 L3 | 행에 "규모 시험 3개는 실시간 시계 → L3" 를 덧붙인다. **TD-1 이 규모 시험을 지우면 소멸하므로 TD-1 결정 뒤에 한다** (→ 2026-11-17 S1-5b 가 규모 시험 3개를 삭제해 소멸) | 44행이 실제 시험 등급과 맞거나 규모 시험이 없다 |
 | D-4 | `.dependency-cruiser.cjs:6-8` | 주석이 "기본 파서가 .ts 를 한 건도 못 읽는다 … 카나리가 잰다" 로 적혀 있다. 실측은 `@swc/core` 가 있으면 어느 parser 값이든 같은 결과이고 카나리는 가용성을 잰다 | "`@swc/core` 가 있어야 `.ts` 를 읽는다(없으면 0건). `parser` 고정은 typescript 트랜스파일러가 되살아날 때 파서가 조용히 바뀌지 않게 하려는 것" 으로 | 주석이 DV-003·T8 과 같은 말을 한다 |
 
-**근거**: [교육 문서 TD-2](../teaching/s1-5-boundary-rules-20261116-1724.md) · 5단계 영향분석 산출물(gitignore, 저장소에 없음).
+**근거**: 교육 문서 TD-2 (옛 교육 문서 `s1-5-boundary-rules-20261116-1724.md` — 통합 후 git 이력에만 있다) · 5단계 영향분석 산출물(gitignore, 저장소에 없음).
 
 ---
 
@@ -114,7 +115,7 @@
 
 > m-3 의 53,930건은 이번 런의 저장소 밖 스크래치 산출물 수치다(ADR-050 기준 근거 없음 — 참고값).
 
-**근거**: [교육 문서 TD-3](../teaching/s1-5-boundary-rules-20261116-1724.md) · 리뷰 r4(gitignore, 저장소에 없음).
+**근거**: 교육 문서 TD-3 (옛 교육 문서 `s1-5-boundary-rules-20261116-1724.md` — 통합 후 git 이력에만 있다) · 리뷰 r4(gitignore, 저장소에 없음).
 
 ---
 
@@ -148,7 +149,7 @@
 | H-5 | `migration-immutable` 잡이 `fetch-depth: 0` 으로 받고 `--base "origin/$BASE_REF"` 를 준다(`pull_request` 에서만) | `--base origin/dev`·`origin/main` 모두 `변경 0 · 위반 0` | 마이그레이션이 없는 PR 에서 `변경 0` 초록 (고친 PR 의 빨강은 `scripts/check-migration-immutable.test.ts` 가 임시 저장소로 증명하고 `unit` 잡이 돌린다) |
 | H-6 | `integration` 잡의 서비스 컨테이너 `postgres:18` + 잡 환경변수 `TEST_DATABASE_URL` | 로컬 `postgres:18.6` 컨테이너에서 `bun run test:integration` 4파일 31 pass | 러너에서 같은 4파일이 초록 |
 
-**근거**: [교육 문서 TD-4](../teaching/s1-5-boundary-rules-20261116-1724.md) · [`../design/09-ci-cd.md`](../design/09-ci-cd.md) · [`../design/11-implementation-plan.md`](../design/11-implementation-plan.md).
+**근거**: 교육 문서 TD-4 (옛 교육 문서 `s1-5-boundary-rules-20261116-1724.md` — 통합 후 git 이력에만 있다) · [`../design/09-ci-cd.md`](../design/09-ci-cd.md) · [`../design/11-implementation-plan.md`](../design/11-implementation-plan.md).
 
 ---
 
@@ -165,7 +166,7 @@
 | **닫는 방법** | `bun test` 를 `--no-env-file` 로 돌리거나 설정 파일 최상위 `env = false` 를 둔다. 어느 쪽을 쓸지와 문서 반영 여부는 그때 정한다. |
 | **완료 판정** | `.env` 에 값을 넣고 `bun test` 에서 읽히지 않음을 보이는 시험 1개(제안), 또는 Q3 를 뒤집어 `design/02 §5` 에 사실이 적힘. |
 
-**근거**: [교육 문서 TD-5](../teaching/s1-5-boundary-rules-20261116-1724.md) · 커밋 `bacf2e2`.
+**근거**: 교육 문서 TD-5 (옛 교육 문서 `s1-5-boundary-rules-20261116-1724.md` — 통합 후 git 이력에만 있다) · 커밋 `bacf2e2`.
 
 ---
 
@@ -177,11 +178,11 @@
 |---|---|---|
 | B3 어댑터 스키마 대조 | S2-1 경계 ④(DB 런) | DV-005, `11` 의 S2-1 행. 2026-11-30 경계 ①~③ 은 어댑터 스키마를 만들지 않아 판정 재료가 없다 — 스키마·`PgSessionRepository` 와 함께 닫는다 |
 | **(2026-11-27 닫힘 — `scripts/check-migration-isolation.ts` · `bun run check:migration-isolation`, CI `migration-immutable` 잡의 둘째 단계)** B14 SQL 절 | S1-18 | DV-005, `11` 의 S1-18 행 |
-| **(2026-11-30 닫힘 — 첫 실모듈 `modules/identity` 가 `port-kinds.json`(write·read·`none`)·`modules/cqrs-exceptions.json`(X4 두 행)을 만들었고, 표 없는 보조 포트 형식을 `kind: "none"`(tables 없음)으로 확정했다. `scripts/check-cqrs.ts`·시험·01 §5 를 함께 고쳤다. 한계: `none` 이 실제로 표를 건드리는지는 선언만으로 못 잡는다 — 어댑터 스키마 대조(위 첫 행)가 닫는다)** `port-kinds.json`·`cqrs-exceptions.json` 형식 | S2-1 | 실제 모듈 없이 정함 — 계획이 스스로 가장 약한 고리로 적음. 바뀌면 선언·픽스처·`check-cqrs` 가 함께 다시 쓰인다 |
+| **(2026-11-28 닫힘 — 실제 모듈 `modules/identity` 가 두 파일을 만들었고 `kind: "none"` 을 더해 형식을 확정했다)** `port-kinds.json`·`cqrs-exceptions.json` 형식 | S2-1 | 실제 모듈 없이 정함 — 계획이 스스로 가장 약한 고리로 적음. 바뀌면 선언·픽스처·`check-cqrs` 가 함께 다시 쓰인다 |
 | 실저장소 `@pf/*` 워크스페이스 해석 | S1-3(패키지 간) | S1-2: 자기 참조(`packages/kernel/test` → `@pf/kernel`)가 tsc·`bun test`·`bun run arch` 에서 해석됨 — 실측 배치는 isolated(`node_modules/.bun/` 있음, `node_modules/@pf` 없음). 패키지 간 해석은 kernel 을 의존하는 첫 패키지가 잰다. **S1-3 실저장소 실측(2026-11-18, `packages/config`)**: `"@pf/kernel": "workspace:*"` 선언 있음 — `bun run typecheck`·`bun test packages/config`·`bun run arch` 종료 0, 링크 `packages/config/node_modules/@pf/kernel -> ../../../kernel`. 선언 없음(`dependencies` 를 지우고 `bun install`) — `typecheck` 종료 1(`TS2307`, 그 결과로 `@ts-expect-error` 가 쓸모없어져 `TS2578` 이 따라 난다), `bun test` 는 `Cannot find module '@pf/kernel'`, `arch` 는 `unresolvable packages/config/src/loader.ts → @pf/kernel` 위반으로 종료 1. 선언을 복원하고 `bun install` 을 다시 돌려 `package.json`·`bun.lock` 이 바이트까지 같음을 확인했다 |
-| B6 조립 경로 모호점·`GB → ID` 다이어그램 충돌 | S2-1 경계 ④(DB 런) | 01 §5 "문서 자체의 모호점" 에 적혀 있다. B12 는 범위 밖(제안 단계) |
+| **(2026-11-28 닫힘 — B14 기준으로 01 §2 다이어그램의 `GB → ID`·`RT → ID` 를 지웠다, DV-039)** B6 조립 경로 모호점·`GB → ID` 다이어그램 충돌 | S2-1 | 01 §5 "문서 자체의 모호점" 에 적혀 있다. B12 는 범위 밖(제안 단계) |
 
-**근거**: [교육 문서 TD-6](../teaching/s1-5-boundary-rules-20261116-1724.md) · [`../design/11-implementation-plan.md`](../design/11-implementation-plan.md).
+**근거**: 교육 문서 TD-6 (옛 교육 문서 `s1-5-boundary-rules-20261116-1724.md` — 통합 후 git 이력에만 있다) · [`../design/11-implementation-plan.md`](../design/11-implementation-plan.md).
 
 ---
 
@@ -220,7 +221,7 @@ S1-2 런이 **알면서 닫지 않은 것**의 모음이다. 코드는 `98ceec8`
 
 - 실제 CI 러너·Windows 에서의 isolated 링크, Node 계열 도구가 `exports` 의 `.ts` 를 런타임에 임포트하는 경우. **S1-6** 이 CI 를 배선했고(2026-11-25) 첫 CI 실행이 실측 자리다. TD-4 의 H-1(node 25.1.0 engines)과 같은 부류다.
 
-**근거**: [교육 문서 S1-2](../teaching/s1-2-kernel-20261117-1532.md) · 커밋 `98ceec8` · [`../deviation-log.md`](../deviation-log.md) DV-009~011 · [`../design/11-implementation-plan.md`](../design/11-implementation-plan.md).
+**근거**: 교육 문서 S1-2 (옛 교육 문서 `s1-2-kernel-20261117-1532.md` — 통합 후 git 이력에만 있다) · 커밋 `98ceec8` · [`../deviation-log.md`](../deviation-log.md) DV-009~011 · [`../design/11-implementation-plan.md`](../design/11-implementation-plan.md).
 
 ---
 
@@ -233,7 +234,6 @@ S1-4 는 완료 기준과 후속이 코드로 기대는 계약까지만 구현�
 | 8-1 | **UoW 지표·느린 tx 로그·연결 오류 분류가 없다.** (재시도·직렬화 분류는 2026-11-30 닫힘 — 아래 `닫힌 항목`. 값은 설계 `16-cross-cutting.md` §8.7 이 이미 정했다: 재시도 2회·지터 20~50ms·대상 SQLSTATE 40001/40P01.) 남은 것: 지표 `pf_db_tx_retries_total{app,reason}`·`pf_db_tx_duration_seconds`, 1초 넘는 트랜잭션의 `warn` 로그, 연결 불가·타임아웃(§8.7 `:1026`)의 `TransientError` 분류, `TxOptions.name`. 지금 연결 오류는 여전히 `PermanentError` 다 | **미배정** · S2-1 이전 | 설계 값(16 §8.7)대로 낸다. 완료: 느린 tx 가 `warn` 을 남기는 시험, 연결 끊김이 `TransientError` 로 나오는 시험, 지표 두 종이 `/metrics` 에 보이는 시험 |
 | 8-2 | **`assertUpToDate`(기동 시 마이그레이션 확인)가 없다.** 모듈별 "기대 버전"의 정의(저널 마지막 `when`? 항목 수?)가 설계에 없다 | **미배정** · S1-7 조립 루트가 기동 순서를 정하기 전 | 기대 버전을 정의하고 `MigrationBehindError` 로 거절한다. 완료: 한 항목 덜 적용된 DB 에서 기동이 거절되는 시험 |
 | 8-3 | **(2026-11-26 닫힘 — `DbPool.stats()`(Bun.SQL 이 주는 `max` 만)·`close(deadlineMs)`(필수 인자)·`ping`)** **`DbPool.stats()`·`close(deadlineMs)`가 없다.** 생명주기(종료 순서·기한)는 조립 루트의 몫이다. 지금 `close()` 는 기한 없이 닫는다 | **S1-7** | `ShutdownCoordinator` 와 함께 풀 통계·종료 기한을 더한다 |
-| 8-4 | **`identity` 표 항목이 `roles.json` 에 없다.** (시퀀스·함수·전역 기본 권한·`check:roles` 는 2026-11-30 닫힘 — 아래 `닫힌 항목`.) 항목을 지금 올리면 `db:migrate` 의 권한 단계가 `schema "identity" does not exist` 로 실패하고 `modules/events` 통합 시험도 깨진다 — 표가 DB 에 생기는 S2-1 마이그레이션과 같은 커밋에서 올린다. 권한 행렬은 `docs/design/10-security.md` §5.1 에 있다(사용자 확정 가정, 설계에 없던 값) | **S2-1** · `identity` 마이그레이션과 같은 커밋 | `roles.json` 에 `identity.user_account`·`session`·`request_key` 를 넣는다. 완료: `bun run check:roles` 초록(`schema.ts` 가 생기는 순간 항목 누락은 이 검사가 실패시킨다) + `bun run test:integration` 초록 |
 | 8-5 | **drizzle-kit 이 쓰는 저널 형식(공백 2칸)과 Biome(탭)이 충돌한다.** 첫 모듈이 `modules/**` 에서 생성하는 `_journal.json` 이 `bun run lint` 에서 형식 오류로 걸릴 수 있다. S1-4 의 픽스처는 손으로 탭으로 썼다 | **S2-1** (첫 모듈) | `biome.json` 에서 저널을 제외하거나 생성 뒤 포맷하는 단계를 `db:generate` 에 둔다. 완료: 생성 직후 `bun run check` 초록 |
 | 8-6 | **마이그레이션 잠금 대기에 시간 상한이 없다.** 다른 실행기가 잠금을 쥐고 멈추면 `db:migrate` 가 무한히 기다린다. 새 수치를 만들지 않으려고 두지 않았다(D-8) | **미배정** · 배포 파이프라인 작업 전 | 대기 상한(`lock_timeout` 류)을 정하고 초과 시 `Err`. 완료: 잠금을 쥔 채 두고 상한 뒤 `Err` 로 끝나는 시험 |
 | 8-7 | **`roles.json` 의 `roles` 목록에서 뺀 역할의 기존 권한은 회수되지 않는다.** 회수 대상은 이번 명세가 아는 역할(`PUBLIC` + `roles`)뿐이라 목록에서 빠진 역할은 어떤 문장의 대상도 아니다 — 명세가 더는 모르는 이름을 코드로 닫을 수 없다(L3 재현: 역할까지 뺀 재적용 뒤 `USAGE` 가 남음). 역할 생성과 마찬가지로 역할 수명 관리의 몫이다 | **미배정** · 관리 역할을 처음 폐기하기 전 | 역할을 폐기할 때 사람이 `DROP OWNED BY <역할>` → `DROP ROLE <역할>` 을 실행한다(`roles.json` 에서 빼기만 하면 안 된다). 역할 수명 관리를 넣을 때 폐기 목록을 명세가 알게 한다. 완료: 폐기한 역할로 접속·권한 질의가 거부되는 시험 |
@@ -251,6 +251,26 @@ S1-4 는 완료 기준과 후속이 코드로 기대는 계약까지만 구현�
 | # | 무엇 / 왜 지금 안 했나 | 누가 · 언제까지 | 닫는 방법 / 완료 판정 |
 |---|---|---|---|
 | 9-1 | **시험 전용 inbox 표(`packages/infra/test/integration/fixtures/inbox.sql`)가 실제 inbox 와 어긋날 수 있다.** 열은 DBS §4-5 공통 형태의 일부이고 `arrival` 은 시험 전용 열이다. 실제 inbox 마이그레이션이 없어 지금은 맞출 대상이 없다 | **S3-4** · inbox 마이그레이션을 만들 때 | 이 fixture 를 실제 inbox 마이그레이션 적용(`runMigrations`)으로 바꾸고 `storeInInbox` 가 실제 열을 쓰게 한다. 완료: `inbox.sql` 삭제, `postgres-event-transport.test.ts` 가 마이그레이션된 표로 초록 |
+
+---
+
+## TD-10 — S2 identity 스켈레톤이 남긴 것
+
+출처는 S2 identity 스켈레톤(`@pf/identity`, S2-1~S2-6)의 계획·리뷰·영향분석이다. 근거 산출물은 gitignore 된 `.pipeline-dev/s2-skeleton/` 에만 있어 ADR-050 의 표기에 따라 **사실만** 옮긴다. 각 행은 무엇이 부딪히는지·누가 언제·닫는 방법의 선택지·완료 판정까지만 적고, 방법의 선택은 담당 행이 정한다.
+
+| # | 무엇 / 왜 지금 안 했나 | 누가 · 언제까지 | 닫는 방법 / 완료 판정 |
+|---|---|---|---|
+| 10-1 | S2-3 의 `HmacOAuthStateCodec` 가 `createHmac(...).update(...)` 를 쓰면 `check-purity` B11-write(`scripts/check-purity.ts:291`·`:371-380`, 예외 경로 `:343-347`)가 `adapter/crypto/` 에서도 `.update(` **호출**을 객체와 무관하게 막아 `arch` 가 빨개진다. (S2-1 몫 — 포트 `add` 로 개명, `Sha256TokenHasher` 는 `Bun.CryptoHasher.hash` 정적 호출 — 은 2026-12-01 닫힘, 아래 `닫힌 항목`.) | S2-3(`HmacOAuthStateCodec`) — 첫 호출을 쓰기 전 | `.update` 를 부르지 않는 API(`crypto.subtle` HMAC)로 피하거나 B11 규칙을 조정(ADR-025)한다. 판정: 그 어댑터가 든 상태로 CI `arch` 녹색 |
+| 10-3 | `CliCommand.run` 이 동기 `number` 다(`apps/worker/src/cli/run-cli.ts:4-8`) — `runRevokeSessions` 는 `Promise<number>` 다. F10 의 `worker admin revoke-sessions` 는 두 낱말 하위 명령이다. | S2-6 — 명령을 등록할 때 | 명령표 타입·`runCli`·`main.ts` 를 비동기로 넓힌다. 판정: 등록 후 worker CLI 시험이 종료 코드를 단언 |
+| 10-4 | `SESSION_TTL_DAYS` 스키마(`packages/config/src/schemas/fields.ts:11` `field.int({ default: 7 })`)는 여전히 0·음수·과대값을 받는다. 검증은 `SessionPolicy.create` 가 한다(2026-12-01 닫힘 — 아래 `닫힌 항목`). 남은 것은 조립(S2-2)이 `create` 의 `Err` 를 **설정 오류로 멈추게** 올리는 것이다 (리뷰 m-2). | S2-2 — `SessionPolicy` 를 조립하는 행, 그 조립 전 | 조립에서 `Err` 를 그대로 삼키지 않고 기동 실패로 올린다. 판정: 0·음수 값으로 조립하면 설정 오류로 멈추는 시험 |
+| 10-5 | 층마다 표현이 다르다 — `GithubId` 는 `bigint`(`modules/identity/src/domain/github-id.ts:4`)이고 `AdminPolicy` 는 `ReadonlySet<bigint>` 를 받지만 `ADMIN_GITHUB_IDS` 는 `field.csvInt()` 가 `readonly number[]` 로 준다(`packages/config/src/schemas/fields.ts:16`). `bigint` 가 로그·응답의 `JSON.stringify` 에 닿으면 `TypeError` 가 난다(영향분석 6차원). | S2-4(`AdminPolicy` 조립) · S2-2(응답·로그) | 조립에서 변환 지점을 하나로 정하고, 응답·로그에는 문자열로 싣거나 싣지 않는다. 판정: `ADMIN_GITHUB_IDS` 로 조립한 `AdminPolicy` 시험 + 직렬화 경로 시험 |
+| 10-6 | TD-6 의 B3 어댑터 스키마 대조 행이 생길 때 **`kind: "none"` 포트도 대상이어야 한다** — `none` 은 B3 방향 검사를 통째로 면제받아(`scripts/check-cqrs.ts:139`) "표를 건드리는데 `none` 으로 거짓 선언"을 그 검사만 잡을 수 있다 (리뷰 m-3 — TD-6 의 그 행 문구는 고치지 않았다). | S2-1(TD-6 의 B3 행과 같은 담당) | 대조 검사가 `none` 포트의 어댑터가 `schema.ts` 표를 임포트하면 위반을 낸다. 판정: 그 형태의 픽스처가 빨강 |
+| 10-7 | CM-02 멱등 장치(`IdempotencyStore`·`Idempotent` — `docs/design/features/16-cross-cutting.md:659` 가 kernel 포트로 둔다)의 담당 행이 11 plan 에 없다. | 미배정 — S2-3 `UpdateProfile`(`Idempotency-Key` 필수) 전 | 11 plan 에 담당 행을 두거나 S2-3 범위로 정한다. kernel 계약 버전 게이트 대상이다. 판정: `Idempotency-Key` 재사용 시험 |
+| 10-8 | OAuth 임시 쿠키 이름(운영 `__Secure-oauth`·개발 `oauth`, `docs/design/features/10-identity.md:452`)의 설정 키가 01 §8 에 없다 — usecase 는 `oauthCookieName: string` 으로만 받는다. | S2-3 — 조립 전 | `COOKIE_SECURE` 에서 파생하거나 새 키를 01 §8·`fields.ts`·`.env.example` 에 함께 둔다. 판정: 조립 시험이 두 환경의 이름을 단언 |
+| 10-9 | `GET /api/me` 응답 `Me.writeLocked` 의 출처가 guestbook `GetWriteLockState`(`docs/design/features/10-identity.md:749`, S3)다. | S2-2 — 라우트 조립 전 | guestbook 없이 그 필드를 어떻게 채울지(고정값·생략·S3 까지 보류) 정한다. 판정: `Me` 계약 시험 |
+| 10-10 | 서술 불일치 — `docs/design/11-implementation-plan.md:124` 는 "S1 이 이미 닫은 것: kernel(…`UnitOfWork`·`ActorContext`…)" 이라 적었지만 `UnitOfWork` 는 `@pf/db` 에 있고 `ActorContext` 는 어디에도 없다. | 미배정 — S3(guestbook 이 행위자를 받을 때) 전 | 124행을 코드에 맞게 고치거나 S3 가 `ActorContext` 를 만든다. 판정: 문서와 코드가 같은 위치를 말한다 |
+| 10-11 | `pf_gateway_ro` 에 `identity.session` 만 `SELECT` 가 있는데(`packages/db/roles.json`, `docs/design/10-security.md:278-280` 요약도 같다) `ResolveSession`/`SessionLookup` 은 `user_account` 도 읽는다(`modules/identity/src/port/session-lookup.ts`, `docs/design/features/10-identity.md:623`). gateway 가 세션을 해석하게 되면 권한 부족으로 실패한다. (`roles.json` 의 identity 3표와 `audit-writer.test.ts` 의 identity 마이그레이션 적용은 2026-12-01 닫힘 — 아래 `닫힌 항목`.) | gateway 가 `ResolveSession`·`SessionLookup` 을 처음 부르는 행 — 그 전 | gateway 에 `user_account` `SELECT` 를 더하고 10-security 요약과 맞추거나, gateway 가 읽는 열을 `session` 으로 한정하도록 포트를 가른다. 판정: gateway 역할로 세션 해석 질의가 통과하는 역할별 권한 통합 시험 |
+| 10-12 | `request_key.response_body` 의 Drizzle 매핑이 내장 `jsonb` 다(`modules/identity/src/adapter/postgres/schema.ts:54`). 설치된 drizzle-orm 0.45.4 의 `jsonb` 는 값을 `JSON.stringify` 하고(`node_modules/drizzle-orm/pg-core/columns/jsonb.js:21-22`) Bun.SQL 이 다시 직렬화해 행에 객체 대신 JSON 문자열이 저장된다 — events 모듈에서 이미 겪어 [DV-034](../deviation-log.md) 가 "이후 jsonb 열은 같은 래퍼를 쓴다" 고 정했다. 지금은 이 열을 쓰는 코드가 0이라 드러나지 않고 지키는 시험도 없다(영향분석 판단 — 이중 직렬화는 실제 Postgres 에서 재현하지 못했다). | S2-5 또는 S2-3 — 이 열에 처음 쓰는 구현(`request_key` 저장)을 쓰기 전 | `schema.ts` 의 그 열을 `modules/events/src/adapter/postgres/schema.ts` 의 `jsonbObject`(customType, 객체를 그대로 드라이버에 넘김)와 같은 모양으로 바꾼다 — SQL·저널은 바뀌지 않는다. 판정: Drizzle 로 객체를 쓰고 `jsonb_typeof(response_body)` 가 `'object'` 인 통합 시험 |
 
 ---
 
@@ -274,6 +294,11 @@ S1-4 는 완료 기준과 후속이 코드로 기대는 계약까지만 구현�
 | TD-8 8-9 | `scripts/run-as.ts` 가 역할별 주소를 `DATABASE_URL` 로 매핑(다른 역할 주소는 자식 환경에서 제거) — 시험 `scripts/run-as.test.ts` | 닫힘 | 2026-11-26 | 커밋(해시는 커밋 후 기입) |
 | TD-8 8-1 (재시도·직렬화 분류) | `TxOptions.retryOnSerialization`(기본 꺼짐) — 40001·40P01 이면 롤백 → 20~50ms 지터 → `fn` 재실행 최대 2회(`fn` 최대 3번), 한도 초과 `TransientError`. 시험 `packages/db/test/integration/unit-of-work.test.ts`(R1~R8)·`packages/db/test/retry-policy.test.ts` | 닫힘 | 2026-11-30 | S2-1 선행 커밋(해시는 커밋 후 기입) |
 | TD-8 8-4 (시퀀스·함수·기본 권한·`check:roles`) | `roles.json` 선택 키 `sequences`·`functions`, 스키마별 시퀀스·루틴 일괄 회수, 전역 `ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`, `scripts/check-roles.ts`(`check:roles`, CI 잡 `roles`). 시험 `packages/db/test/{grants,validation}.test.ts`·`integration/grants.test.ts`(G1~G4)·`scripts/check-roles.test.ts` | 닫힘 | 2026-11-30 | S2-1 선행 커밋(해시는 커밋 후 기입) |
+| TD-8 8-4 (`identity` 표 `roles.json` 항목) | `roles.json` 에 `identity.user_account`·`session`·`request_key` 를 더함(api·worker 는 SELECT/INSERT/UPDATE/DELETE, gateway 는 `session` SELECT — 10-security §5.1 행렬). `check:roles` 위반 0, CI `roles`·`integration` 녹색 | 닫힘 | 2026-12-01 | PR #11 (`936ee19`) |
+| TD-10 10-1 (S2-1 몫) | 쓰기 포트 메서드를 `insert` → `add` 로 개명하고(DV-040) `Sha256TokenHasher` 가 `Bun.CryptoHasher.hash` 정적 호출을 쓴다. 두 파일을 가진 상태로 CI `arch` 녹색. S2-3 의 HMAC 몫은 열림 | 닫힘 (일부) | 2026-12-01 | PR #10 (`fa4fde1`) |
+| TD-10 10-2 | `IssueAnonymousSession` 의 충돌 재시도를 UoW 밖 단문으로 두어 tx 를 망치지 않는다(`add`·`touchIfStale` 은 tx 인자 없음 — 병합 때 S2-1 시그니처 채택). 시험 `issue-anonymous-session.test.ts` 「충돌 재시도는 한 번뿐」(token_hash·id 충돌 각각 둘째 시도 성공, 두 번 연속 충돌은 `PermanentError`) | 닫힘 | 2026-12-01 | PR #10 (`fa4fde1`) |
+| TD-10 10-4 (정책 검증 몫) | `SessionPolicy.create` 가 1 미만·비정수·`NaN`·무한대를 `ValidationError` 로 거부. 시험 `session-policy.test.ts` 가 0·-1·1.5·NaN·∞ 를 단언. 조립이 `Err` 를 올리는 몫은 열림 | 닫힘 (일부) | 2026-12-01 | PR #10 (`fa4fde1`) |
+| TD-10 10-11 (`roles.json`·적용 모듈 몫) | `roles.json` 의 identity 3표와 `audit-writer.test.ts` 가 events·identity 마이그레이션을 함께 적용 — 병합 CI 에서 `integration` 이 `schema "identity" does not exist` 로 실패한 것을 이 고침으로 닫았다. gateway 의 `user_account` 권한은 열림 | 닫힘 (일부) | 2026-12-01 | PR #11 (`936ee19`) |
 | TD-8 8-8 | `infra/compose/init/01-roles.sh` 가 `roles.json` 의 역할과 `pf_migrator` 를 만든다 — 완료 판정(빈 compose → init → `db:migrate` 종료 0)을 WSL2·Docker(postgres:18-alpine)에서 실측: postgres healthy, init 로그 `역할 생성 완료(pf_api_rw pf_worker_rw pf_gateway_ro pf_migrator)`, `db:migrate` 종료 0(재실행도 0). 같은 환경에서 `bun run dev` → api readyz·healthz 200, worker healthz 200(readyz 는 설계대로 404), postgres 정지 시 api readyz 503·healthz 200, SIGTERM → `shutdown start`(grace 25 s) → readiness·http·modules·dbPool·config 역순 정지 → 종료 0, `bun run test:integration` 64 pass | 닫힘 | 2026-11-27 | 확인 대상 커밋 `0146a99` (문서 갱신은 후속 커밋) |
 | TD-4 H-1~H-6 | S1-6 이 넘겨받은 CI 사실. CI 첫 실행 통과(PR #1, 12잡) + 의도적 위반 PR #2(`arch` 빨강: `B4-deep-module`·`B13-impl-module`)·변조 PR #3(`migration-immutable` 빨강) 로 실증. 위반 PR 은 병합하지 않고 닫았다 | 닫힘 | 2026-11-28 | 문서 PR(`docs/close-td4-ci-proof`) |
 | TD-6 (`port-kinds.json`·`cqrs-exceptions.json` 형식) | 첫 실모듈 `modules/identity` 가 선언 둘을 만들고 표 없는 보조 포트 형식을 `kind: "none"`(tables 없음 — 있으면 `B3-declaration`)으로 확정. `scripts/check-cqrs.ts` 수정, 시험 `scripts/check-cqrs.test.ts`(`none` 허용·`none`+tables 위반·양방향 통과·identity 형 방향·선언 파일 부재)는 구현 전 엔진에서 7건 빨강. 한계: `none` 이 표를 건드리는지는 선언만으로 못 잡는다 — 어댑터 스키마 대조(TD-6 첫 행)가 닫는다 | 닫힘 | 2026-11-30 | S2-1 경계 ①~③ 커밋(해시는 커밋 후 기입) |

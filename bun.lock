@@ -27,6 +27,7 @@
         "@pf/config": "workspace:*",
         "@pf/db": "workspace:*",
         "@pf/events": "workspace:*",
+        "@pf/identity": "workspace:*",
         "@pf/infra": "workspace:*",
         "@pf/kernel": "workspace:*",
         "@pf/observability": "workspace:*",
@@ -43,6 +44,7 @@
       "dependencies": {
         "@pf/config": "workspace:*",
         "@pf/db": "workspace:*",
+        "@pf/identity": "workspace:*",
         "@pf/infra": "workspace:*",
         "@pf/kernel": "workspace:*",
         "@pf/observability": "workspace:*",
@@ -73,7 +75,9 @@
     "modules/identity": {
       "name": "@pf/identity",
       "dependencies": {
+        "@pf/db": "workspace:*",
         "@pf/kernel": "workspace:*",
+        "drizzle-orm": "0.45.4",
       },
       "devDependencies": {
         "@pf/testkit": "workspace:*",
