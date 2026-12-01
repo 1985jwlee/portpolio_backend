@@ -17,6 +17,7 @@ import {
 } from "@pf/kernel";
 import { sql } from "drizzle-orm";
 import {
+	adminUrl,
 	alphaItem,
 	deferred,
 	FIXTURE_MODULES,
@@ -234,7 +235,7 @@ describe("PostgresUnitOfWork.run", () => {
 	);
 
 	test(
-		"timeoutMs 를 작게, pg_sleep 을 길게 → Err(PermanentError) 이고 원인이 57014(query_canceled)다",
+		"timeoutMs 를 작게, pg_sleep 을 길게 → Err(TransientError) 이고 원인이 57014(query_canceled)다",
 		async () => {
 			// pg_sleep 은 제한의 10배 이상이다 — 실시계라 여유가 필요하다.
 			const result = await uow.run(
@@ -246,7 +247,9 @@ describe("PostgresUnitOfWork.run", () => {
 			);
 			expect(result.ok).toBe(false);
 			if (!result.ok) {
-				expect(result.error).toBeInstanceOf(PermanentError);
+				// 시간 초과는 일시 장애로 분류한다(TD-8 8-1) — 원인 cause 는 그대로 보존한다.
+				expect(result.error).toBeInstanceOf(TransientError);
+				expect(result.error.details).toMatchObject({ sqlstate: "57014" });
 				expect(sqlstateOf(result.error.cause)).toBe("57014");
 			}
 		},
@@ -263,6 +266,98 @@ describe("PostgresUnitOfWork.run", () => {
 				expect(result.value).toBe(FIXED_NOW);
 			}
 			expect(clockCalls - before).toBe(1);
+		},
+		TIMEOUT_MS,
+	);
+});
+
+// 연결 오류 분류(TD-8 8-1) — 연결 불가·끊김은 TransientError 로 낸다(재시도는 하지 않는다).
+// 단언은 특정 코드 하나가 아니라 "TransientError 이고 details 의 값이 연결 계열 집합 안"이다 — 끊김의 실제 모양이 드라이버 버전에 따라 갈릴 수 있어서다.
+describe("PostgresUnitOfWork.run — 연결 오류 분류 (TD-8 8-1)", () => {
+	const CONNECTION_SQLSTATES = new Set([
+		"08000",
+		"08001",
+		"08003",
+		"08004",
+		"08006",
+		"08007",
+		"57P01",
+		"57P02",
+		"57P03",
+	]);
+	const CONNECTION_CLIENT_CODES = new Set([
+		"ERR_POSTGRES_CONNECTION_CLOSED",
+		"ERR_POSTGRES_CONNECTION_FAILED",
+		"ERR_POSTGRES_CONNECTION_REFUSED",
+		"ERR_POSTGRES_CONNECTION_TIMEOUT",
+	]);
+
+	// details 의 sqlstate 또는 clientCode 가 연결 계열 집합에 든다.
+	function inConnectionSet(details: unknown): boolean {
+		if (typeof details !== "object" || details === null) {
+			return false;
+		}
+		const sqlstate: unknown = Reflect.get(details, "sqlstate");
+		const clientCode: unknown = Reflect.get(details, "clientCode");
+		return (
+			(typeof sqlstate === "string" && CONNECTION_SQLSTATES.has(sqlstate)) ||
+			(typeof clientCode === "string" &&
+				CONNECTION_CLIENT_CODES.has(clientCode))
+		);
+	}
+
+	test(
+		"닿지 않는 주소 → Err(TransientError), fn 은 불리지 않고 details 가 연결 계열 코드다",
+		async () => {
+			const deadPool = createDbPool({ url: "postgres://u:p@127.0.0.1:1/none" });
+			try {
+				let called = false;
+				const result = await new PostgresUnitOfWork(deadPool, clock).run(
+					async () => {
+						called = true;
+						return Result.ok(1);
+					},
+				);
+				expect(called).toBe(false);
+				expect(result.ok).toBe(false);
+				if (!result.ok) {
+					expect(result.error).toBeInstanceOf(TransientError);
+					expect(inConnectionSet(result.error.details)).toBe(true);
+				}
+			} finally {
+				await deadPool.close(5_000);
+			}
+		},
+		TIMEOUT_MS,
+	);
+
+	test(
+		"tx 도중 백엔드가 종료되면 → Err(TransientError), details 가 연결 계열 코드다",
+		async () => {
+			// 이 시험이 연결을 잃으므로 같은 파일의 다른 시험이 영향받지 않게 전용 풀을 쓴다.
+			const ownPool = createDbPool({ url: database.url });
+			const admin = new Bun.SQL(adminUrl());
+			try {
+				const result = await new PostgresUnitOfWork(ownPool, clock).run(
+					async (tx) => {
+						const rows = await tx.db.execute(
+							sql`select pg_backend_pid() as pid`,
+						);
+						const pid = Number(rows[0]?.pid);
+						await admin`select pg_terminate_backend(${pid})`;
+						await tx.db.execute(sql`select 1`);
+						return Result.ok(1);
+					},
+				);
+				expect(result.ok).toBe(false);
+				if (!result.ok) {
+					expect(result.error).toBeInstanceOf(TransientError);
+					expect(inConnectionSet(result.error.details)).toBe(true);
+				}
+			} finally {
+				await admin.close();
+				await ownPool.close(5_000);
+			}
 		},
 		TIMEOUT_MS,
 	);

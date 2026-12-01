@@ -1,6 +1,7 @@
 // 시험용 세션 저장소 — SessionRepository 와 SessionLookup 을 한 객체로 구현한다.
 // 운영 구현(Pg)과 같은 계약 스위트(session-store-contract.ts)를 통과하는 가장 단순한 구현이다.
 
+import type { TxContext } from "@pf/db";
 import type { Instant } from "@pf/kernel";
 import { ConflictError } from "@pf/kernel";
 import type { Session } from "../../src/domain/session";
@@ -30,7 +31,8 @@ export class InMemorySessionStore implements SessionRepository, SessionLookup {
 		this.#users.set(user.id.value, user);
 	}
 
-	async add(session: Session): Promise<void> {
+	// tx 는 쓰지 않는다 — 메모리에는 트랜잭션이 없다.
+	async add(_tx: TxContext, session: Session): Promise<void> {
 		this.#throwIfFaulted();
 		for (const stored of this.#sessions.values()) {
 			if (
@@ -44,6 +46,7 @@ export class InMemorySessionStore implements SessionRepository, SessionLookup {
 	}
 
 	async touchIfStale(
+		_tx: TxContext,
 		id: SessionId,
 		now: Instant,
 		newExpiresAt: Instant,

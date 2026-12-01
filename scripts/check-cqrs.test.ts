@@ -1,6 +1,10 @@
 // B3(CQRS) 판정 시험 — 메모리 입력만 쓴다. 파일·네트워크·시계를 읽지 않는다.
 import { describe, expect, test } from "bun:test";
-import { type CqrsInput, checkCqrs } from "./check-cqrs.ts";
+import {
+	type CqrsInput,
+	checkCqrs,
+	collectAdapterTables,
+} from "./check-cqrs.ts";
 
 const WRITE_PORT = "modules/m/src/port/w.ts";
 const READ_PORT = "modules/m/src/port/r.ts";
@@ -20,6 +24,7 @@ function input(over: Partial<CqrsInput> = {}): CqrsInput {
 		files: new Set([WRITE_PORT, READ_PORT, COMMAND, QUERY]),
 		declarations: new Map<string, unknown>([["m", declaration]]),
 		exceptions: undefined,
+		sources: new Map<string, string>(),
 		...over,
 	};
 }
@@ -361,5 +366,282 @@ describe("선언 정합 (B3-declaration)", () => {
 			"B3-declaration modules/bad/port-kinds.json",
 			`B3-command-read ${COMMAND} → ${READ_PORT}`,
 		]);
+	});
+});
+
+describe("어댑터 표 대조 (B3-adapter-table)", () => {
+	const DIR = "modules/m/src/adapter/postgres/";
+	const SCHEMA = `${DIR}schema.ts`;
+	const SCHEMA_TEXT = [
+		'const m = pgSchema("m");',
+		'const mRead = pgSchema("m_read");',
+		'export const entry = m.table("entry", {});',
+		'export const secret = m.table("secret", {});',
+		'export const entryView = mRead.table("entry_view", {});',
+	].join("\n");
+	const WRITE_PORT_FILE = "modules/m/src/port/w.ts";
+	const NONE_PORT_FILE = "modules/m/src/port/n.ts";
+	const W = `${DIR}w.ts`;
+	const writePort = (adapters?: unknown) => ({
+		kind: "write",
+		tables: ["m.entry"],
+		...(adapters === undefined ? {} : { adapters }),
+	});
+
+	/** 포트 선언과 어댑터 소스로 입력을 만든다 — 선언한 파일은 전부 files 에 넣어 존재 위반을 피한다. */
+	function adapterInput(
+		ports: Record<string, unknown>,
+		sources: Record<string, string>,
+		over: Partial<CqrsInput> = {},
+	): CqrsInput {
+		const adapters = Object.values(ports).flatMap((decl) => {
+			const list = (decl as { adapters?: unknown }).adapters;
+			return Array.isArray(list) ? list.map((a) => `modules/m/${a}`) : [];
+		});
+		return input({
+			files: new Set([
+				...Object.keys(ports).map((p) => `modules/m/${p}`),
+				...adapters,
+				...Object.keys(sources),
+			]),
+			declarations: new Map<string, unknown>([["m", { ports }]]),
+			sources: new Map(Object.entries({ [SCHEMA]: SCHEMA_TEXT, ...sources })),
+			...over,
+		});
+	}
+	const importOf = (names: string, from = "./schema.ts") =>
+		`import { ${names} } from "${from}";\nexport const x = 1;\n`;
+
+	test("none 포트의 adapters 에 적힌 어댑터가 표를 임포트하면 위반이다 (TD-10 10-6)", () => {
+		const n = `${DIR}n.ts`;
+		expect(
+			labels(
+				adapterInput(
+					{
+						"src/port/n.ts": {
+							kind: "none",
+							tables: [],
+							adapters: ["src/adapter/postgres/n.ts"],
+						},
+					},
+					{ [n]: importOf("entry") },
+				),
+			),
+		).toEqual([`B3-adapter-table ${n} → ${NONE_PORT_FILE}`]);
+	});
+
+	test("쓰기 포트 어댑터가 선언한 표만 임포트하면 통과한다", () => {
+		expect(
+			labels(
+				adapterInput(
+					{ "src/port/w.ts": writePort(["src/adapter/postgres/w.ts"]) },
+					{ [W]: importOf("entry") },
+				),
+			),
+		).toEqual([]);
+	});
+
+	test("선언 밖 표를 임포트하면 위반이다", () => {
+		expect(
+			labels(
+				adapterInput(
+					{ "src/port/w.ts": writePort(["src/adapter/postgres/w.ts"]) },
+					{ [W]: importOf("entry, secret") },
+				),
+			),
+		).toEqual([`B3-adapter-table ${W} → ${SCHEMA}`]);
+	});
+
+	test("쓰기·읽기 두 포트에 적힌 어댑터는 선언 표의 합집합과 비교한다 (identity 형)", () => {
+		const ports = {
+			"src/port/w.ts": writePort(["src/adapter/postgres/w.ts"]),
+			"src/port/r.ts": {
+				kind: "read",
+				tables: ["m_read.entry_view"],
+				adapters: ["src/adapter/postgres/w.ts"],
+			},
+		};
+		expect(
+			labels(adapterInput(ports, { [W]: importOf("entry, entryView") })),
+		).toEqual([]);
+		expect(
+			labels(adapterInput(ports, { [W]: importOf("entry, secret") })),
+		).toEqual([`B3-adapter-table ${W} → ${SCHEMA}`]);
+	});
+
+	test("선언했지만 임포트하지 않은 표는 위반이 아니다", () => {
+		expect(
+			labels(
+				adapterInput(
+					{ "src/port/w.ts": writePort(["src/adapter/postgres/w.ts"]) },
+					{ [W]: "export const x = 1;\n" },
+				),
+			),
+		).toEqual([]);
+	});
+
+	test("별칭 임포트는 원래 이름으로, 네임스페이스 임포트는 그 스키마의 모든 표로 판정한다", () => {
+		const ports = { "src/port/w.ts": writePort(["src/adapter/postgres/w.ts"]) };
+		// 확장자 없는 지정자도 schema.ts 로 푼다.
+		expect(
+			labels(adapterInput(ports, { [W]: importOf("entry as e", "./schema") })),
+		).toEqual([]);
+		// 별칭 이름이 선언한 표와 같아도 원래 이름(secret)이 판정 대상이다.
+		expect(
+			labels(adapterInput(ports, { [W]: importOf("secret as entry") })),
+		).toEqual([`B3-adapter-table ${W} → ${SCHEMA}`]);
+		// 네임스페이스는 선언 밖 표(secret·entry_view) 둘을 각각 위반으로 센다.
+		expect(
+			labels(
+				adapterInput(ports, {
+					[W]: 'import * as s from "./schema.ts";\nexport const x = s;\n',
+				}),
+			),
+		).toEqual([
+			`B3-adapter-table ${W} → ${SCHEMA}`,
+			`B3-adapter-table ${W} → ${SCHEMA}`,
+		]);
+	});
+
+	test("어느 adapters 에도 없는 파일이 표를 임포트하면 위반이다 — 다른 디렉토리의 상대 지정자도 푼다", () => {
+		const u = `${DIR}u.ts`;
+		const o = "modules/m/src/adapter/other/o.ts";
+		const cases = adapterInput(
+			{ "src/port/w.ts": writePort(["src/adapter/postgres/w.ts"]) },
+			{
+				[W]: importOf("entry"),
+				[u]: importOf("entry"),
+				[o]: importOf("entry", "../postgres/schema.ts"),
+			},
+		);
+		expect(labels(cases).sort()).toEqual([
+			`B3-adapter-table ${o} → ${SCHEMA}`,
+			`B3-adapter-table ${u} → ${SCHEMA}`,
+		]);
+		// 선언 밖 표 위반과 라벨이 같아 detail 로 구분한다.
+		expect(
+			checkCqrs(cases).every((v) => v.detail?.includes("adapters 에도 없는")),
+		).toBe(true);
+	});
+
+	test("./schema.js 지정자도 .ts 와 같게 판정한다 — 선언 밖 표·미선언 어댑터가 위반이다", () => {
+		const ports = { "src/port/w.ts": writePort(["src/adapter/postgres/w.ts"]) };
+		const u = `${DIR}u.ts`;
+		// bundler 해석은 ./schema.js 를 schema.ts 로 잇는다 — 이것을 못 읽으면 그 어댑터만 규칙에서 빠진다.
+		expect(
+			labels(adapterInput(ports, { [W]: importOf("entry", "./schema.js") })),
+		).toEqual([]);
+		expect(
+			labels(adapterInput(ports, { [W]: importOf("secret", "./schema.js") })),
+		).toEqual([`B3-adapter-table ${W} → ${SCHEMA}`]);
+		expect(
+			labels(adapterInput(ports, { [u]: importOf("entry", "./schema.js") })),
+		).toEqual([`B3-adapter-table ${u} → ${SCHEMA}`]);
+	});
+
+	test("표를 임포트하지 않는 미선언 파일은 대상이 아니다", () => {
+		expect(
+			labels(
+				adapterInput(
+					{ "src/port/w.ts": writePort() },
+					{
+						[`${DIR}classification.ts`]: importOf("hash", "node:crypto"),
+						[`${DIR}helper.ts`]: importOf("other", "./other.ts"),
+					},
+				),
+			),
+		).toEqual([]);
+	});
+
+	test("구문 분석에 실패한 어댑터·schema.ts, 해석 못한 .table export 는 위반이다 (fail-closed)", () => {
+		const ports = { "src/port/w.ts": writePort(["src/adapter/postgres/w.ts"]) };
+		expect(
+			labels(adapterInput(ports, { [W]: "import { from from ;;" })),
+		).toEqual([`B3-adapter-table ${W}`]);
+		expect(
+			labels(adapterInput(ports, { [W]: "x", [SCHEMA]: "export const = ;" })),
+		).toEqual([`B3-adapter-table ${SCHEMA}`]);
+		expect(
+			labels(
+				adapterInput(
+					ports,
+					{ [W]: importOf("entry") },
+					{
+						sources: new Map([
+							[SCHEMA, 'export const entry = unknown.table("entry", {});'],
+							[W, importOf("entry")],
+						]),
+					},
+				),
+			),
+		).toEqual([`B3-adapter-table ${SCHEMA}`]);
+	});
+
+	test("선언 항목이 broken 인 모듈은 대조를 건너뛴다 — 형식 위반만 남는다", () => {
+		const ports = {
+			"src/port/w.ts": writePort(["src/adapter/postgres/w.ts"]),
+			"src/port/bad.ts": { kind: "bogus", tables: [] },
+		};
+		expect(
+			labels(adapterInput(ports, { [`${DIR}u.ts`]: importOf("secret") })),
+		).toEqual([
+			"B3-declaration modules/m/port-kinds.json → modules/m/src/port/bad.ts",
+		]);
+	});
+
+	test("sources 가 비면 이 규칙의 위반은 0 이고 판정한 쌍도 0 이다", () => {
+		const base = adapterInput(
+			{ "src/port/w.ts": writePort(["src/adapter/postgres/w.ts"]) },
+			{ [W]: importOf("entry") },
+		);
+		const empty = { ...base, sources: new Map<string, string>() };
+		expect(collectAdapterTables(empty)).toEqual({
+			adapterTables: 0,
+			violations: [],
+		});
+	});
+
+	test("adapters 형식 — 배열이 아님·src/adapter/ 밖·정규화 안 됨·중복·검사 결과에 없는 파일은 B3-declaration 이다", () => {
+		const decl = "modules/m/port-kinds.json";
+		const wrong = (adapters: unknown) =>
+			labels(adapterInput({ "src/port/w.ts": writePort(adapters) }, {}));
+		const portTo = `${decl} → ${WRITE_PORT_FILE}`;
+		expect(wrong("src/adapter/postgres/w.ts")).toEqual([
+			`B3-declaration ${portTo}`,
+		]);
+		expect(wrong([1])).toEqual([`B3-declaration ${portTo}`]);
+		expect(wrong(["src/domain/x.ts"])).toEqual([`B3-declaration ${portTo}`]);
+		expect(wrong(["src/adapter/../domain/x.ts"])).toEqual([
+			`B3-declaration ${portTo}`,
+		]);
+		expect(
+			wrong(["src/adapter/postgres/w.ts", "src/adapter/postgres/w.ts"]),
+		).toEqual([`B3-declaration ${portTo}`]);
+		// 형식은 맞지만 files 에 없는 파일.
+		const gone = input({
+			files: new Set([WRITE_PORT_FILE]),
+			declarations: new Map<string, unknown>([
+				[
+					"m",
+					{
+						ports: {
+							"src/port/w.ts": writePort(["src/adapter/postgres/w.ts"]),
+						},
+					},
+				],
+			]),
+		});
+		expect(labels(gone)).toEqual([`B3-declaration ${decl} → ${W}`]);
+	});
+
+	test("adapterTables 는 판정한 (어댑터, 표) 쌍의 수다 — 위반 여부와 무관하다", () => {
+		const result = collectAdapterTables(
+			adapterInput(
+				{ "src/port/w.ts": writePort(["src/adapter/postgres/w.ts"]) },
+				{ [W]: importOf("entry, secret") },
+			),
+		);
+		expect(result.adapterTables).toBe(2);
+		expect(result.violations).toHaveLength(1);
 	});
 });

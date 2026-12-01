@@ -225,8 +225,8 @@ classDiagram
     }
     class SessionRepository {
         <<interface>>
-        +add(session) void
-        +touchIfStale(id, now, newExpiry, interval) bool
+        +add(tx, session) void
+        +touchIfStale(tx, id, now, newExpiry, interval) bool
         +expireNow(tx, id, now) bool
         +deleteByIds(ids) int
     }
@@ -335,10 +335,12 @@ classDiagram
     class UnitOfWork {
         <<interface>>
     }
+    IssueAnonymousSession ..> UnitOfWork
     IssueAnonymousSession ..> SessionRepository
     IssueAnonymousSession ..> TokenGenerator
     IssueAnonymousSession ..> TokenHasher
     IssueAnonymousSession ..> SessionPolicy
+    TouchSession ..> UnitOfWork
     TouchSession ..> SessionRepository
     TouchSession ..> SessionPolicy
     BeginGithubLogin ..> OAuthStateCodec
@@ -515,6 +517,7 @@ classDiagram
     IssueAnonymousSession ..> TokenGenerator
     IssueAnonymousSession ..> TokenHasher
     IssueAnonymousSession ..> SessionPolicy
+    IssueAnonymousSession ..> UnitOfWork
     IssueAnonymousSession ..> SessionRepository
     IssueAnonymousSession ..> Clock
     IssueAnonymousSession ..> IdGenerator
@@ -528,6 +531,7 @@ sequenceDiagram
     participant X as nginx
     participant G as SessionGuard
     participant U as IssueAnonymousSession
+    participant W as UnitOfWork
     participant R as SessionRepository
     B->>X: GET /api/me (쿠키 없음)
     X->>X: limit_req (IP, 메모리)
@@ -535,13 +539,17 @@ sequenceDiagram
     G->>G: ResolveSession → 부재
     G->>U: execute(ctx)
     U->>U: 토큰 생성 · 해시 · SessionId 생성 · 만료 계산
-    U->>R: add(session)
+    U->>W: run(저장 한 건)
+    W->>R: add(tx, session)
     alt token_hash 유일 키 충돌 (확률 무시 가능)
-        R-->>U: UniqueViolation
+        R-->>W: ConflictError (롤백)
+        W-->>U: Err(ConflictError)
         U->>U: 새 토큰으로 1회 재시도
-        U->>R: add(session)
+        U->>W: run(저장 한 건 — 새 tx)
+        W->>R: add(tx, session)
     else 정상
-        R-->>U: ok
+        R-->>W: ok (커밋)
+        W-->>U: ok
     end
     U-->>G: ok(IssuedSession)
     G-->>B: 이후 GetMe 응답 + Set-Cookie
@@ -692,6 +700,7 @@ classDiagram
         +sessionId SessionId
     }
     TouchSession --> TouchSessionInput
+    TouchSession ..> UnitOfWork
     TouchSession ..> SessionRepository
     TouchSession ..> SessionPolicy
     TouchSession ..> Clock
@@ -701,10 +710,12 @@ classDiagram
 sequenceDiagram
     participant G as SessionGuard
     participant T as TouchSession
+    participant W as UnitOfWork
     participant R as SessionRepository
     participant D as Postgres
     G-)T: execute({ sessionId }) 비동기
-    T->>R: touchIfStale(id, now, now+ttl, interval)
+    T->>W: run(갱신 한 건)
+    W->>R: touchIfStale(tx, id, now, now+ttl, interval)
     R->>D: UPDATE session SET last_seen_at, expires_at WHERE id AND last_seen_at <= now - interval
     alt 1행 갱신
         D-->>R: 1

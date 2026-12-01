@@ -2,19 +2,38 @@
 	"ports": {
 		"src/port/session-repository.ts": {
 			"kind": "write",
-			"tables": ["identity.session"]
+			"tables": ["identity.session"],
+			"adapters": ["src/adapter/postgres/session-repository.ts"]
 		},
 		"src/port/session-lookup.ts": {
 			"kind": "read",
-			"tables": ["identity.session", "identity.user_account"]
+			"tables": ["identity.session", "identity.user_account"],
+			"adapters": ["src/adapter/postgres/session-repository.ts"]
 		},
 		"src/port/user-repository.ts": {
 			"kind": "write",
-			"tables": ["identity.user_account"]
+			"tables": ["identity.user_account"],
+			"adapters": ["src/adapter/postgres/user-repository.ts"]
 		},
-		"src/port/token-generator.ts": { "kind": "none", "tables": [] },
-		"src/port/token-hasher.ts": { "kind": "none", "tables": [] },
-		"src/port/github-client.ts": { "kind": "none", "tables": [] },
-		"src/port/oauth-state-codec.ts": { "kind": "none", "tables": [] }
+		"src/port/token-generator.ts": {
+			"kind": "none",
+			"tables": [],
+			"adapters": ["src/adapter/crypto/node-token-generator.ts"]
+		},
+		"src/port/token-hasher.ts": {
+			"kind": "none",
+			"tables": [],
+			"adapters": ["src/adapter/crypto/sha256-token-hasher.ts"]
+		},
+		"src/port/github-client.ts": {
+			"kind": "none",
+			"tables": [],
+			"adapters": ["src/adapter/github/github-client.ts"]
+		},
+		"src/port/oauth-state-codec.ts": {
+			"kind": "none",
+			"tables": [],
+			"adapters": ["src/adapter/crypto/oauth-state-codec.ts"]
+		}
 	}
 }

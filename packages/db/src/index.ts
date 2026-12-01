@@ -7,4 +7,4 @@ export { runMigrations } from "./migrations.ts";
 export type { DbPool, PoolStats, ReadDb } from "./pool.ts";
 export { createDbPool } from "./pool.ts";
 export type { TxContext, TxOptions, UnitOfWork } from "./unit-of-work.ts";
-export { PostgresUnitOfWork } from "./unit-of-work.ts";
+export { classifyDbError, PostgresUnitOfWork } from "./unit-of-work.ts";
