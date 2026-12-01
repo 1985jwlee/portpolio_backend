@@ -6,7 +6,7 @@
 import { fileURLToPath } from "node:url";
 import { cruise } from "dependency-cruiser";
 import extractDepcruiseConfig from "dependency-cruiser/config-utl/extract-depcruise-config";
-import { checkCqrs } from "./check-cqrs.ts";
+import { checkCqrs, collectAdapterTables } from "./check-cqrs.ts";
 import { isProductSource, scanPurity } from "./check-purity.ts";
 
 export type ArchViolation = {
@@ -25,12 +25,17 @@ export type ArchReport = {
 		readonly cruisedLocal: number;
 		readonly purityFiles: number;
 		readonly cqrsModules: number;
+		/** B3-adapter-table 이 판정한 (어댑터, 임포트한 표) 쌍의 수 — 0 이면 대조가 공회전한 것이다. */
+		readonly cqrsAdapterTables: number;
 	};
 	/** 독립 열거한 소스 경로(검사 루트 기준) — 알려진 파일이 열거에 있는지 시험이 확인한다. */
 	readonly enumeratedFiles: ReadonlyArray<string>;
 };
 
 type Edge = { readonly from: string; readonly to: string };
+
+/** B3 어댑터 표 대조 대상 — 모듈의 어댑터 층 소스(검사 루트 기준 상대 경로, 슬래시). */
+const ADAPTER_SOURCE = /^modules\/[^/]+\/src\/adapter\//;
 
 /** 검사 루트 다섯 개 — 모두 존재해야 한다(없으면 cruise 가 ENOENT 를 던진다). */
 const ROOTS = ["apps", "modules", "packages", "scripts", "test"] as const;
@@ -270,9 +275,14 @@ export async function runArch(root: string): Promise<ArchReport> {
 
 	const purityPaths = enumerated.filter(isProductSource);
 	const purityViolations: ArchViolation[] = [];
+	// B3 어댑터 표 대조에 쓸 어댑터 소스 — 이미 읽는 텍스트를 모을 뿐 파일을 더 읽지 않는다.
+	const adapterSources = new Map<string, string>();
 	for (const path of purityPaths) {
 		const text = await Bun.file(`${root}/${path}`).text();
 		purityViolations.push(...scanPurity(path, text));
+		if (ADAPTER_SOURCE.test(path)) {
+			adapterSources.set(path, text);
+		}
 	}
 
 	const declarations = await readDeclarations(root);
@@ -284,11 +294,18 @@ export async function runArch(root: string): Promise<ArchReport> {
 		to: v.to,
 	}));
 
+	const cqrsInput = {
+		edges,
+		files: cruisedLocal,
+		declarations,
+		exceptions,
+		sources: adapterSources,
+	};
 	const violations = [
 		...graphViolations,
 		...findUncruised(enumerated, cruisedLocal),
 		...findPackageCycles(edges),
-		...checkCqrs({ edges, files: cruisedLocal, declarations, exceptions }),
+		...checkCqrs(cqrsInput),
 		...purityViolations,
 	].sort(byViolationOrder);
 
@@ -300,6 +317,7 @@ export async function runArch(root: string): Promise<ArchReport> {
 			cruisedLocal: cruisedLocal.size,
 			purityFiles: purityPaths.length,
 			cqrsModules: declarations.size,
+			cqrsAdapterTables: collectAdapterTables(cqrsInput).adapterTables,
 		},
 		enumeratedFiles: enumerated,
 	};
@@ -321,7 +339,7 @@ if (import.meta.main) {
 	}
 	const { counts } = report;
 	console.log(
-		`arch: 열거 ${counts.enumerated} · 검사된 로컬 소스 ${counts.cruisedLocal} · purity 대상 ${counts.purityFiles} · cqrs 모듈 ${counts.cqrsModules} · 위반 ${report.violations.length}`,
+		`arch: 열거 ${counts.enumerated} · 검사된 로컬 소스 ${counts.cruisedLocal} · purity 대상 ${counts.purityFiles} · cqrs 모듈 ${counts.cqrsModules} · cqrs 어댑터 표 ${counts.cqrsAdapterTables} · 위반 ${report.violations.length}`,
 	);
 	process.exitCode = report.ok ? 0 : 1;
 }
