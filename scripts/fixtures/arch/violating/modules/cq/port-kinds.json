@@ -1,7 +1,16 @@
 {
 	"ports": {
-		"src/port/write-repo.ts": { "kind": "write", "tables": ["cq.entry"] },
+		"src/port/write-repo.ts": {
+			"kind": "write",
+			"tables": ["cq.entry"],
+			"adapters": ["src/adapter/postgres/write-adapter.ts"]
+		},
 		"src/port/read-view.ts": { "kind": "read", "tables": ["cq_read.entry_view"] },
-		"src/port/bad-read.ts": { "kind": "read", "tables": ["cq.entry"] }
+		"src/port/bad-read.ts": { "kind": "read", "tables": ["cq.entry"] },
+		"src/port/none-port.ts": {
+			"kind": "none",
+			"tables": [],
+			"adapters": ["src/adapter/postgres/none-adapter.ts"]
+		}
 	}
 }

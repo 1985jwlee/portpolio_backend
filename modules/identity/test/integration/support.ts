@@ -47,3 +47,50 @@ export function sqlState(error: unknown): string {
 	const errno = error instanceof Error ? Reflect.get(error, "errno") : error;
 	return typeof errno === "string" ? errno : String(errno);
 }
+
+/**
+ * pg_dump 실행 접두 — env `PF_PG_DUMP`(공백으로 나눈 명령 접두), 없으면 PATH 의 `pg_dump`.
+ * 셸을 거치지 않고 인자 배열로 실행한다. 원본은 `packages/infra/test/integration/support.ts` 이고 같은 동작이다(시험 지원이라 패키지 사이에 공유하지 않는다).
+ */
+export function pgDumpCommand(): string[] {
+	const configured = process.env.PF_PG_DUMP;
+	if (configured === undefined || configured.trim() === "") {
+		return ["pg_dump"];
+	}
+	return configured.trim().split(/\s+/);
+}
+
+/**
+ * 한 스키마를 pg_dump 해 표준 출력 전체를 돌려준다(스키마 + 데이터, 평문 SQL).
+ * 실행할 수 없거나 종료 코드가 0 이 아니면 던진다 — 건너뛰면 "원문 없음" 이 거짓 초록이 된다.
+ */
+export async function dumpSchema(
+	databaseUrl: string,
+	schema: string,
+): Promise<string> {
+	const command = [
+		...pgDumpCommand(),
+		`--schema=${schema}`,
+		`--dbname=${databaseUrl}`,
+	];
+	let proc: Bun.Subprocess<"ignore", "pipe", "pipe">;
+	try {
+		proc = Bun.spawn(command, { stdout: "pipe", stderr: "pipe" });
+	} catch (error) {
+		throw new Error(
+			`pg_dump 를 실행하지 못했다 — PATH 에 pg_dump 가 없거나 env PF_PG_DUMP 가 틀렸다 (실행 접두: ${pgDumpCommand().join(" ")})`,
+			{ cause: error },
+		);
+	}
+	const [stdout, stderr, exitCode] = await Promise.all([
+		new Response(proc.stdout).text(),
+		new Response(proc.stderr).text(),
+		proc.exited,
+	]);
+	if (exitCode !== 0) {
+		throw new Error(
+			`pg_dump 가 종료 코드 ${exitCode} 로 실패했다 (env PF_PG_DUMP 를 확인): ${stderr.trim()}`,
+		);
+	}
+	return stdout;
+}
