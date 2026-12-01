@@ -92,8 +92,9 @@ export class IssueAnonymousSession
 			expiresAt: policy.expiresAtFrom(now),
 		});
 		// 해시·id·세션 만들기는 tx 밖에서 끝내고 저장만 tx 안에서 한다 — tx 를 짧게 쥔다.
-		const added = await uow.run((tx) =>
-			captureAppError(() => repository.add(tx, session)),
+		const added = await uow.run(
+			(tx) => captureAppError(() => repository.add(tx, session)),
+			{ name: "identity.issue_anonymous_session" },
 		);
 		if (!added.ok) {
 			return added;

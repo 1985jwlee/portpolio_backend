@@ -8,6 +8,7 @@ import {
 } from "@pf/db";
 import { PostgresAuditWriter } from "@pf/events/adapter/postgres/audit-writer";
 import type { AuditWriter, Clock, Faults, IdGenerator } from "@pf/kernel";
+import type { Logger } from "@pf/observability";
 
 export type ApiPorts = {
 	readonly clock: Clock;
@@ -22,12 +23,14 @@ export function createApiPorts(deps: {
 	readonly clock: Clock;
 	readonly ids: IdGenerator;
 	readonly faults: Faults;
+	readonly log: Logger;
 }): ApiPorts {
 	return {
 		clock: deps.clock,
 		ids: deps.ids,
 		faults: deps.faults,
-		uow: new PostgresUnitOfWork(deps.pool, deps.clock),
+		// 지표 관측자는 레지스트리가 생길 때(TD-8 8-11) 여기에 `metrics` 로 더한다 — 지금은 느린 tx warn 만 꽂는다.
+		uow: new PostgresUnitOfWork(deps.pool, deps.clock, { log: deps.log }),
 		audit: new PostgresAuditWriter(deps.faults),
 	};
 }

@@ -305,6 +305,7 @@ classDiagram
         +now Instant
     }
     class TxOptions {
+        +name string
         +timeoutMs int
         +retryOnSerialization bool
     }
@@ -323,7 +324,7 @@ classDiagram
     MigrationRunner ..> MigrationJournal
 ```
 
-**S1-4 구현 범위** (`packages/db`): `DbPool` 은 읽기 전용 핸들 `read`(select 계열 4개)와 `close()` 만 밖으로 준다(ADR-025 — 쓰기·트랜잭션은 `UnitOfWork.run` 안에서만). `TxContext.db` 는 Drizzle 트랜잭션에서 `rollback`·`setTransaction` 을 뺀 것이고 롤백은 `Err` 를 돌려주는 것으로만 한다. `run` 은 중첩을 거절하고(`PermanentError`), 시간 제한 3종(`statement_timeout` 5s 또는 `timeoutMs`·`idle_in_transaction_session_timeout` 10s·`lock_timeout` 2s)을 트랜잭션 로컬로 걸며, `tx.now` 를 `Clock` 에서 한 번 고정한다(재시도해도 같은 값). `TxOptions.retryOnSerialization`(기본 꺼짐)을 켜면 SQLSTATE `40001`·`40P01` 을 만났을 때 롤백 → 20~50ms 지터 대기 → `fn` 재실행을 최대 2회(`fn` 최대 3번 실행) 하고, 한도를 넘으면 `TransientError`(`details.sqlstate`·`attempts`)를 돌려준다 — `fn` 이 다시 실행되므로 멱등 키가 있는 명령에만 켠다. `runMigrations(pool, { modules, roles })` 는 동시 실행 잠금을 쥐고 모듈별로 순방향 적용한 뒤 `roles.json` 의 권한을 적용한다.
+**S1-4 구현 범위** (`packages/db`): `DbPool` 은 읽기 전용 핸들 `read`(select 계열 4개)와 `close()` 만 밖으로 준다(ADR-025 — 쓰기·트랜잭션은 `UnitOfWork.run` 안에서만). `TxContext.db` 는 Drizzle 트랜잭션에서 `rollback`·`setTransaction` 을 뺀 것이고 롤백은 `Err` 를 돌려주는 것으로만 한다. `run` 은 중첩을 거절하고(`PermanentError`), 시간 제한 3종(`statement_timeout` 5s 또는 `timeoutMs`·`idle_in_transaction_session_timeout` 10s·`lock_timeout` 2s)을 트랜잭션 로컬로 걸며, `tx.now` 를 `Clock` 에서 한 번 고정한다(재시도해도 같은 값). `TxOptions.retryOnSerialization`(기본 꺼짐)을 켜면 SQLSTATE `40001`·`40P01` 을 만났을 때 롤백 → 20~50ms 지터 대기 → `fn` 재실행을 최대 2회(`fn` 최대 3번 실행) 하고, 한도를 넘으면 `TransientError`(`details.sqlstate`·`attempts`)를 돌려준다 — `fn` 이 다시 실행되므로 멱등 키가 있는 명령에만 켠다. `TxOptions.name` 은 usecase 이름(코드 상수)이고, 선택 셋째 인자 `TxObservers`(`log`·`metrics`)로 조립 루트가 꽂은 관측자에게 재시도 이유·종료 보고를 넘기며 1초를 넘는 트랜잭션은 `warn` 한다(SQL·파라미터 없음 — 지표 노출은 TD-8 8-11). 드라이버 출신 오류(`DrizzleQueryError`·SQLSTATE `errno`·`ERR_POSTGRES_` code)는 `cause` 로 싣지 않고 `details.sqlstate`·`clientCode` 만 싣는다 — 바인드 값이 오류 표면으로 새지 않게 한다. `runMigrations(pool, { modules, roles })` 는 동시 실행 잠금을 쥐고 모듈별로 순방향 적용한 뒤 `roles.json` 의 권한을 적용한다.
 
 **미구현(TD-8)**: `name`·`stats`·`close(deadlineMs)`·`assertUpToDate`·`expectedVersion`·`appliedVersion`·`ListenerConnection`·`savepoint(name)`(대신 `tx.db.transaction()` 이 savepoint 다).
 

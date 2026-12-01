@@ -123,6 +123,7 @@ export class ApiRoot extends CompositionRoot {
 						clock,
 						ids,
 						faults,
+						log: this.log,
 					});
 				},
 				stop: async () => undefined,
