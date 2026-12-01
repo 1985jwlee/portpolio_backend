@@ -192,6 +192,34 @@ describe("PostgresEventTransport — 트랜잭션·NOTIFY", () => {
 		expect(signals).not.toContain(failing);
 	});
 
+	test("구독자의 insert 를 드라이버가 거부해도(22P02) 오류 표면에 바인드 값이 없고 cause 도 싣지 않는다(TD-8 8-10)", async () => {
+		const sentinel = "SENTINEL-td8-10-inbox-b83f";
+		const consumer = consumerName("driver-failure");
+		const transport = new PostgresEventTransport();
+		transport.subscribe(consumer, storeInInbox(consumer));
+
+		// message_id 는 uuid 라 센티널 문자열을 바인드로 받으면 드라이버가 거부한다.
+		const result = await uow.run(async (tx) => {
+			await transport.publish([{ ...envelopeOf(1), id: sentinel }], tx);
+			return Result.ok(undefined);
+		});
+
+		expect(result.ok).toBe(false);
+		if (!result.ok) {
+			const { error } = result;
+			expect(error.details).toMatchObject({ sqlstate: "22P02" });
+			expect("cause" in error).toBe(false);
+			const surfaces = [
+				error.message,
+				JSON.stringify(error.details ?? null),
+				Bun.inspect(error),
+				error.stack,
+			].join("\n");
+			expect(surfaces).not.toContain(sentinel);
+		}
+		expect(await storedIds(consumer)).toEqual([]);
+	});
+
 	test("빈 봉투 목록은 행도 신호도 만들지 않는다", async () => {
 		const consumer = consumerName("empty");
 		const transport = new PostgresEventTransport();
