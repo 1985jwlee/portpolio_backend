@@ -225,8 +225,8 @@ classDiagram
     }
     class SessionRepository {
         <<interface>>
-        +add(tx, session) void
-        +touchIfStale(tx, id, now, newExpiry, interval) bool
+        +add(session) void
+        +touchIfStale(id, now, newExpiry, interval) bool
         +expireNow(tx, id, now) bool
         +deleteByIds(ids) int
     }
