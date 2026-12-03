@@ -1,12 +1,13 @@
 // 세션과 사용자에서 행위자를 조립한다. 관리자 여부는 호출자가 AdminPolicy 로 판정해 넘긴다.
 // 스켈레톤(S2-1): 본문은 아직 없다.
-import { ActorKey } from "../domain/actor-key.ts";
+
 import {
-	Actor,
+	type Actor,
 	AdminActor,
 	AnonymousActor,
 	UserActor,
 } from "../domain/actor.ts";
+import { ActorKey } from "../domain/actor-key.ts";
 import type { Session } from "../domain/session.ts";
 import type { UserAccount } from "../domain/user-account.ts";
 
@@ -25,7 +26,8 @@ export class ActorFactory {
 			return anon;
 		}
 
-		if(_isAdmin){
+		// AI 수정: `if(_isAdmin){` 를 biome 포맷에 맞춰 `if (_isAdmin) {` 로 정리했다(동작 변경 없음).
+		if (_isAdmin) {
 			const admin = new AdminActor({
 				actorKey: ActorKey.forUser(_user.id),
 				sessionId: _session.id,

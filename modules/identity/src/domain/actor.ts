@@ -1,6 +1,6 @@
 // 행위자 — 요청을 보낸 익명 세션 또는 로그인 사용자.
 // 스켈레톤(S2-1): 메서드 본문은 아직 없다. 생성자는 대입만 한다.
-import { ActorKey } from "./actor-key";
+import type { ActorKey } from "./actor-key";
 import type { DisplayName } from "./display-name";
 import type { GithubId } from "./github-id";
 import type { SessionId } from "./session-id";
