@@ -12,5 +12,4 @@ describe("identity service 정책", () => {
 	test.todo(
 		"S2-4 AdminPolicy 는 로그인 이름이 같아도 숫자 ID 가 다르면 거절한다",
 	);
-	test.todo("S2-1 ActorFactory 는 세션·사용자·관리자 여부로 행위자를 조립한다");
 });
