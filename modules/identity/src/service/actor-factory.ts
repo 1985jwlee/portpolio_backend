@@ -12,7 +12,9 @@ import type { Session } from "../domain/session.ts";
 import type { UserAccount } from "../domain/user-account.ts";
 
 export class ActorFactory {
-	build(
+	// 직접 작성(H): `static` 키워드 하나 — 상태·의존이 없어 인스턴스 없이 외부에서 바로 부르려고 붙였다(DV-045).
+	static build(
+		// 직접 작성 끝
 		_session: Session,
 		_user: UserAccount | null,
 		_isAdmin: boolean,

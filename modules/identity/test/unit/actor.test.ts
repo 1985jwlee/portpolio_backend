@@ -27,7 +27,8 @@ const userProps = { actorKey: ActorKey.forUser(userId), sessionId, ...fields };
 describe("Actor 클래스는 isAdmin 을 스스로 정한다", () => {
 	test("UserActor 는 isAdmin 을 props 로 받지 않는다(타입)", () => {
 		const u = new UserActor(userProps);
-		expect(u.kind === "user" && u.isAdmin === false).toBe(true);
+		expect(u.kind).toBe("user");
+		expect(u.isAdmin).toBe(false);
 		expect(u instanceof AdminActor).toBe(false);
 	});
 
@@ -39,7 +40,8 @@ describe("Actor 클래스는 isAdmin 을 스스로 정한다", () => {
 
 	test("AnonymousActor 는 isAdmin 을 props 로 받지 않는다(타입)", () => {
 		const a = new AnonymousActor(anonProps);
-		expect(a.kind === "anonymous" && a.isAdmin === false).toBe(true);
+		expect(a.kind).toBe("anonymous");
+		expect(a.isAdmin).toBe(false);
 	});
 
 	test("AnonymousActor 는 isAdmin 을 props 로 받지 않는다", () => {
@@ -50,7 +52,8 @@ describe("Actor 클래스는 isAdmin 을 스스로 정한다", () => {
 
 	test("AdminActor 는 isAdmin 을 props 로 받지 않는다(타입)", () => {
 		const ad = new AdminActor(userProps);
-		expect(ad.kind === "user" && ad.isAdmin).toBe(true);
+		expect(ad.kind).toBe("user");
+		expect(ad.isAdmin).toBe(true);
 		expect(ad instanceof UserActor).toBe(false);
 	});
 
@@ -67,34 +70,34 @@ describe("ActorKey.kind·id", () => {
 	test("종류", () => {
 		const s = ActorKey.forSession(sessionId);
 		const u = ActorKey.forUser(userId);
-		expect(s.kind() === "session").toBe(true);
-		expect(u.kind() === "user").toBe(true);
+		expect(s.kind()).toBe("session");
+		expect(u.kind()).toBe("user");
 	});
 	test("ID", () => {
 		const s = ActorKey.forSession(sessionId);
 		const u = ActorKey.forUser(userId);
-		expect(s.id() === sessionId.value).toBe(true);
-		expect(u.id() === userId.value).toBe(true);
+		expect(s.id()).toBe(sessionId.value);
+		expect(u.id()).toBe(userId.value);
 	});
 	test("ID with :", () => {
 		const coluid = UserId.of("a:b:c");
 		const colsid = SessionId.of("a:b:c");
 		const u = ActorKey.forUser(coluid);
 		const s = ActorKey.forSession(colsid);
-		expect(u.id() === "a:b:c").toBe(true);
-		expect(u.kind() === "user").toBe(true);
-		expect(s.id() === "a:b:c").toBe(true);
-		expect(s.kind() === "session").toBe(true);
+		expect(u.id()).toBe("a:b:c");
+		expect(u.kind()).toBe("user");
+		expect(s.id()).toBe("a:b:c");
+		expect(s.kind()).toBe("session");
 	});
 	test("종류와 ID가 중첩", () => {
 		const coluid = UserId.of("session:a:b:c");
 		const colsid = SessionId.of("user:a:b:c");
 		const u = ActorKey.forUser(coluid);
 		const s = ActorKey.forSession(colsid);
-		expect(u.id() === "session:a:b:c").toBe(true);
-		expect(u.kind() === "user").toBe(true);
-		expect(s.id() === "user:a:b:c").toBe(true);
-		expect(s.kind() === "session").toBe(true);
+		expect(u.id()).toBe("session:a:b:c");
+		expect(u.kind()).toBe("user");
+		expect(s.id()).toBe("user:a:b:c");
+		expect(s.kind()).toBe("session");
 	});
 });
 // 직접 작성 끝
