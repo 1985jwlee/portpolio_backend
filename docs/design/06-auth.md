@@ -218,14 +218,17 @@ classDiagram
         +actorKey user:id
     }
     class AdminActor {
+        +userId Uuid
+        +githubId int64
+        +actorKey user:id
         +isAdmin true
     }
     Actor <|-- AnonymousActor
     Actor <|-- UserActor
-    UserActor <|-- AdminActor
+    Actor <|-- AdminActor
 ```
 
-`AdminActor` 는 별도 저장이 아니라 `AdminPolicy` 판정 결과로 만든 **런타임 표현**이다.
+`AdminActor` 는 별도 저장이 아니라 `AdminPolicy` 판정 결과로 만든 **런타임 표현**이다. **`UserActor` 의 하위가 아니라 `Actor` 의 직계다** — `isAdmin` 을 생성자 props 로 받으면 `UserActor` 로도 관리자 행위자를 만들 수 있어서, `isAdmin` 은 props 가 아니라 클래스가 정한다(`AnonymousActor`·`UserActor` 는 항상 `false`, `AdminActor` 는 항상 `true`; DV-044). 그래서 `instanceof UserActor` 로 로그인 사용자를 판별하지 않는다 — 관리자 판정은 `actor.isAdmin` 또는 `instanceof AdminActor` 로 한다. `kind` 는 둘 다 `user` 다.
 
 ## 8. 상태 — 세션 수명
 
