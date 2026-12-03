@@ -200,17 +200,21 @@ classDiagram
         +githubId GithubId
         +displayName DisplayName
     }
-    class AdminActor
+    class AdminActor {
+        +userId UserId
+        +githubId GithubId
+        +displayName DisplayName
+    }
     Actor <|-- AnonymousActor
     Actor <|-- UserActor
-    UserActor <|-- AdminActor
+    Actor <|-- AdminActor
     ActorFactory ..> Actor
-    ActorFactory ..> AdminPolicy
     SessionPolicy ..> Session
 ```
 
 - `Session`·`UserAccount` 는 불변 객체처럼 다룬다(메서드는 새 값을 돌려준다). `AggregateRoot.version` 은 identity 에서 **쓰지 않는다**(낙관적 버전 대상이 아니다, §3.5).
 - `RawSessionToken` 은 **어디에도 저장·로그하지 않는다.** `toString()`·`toJSON()` 은 `***` 로 마스킹하고 쿠키 설정 순간에만 `reveal()` 한다. 원문은 공개 필드가 아니고(`ValueObject` 를 상속하지 않는다 — 공개 `value` 가 있으면 `JSON.stringify`·`Bun.inspect` 로 샌다) `SessionRepository` 의 쓰기 메서드 이름은 `insert` 가 아니라 `add` 다(`check-purity` B11-write 가 어댑터 밖의 `.insert(` 호출을 잡는다 — DV-040).
+- `ActorFactory` 는 인스턴스 서비스다(다른 서비스 클래스와 같은 형태 — DV-046). 호출자(`ResolveSession`)가 `AdminPolicy.isAdmin` 으로 관리자 여부를 판정해 `isAdmin` 인자로 넘기므로 `ActorFactory` 는 `AdminPolicy` 에 의존하지 않는다(DV-045).
 - `Actor` 계층은 00 §4 의 `ActorContext`(kernel)를 구현하는 identity 쪽 런타임 표현이다. 다른 모듈은 `ActorContext` 인터페이스만 본다.
 
 ### 2.2 포트와 어댑터
@@ -1229,7 +1233,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    A["Actor"] --> B{"UserActor?"}
+    A["Actor"] --> B{"로그인 사용자?<br/>(UserActor 또는 AdminActor)"}
     B -- "아니오 (익명)" --> N["관리자 아님 → 403"]
     B -- "예" --> C{"github_id ∈ 허용목록?"}
     C -- "예" --> Y["AdminActor 통과"]
@@ -1237,7 +1241,7 @@ flowchart TD
 ```
 
 - 허용목록은 **숫자 GitHub ID**(로그인 이름은 바뀔 수 있다). 비어 있으면 아무도 관리자가 아니다. 허용목록을 바꾸려면 재시작이 필요하다(설정은 기동 시 한 번 로드 — 핫 리로드 없음). 권한 회수는 설정 변경 + 재시작이면 끝이고, DB 조작으로는 권한 상승이 불가능하다.
-- `AdminActor` 는 저장 객체가 아니라 **런타임 표현**이다(`UserActor` 를 상속).
+- `AdminActor` 는 저장 객체가 아니라 **런타임 표현**이다. **`Actor` 를 직접 상속하고 `UserActor` 의 하위가 아니다**(DV-044) — `isAdmin` 은 생성자 props 가 아니라 클래스가 정한다(`AnonymousActor`·`UserActor` 는 `false`, `AdminActor` 는 `true`). 그래서 `RequireAdmin` 은 `instanceof UserActor` 로 사용자 여부를 먼저 가르지 않고 `actor.isAdmin`(또는 `instanceof AdminActor`)으로 판정한다.
 - 관리 조치의 감사는 guestbook 의 `moderation_action`(행위자 userId 포함) 이 맡는다.
 
 오류: `ForbiddenError` 403 `forbidden`(가드가 던짐). 지표: `identity_admin_denied_total`(관리 경로에서 거절된 횟수; 레이블 없음).
