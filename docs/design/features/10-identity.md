@@ -185,7 +185,7 @@ classDiagram
         +isAdmin(githubId) bool
     }
     class ActorFactory {
-        +build(session, user, isAdmin) Actor$
+        +build(session, user, isAdmin) Actor
     }
     class Actor {
         <<abstract>>
@@ -214,7 +214,7 @@ classDiagram
 
 - `Session`·`UserAccount` 는 불변 객체처럼 다룬다(메서드는 새 값을 돌려준다). `AggregateRoot.version` 은 identity 에서 **쓰지 않는다**(낙관적 버전 대상이 아니다, §3.5).
 - `RawSessionToken` 은 **어디에도 저장·로그하지 않는다.** `toString()`·`toJSON()` 은 `***` 로 마스킹하고 쿠키 설정 순간에만 `reveal()` 한다. 원문은 공개 필드가 아니고(`ValueObject` 를 상속하지 않는다 — 공개 `value` 가 있으면 `JSON.stringify`·`Bun.inspect` 로 샌다) `SessionRepository` 의 쓰기 메서드 이름은 `insert` 가 아니라 `add` 다(`check-purity` B11-write 가 어댑터 밖의 `.insert(` 호출을 잡는다 — DV-040).
-- `ActorFactory.build` 는 필드·생성자 의존이 없는 순수 조립이라 **`static`** 이다(`Actor$` — DV-045). 호출자(`ResolveSession`)가 `AdminPolicy.isAdmin` 으로 관리자 여부를 판정해 `isAdmin` 인자로 넘기므로 `ActorFactory` 는 `AdminPolicy` 에 의존하지 않는다. `ResolveSession` 은 이것을 deps 로 주입받지 않고 `ActorFactory.build(…)` 로 직접 부른다.
+- `ActorFactory` 는 인스턴스 서비스다(다른 서비스 클래스와 같은 형태 — DV-046). 호출자(`ResolveSession`)가 `AdminPolicy.isAdmin` 으로 관리자 여부를 판정해 `isAdmin` 인자로 넘기므로 `ActorFactory` 는 `AdminPolicy` 에 의존하지 않는다(DV-045).
 - `Actor` 계층은 00 §4 의 `ActorContext`(kernel)를 구현하는 identity 쪽 런타임 표현이다. 다른 모듈은 `ActorContext` 인터페이스만 본다.
 
 ### 2.2 포트와 어댑터
