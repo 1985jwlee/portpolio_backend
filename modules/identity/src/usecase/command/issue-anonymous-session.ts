@@ -1,3 +1,4 @@
+import type { UnitOfWork } from "@pf/db";
 import {
 	type AppError,
 	type Clock,
@@ -17,6 +18,7 @@ import type { SessionPolicy } from "../../service/session-policy";
 import { captureAppError } from "../capture-app-error";
 
 export type IssueAnonymousSessionDeps = {
+	readonly uow: UnitOfWork;
 	readonly repository: SessionRepository;
 	readonly tokenGenerator: TokenGenerator;
 	readonly tokenHasher: TokenHasher;
@@ -40,6 +42,7 @@ export type IssuedSession = {
 /**
  * 익명 세션을 발급한다. 토큰 원문은 저장하지 않고 해시만 저장한다.
  * 해시·id 충돌이면 새 토큰·새 id 로 한 번만 다시 시도하고, 또 충돌하면 `PermanentError` 다.
+ * 저장은 시도마다 짧은 트랜잭션 하나(`uow.run`)다 — 충돌한(23505) tx 는 더 쓸 수 없어 재시도는 새 tx 에서 한다.
  */
 export class IssueAnonymousSession
 	implements CommandHandler<void, IssuedSession>
@@ -69,6 +72,7 @@ export class IssueAnonymousSession
 
 	async #issueOnce(): Promise<Result<IssuedSession, AppError>> {
 		const {
+			uow,
 			repository,
 			tokenGenerator,
 			tokenHasher,
@@ -87,7 +91,11 @@ export class IssueAnonymousSession
 			lastSeenAt: now,
 			expiresAt: policy.expiresAtFrom(now),
 		});
-		const added = await captureAppError(() => repository.add(session));
+		// 해시·id·세션 만들기는 tx 밖에서 끝내고 저장만 tx 안에서 한다 — tx 를 짧게 쥔다.
+		const added = await uow.run(
+			(tx) => captureAppError(() => repository.add(tx, session)),
+			{ name: "identity.issue_anonymous_session" },
+		);
 		if (!added.ok) {
 			return added;
 		}

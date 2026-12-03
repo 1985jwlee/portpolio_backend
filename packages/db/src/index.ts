@@ -6,5 +6,19 @@ export type { MigrationModule } from "./migrations.ts";
 export { runMigrations } from "./migrations.ts";
 export type { DbPool, PoolStats, ReadDb } from "./pool.ts";
 export { createDbPool } from "./pool.ts";
-export type { TxContext, TxOptions, UnitOfWork } from "./unit-of-work.ts";
-export { PostgresUnitOfWork } from "./unit-of-work.ts";
+export type {
+	TxContext,
+	TxMetrics,
+	TxObservers,
+	TxOptions,
+	TxOutcome,
+	TxRetryReason,
+	UnitOfWork,
+} from "./unit-of-work.ts";
+export {
+	classifyDbError,
+	PostgresUnitOfWork,
+	SLOW_TX_THRESHOLD_MS,
+	TX_OUTCOMES,
+	TX_RETRY_REASONS,
+} from "./unit-of-work.ts";

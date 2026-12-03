@@ -57,6 +57,9 @@ const EXPECTED_VIOLATING: readonly string[] = [
 	"B3-query-write modules/cq/src/usecase/query/write-in-query.ts → modules/cq/src/port/write-repo.ts",
 	"B3-undeclared-port modules/cq/src/usecase/query/undeclared.ts → modules/cq/src/port/undeclared.ts",
 	"B3-declaration modules/cq/port-kinds.json → modules/cq/src/port/bad-read.ts",
+	"B3-adapter-table modules/cq/src/adapter/postgres/none-adapter.ts → modules/cq/src/port/none-port.ts",
+	"B3-adapter-table modules/cq/src/adapter/postgres/write-adapter.ts → modules/cq/src/adapter/postgres/schema.ts",
+	"B3-adapter-table modules/cq/src/adapter/postgres/undeclared-adapter.ts → modules/cq/src/adapter/postgres/schema.ts",
 	"B4-deep-module modules/mod-a/src/deep.ts → modules/mod-b/src/domain/secret.ts",
 	"B4-deep-outside test/t.ts → modules/mod-b/src/adapter/postgres/schema.ts",
 	// 조립만 모듈 adapter 를 임포트할 수 있다(Q2) — 조립 밖 앱 코드의 같은 임포트는 B4·B13 둘 다 띄운다.
@@ -115,6 +118,8 @@ describe("경계 검사 판정 (픽스처 트리)", () => {
 		expect(report.counts.enumerated).toBeGreaterThan(0);
 		expect(report.counts.purityFiles).toBeGreaterThan(0);
 		expect(report.counts.cqrsModules).toBeGreaterThan(0);
+		// 어댑터 표 대조가 공회전하지 않았다 — 픽스처의 write-adapter 가 표 하나를 임포트한다.
+		expect(report.counts.cqrsAdapterTables).toBeGreaterThan(0);
 	});
 
 	test("T3 빈 트리: 위반이 GUARD-empty 하나뿐이다", async () => {
@@ -207,6 +212,8 @@ describe("실저장소", () => {
 		expect(
 			report.violations.filter((v) => v.rule.startsWith("GUARD-")),
 		).toEqual([]);
+		// 실저장소에서 어댑터 표 대조가 실제로 돈다 — PgSessionRepository 가 표 둘을 임포트한다.
+		expect(report.counts.cqrsAdapterTables).toBeGreaterThan(0);
 		expect(report.enumeratedFiles).toContain("scripts/arch.ts");
 		expect(report.enumeratedFiles).toContain("scripts/check-license.test.ts");
 		expect(

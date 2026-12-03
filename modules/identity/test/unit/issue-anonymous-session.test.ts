@@ -12,6 +12,7 @@ import { SessionId } from "../../src/domain/session-id";
 import { SessionPolicy } from "../../src/service/session-policy";
 import { IssueAnonymousSession } from "../../src/usecase/command/issue-anonymous-session";
 import { DAY_MS, sessionOf, T0, tokenHashOf } from "../support/builders";
+import { FakeUnitOfWork, fakeTx } from "../support/fake-unit-of-work";
 import { InMemorySessionStore } from "../support/in-memory-session-store";
 import {
 	SequenceTokenGenerator,
@@ -29,16 +30,19 @@ function setup(tokens: readonly string[] = [FIRST, SECOND]) {
 	const store = new InMemorySessionStore();
 	const generator = new SequenceTokenGenerator(tokens);
 	const hasher = new Sha256TokenHasher();
+	const clock = new FakeClock(T0);
+	const uow = new FakeUnitOfWork(clock);
 	const usecase = new IssueAnonymousSession({
+		uow,
 		repository: store,
 		tokenGenerator: generator,
 		tokenHasher: hasher,
 		policy: Result.unwrapOrThrow(SessionPolicy.create(7)),
-		clock: new FakeClock(T0),
+		clock,
 		idGenerator: new FakeIdGenerator(),
 		cookieName: "pf_session",
 	});
-	return { store, generator, hasher, usecase };
+	return { store, uow, generator, hasher, usecase };
 }
 
 /** FakeIdGenerator 가 낼 n 번째(0부터) id. */
@@ -82,21 +86,35 @@ describe("IssueAnonymousSession — 성공", () => {
 	});
 });
 
+describe("IssueAnonymousSession — 저장은 시도마다 트랜잭션 하나", () => {
+	test("성공하면 트랜잭션을 한 번 연다", async () => {
+		const { usecase, uow } = setup();
+		await usecase.execute();
+		expect(uow.runs).toBe(1);
+	});
+});
+
 describe("IssueAnonymousSession — 충돌 재시도는 한 번뿐", () => {
 	test("token_hash 가 충돌하면 새 토큰·새 id 로 다시 시도해 성공한다", async () => {
-		const { usecase, store, hasher, generator } = setup([FIRST, SECOND]);
-		await store.add(sessionOf({ tokenHash: hasher.hash(tokenOf(FIRST)) }));
+		const { usecase, store, uow, hasher, generator } = setup([FIRST, SECOND]);
+		await store.add(
+			fakeTx(T0),
+			sessionOf({ tokenHash: hasher.hash(tokenOf(FIRST)) }),
+		);
 		const result = await usecase.execute();
 		if (!result.ok) throw new Error("성공이어야 한다");
 		expect(result.value.cookie.value.reveal()).toBe(SECOND);
 		expect(result.value.session.id.value).toBe(nthId(1));
 		expect(generator.calls).toBe(2);
 		expect(store.size).toBe(2);
+		// 충돌한 tx 는 더 쓸 수 없다 — 재시도는 새 tx 다.
+		expect(uow.runs).toBe(2);
 	});
 
 	test("id 가 충돌해도 같다 — 새 id 로 성공한다", async () => {
 		const { usecase, store, generator } = setup([FIRST, SECOND]);
 		await store.add(
+			fakeTx(T0),
 			sessionOf({ id: SessionId.of(nthId(0)), tokenHash: tokenHashOf(0x11) }),
 		);
 		const result = await usecase.execute();
@@ -107,7 +125,10 @@ describe("IssueAnonymousSession — 충돌 재시도는 한 번뿐", () => {
 
 	test("두 번 연속 충돌하면 PermanentError 이고 세 번째 시도는 없다", async () => {
 		const { usecase, store, hasher, generator } = setup([FIRST, FIRST, SECOND]);
-		await store.add(sessionOf({ tokenHash: hasher.hash(tokenOf(FIRST)) }));
+		await store.add(
+			fakeTx(T0),
+			sessionOf({ tokenHash: hasher.hash(tokenOf(FIRST)) }),
+		);
 		const result = await usecase.execute();
 		if (result.ok) throw new Error("실패해야 한다");
 		expect(result.error).toBeInstanceOf(PermanentError);
@@ -127,9 +148,13 @@ describe("IssueAnonymousSession — 장애", () => {
 		expect(generator.calls).toBe(1);
 	});
 
-	test("AppError 가 아닌 예외는 삼키지 않고 그대로 올린다", async () => {
+	test("AppError 가 아닌 예외는 UoW 가 PermanentError 로 감싸 Err 로 돌려준다 — 삼키지 않고 cause 에 원인을 남긴다", async () => {
 		const { usecase, store } = setup();
-		store.failNextWith(new Error("boom"));
-		await expect(usecase.execute()).rejects.toThrow("boom");
+		const boom = new Error("boom");
+		store.failNextWith(boom);
+		const result = await usecase.execute();
+		if (result.ok) throw new Error("실패해야 한다");
+		expect(result.error).toBeInstanceOf(PermanentError);
+		expect(result.error.cause).toBe(boom);
 	});
 });

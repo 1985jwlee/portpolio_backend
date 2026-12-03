@@ -8,7 +8,7 @@ export type SessionWithUser = {
 	readonly user: UserAccount | null;
 };
 
-/** 세션 읽기 포트. 오류는 `AppError` 를 던진다. */
+/** 세션 읽기 포트. 오류는 `AppError` 를 던진다 — 일시 장애면 `TransientError` 다. */
 export interface SessionLookup {
 	/**
 	 * 토큰 해시로 세션과 사용자를 찾는다. 없으면 null 이다.

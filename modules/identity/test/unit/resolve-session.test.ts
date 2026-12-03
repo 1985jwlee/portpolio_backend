@@ -15,6 +15,7 @@ import {
 	USER_UUID,
 	userOf,
 } from "../support/builders";
+import { fakeTx } from "../support/fake-unit-of-work";
 import { InMemorySessionStore } from "../support/in-memory-session-store";
 import { tokenText } from "../support/sequence-token-generator";
 
@@ -41,7 +42,10 @@ function setup() {
 	});
 	/** TOKEN 에 대응하는 세션을 저장한다. */
 	const put = (over: Parameters<typeof sessionOf>[0] = {}) =>
-		store.add(sessionOf({ tokenHash: hasher.hash(tokenOf(TOKEN)), ...over }));
+		store.add(
+			fakeTx(T0),
+			sessionOf({ tokenHash: hasher.hash(tokenOf(TOKEN)), ...over }),
+		);
 	const resolve = (rawToken: unknown) =>
 		usecase.execute(undefined, { rawToken });
 	return { store, calls, put, resolve };

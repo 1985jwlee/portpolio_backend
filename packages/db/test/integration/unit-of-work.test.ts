@@ -7,6 +7,7 @@ import {
 	PostgresUnitOfWork,
 	runMigrations,
 	type TxContext,
+	type TxObservers,
 } from "@pf/db";
 import {
 	type Clock,
@@ -17,6 +18,7 @@ import {
 } from "@pf/kernel";
 import { sql } from "drizzle-orm";
 import {
+	adminUrl,
 	alphaItem,
 	deferred,
 	FIXTURE_MODULES,
@@ -67,19 +69,6 @@ async function itemIds(): Promise<number[]> {
 		"select id from alpha.item order by id",
 	);
 	return rows.map((row) => Number(row.id));
-}
-
-// 드라이버 오류는 Drizzle 이 DrizzleQueryError 로 감싸므로 cause 사슬을 따라 SQLSTATE(errno)를 찾는다.
-function sqlstateOf(error: unknown): unknown {
-	let current: unknown = error;
-	for (let depth = 0; depth < 5 && current instanceof Error; depth += 1) {
-		const errno: unknown = Reflect.get(current, "errno");
-		if (typeof errno === "string") {
-			return errno;
-		}
-		current = current.cause;
-	}
-	return undefined;
 }
 
 describe("PostgresUnitOfWork.run", () => {
@@ -234,7 +223,7 @@ describe("PostgresUnitOfWork.run", () => {
 	);
 
 	test(
-		"timeoutMs 를 작게, pg_sleep 을 길게 → Err(PermanentError) 이고 원인이 57014(query_canceled)다",
+		"timeoutMs 를 작게, pg_sleep 을 길게 → Err(TransientError) 이고 원인이 57014(query_canceled)다",
 		async () => {
 			// pg_sleep 은 제한의 10배 이상이다 — 실시계라 여유가 필요하다.
 			const result = await uow.run(
@@ -246,8 +235,10 @@ describe("PostgresUnitOfWork.run", () => {
 			);
 			expect(result.ok).toBe(false);
 			if (!result.ok) {
-				expect(result.error).toBeInstanceOf(PermanentError);
-				expect(sqlstateOf(result.error.cause)).toBe("57014");
+				// 시간 초과는 일시 장애로 분류한다(TD-8 8-1) — 원인은 드라이버 오류라 cause 로 싣지 않고 details 의 SQLSTATE 로만 남긴다(8-10).
+				expect(result.error).toBeInstanceOf(TransientError);
+				expect(result.error.details).toMatchObject({ sqlstate: "57014" });
+				expect("cause" in result.error).toBe(false);
 			}
 		},
 		TIMEOUT_MS,
@@ -263,6 +254,98 @@ describe("PostgresUnitOfWork.run", () => {
 				expect(result.value).toBe(FIXED_NOW);
 			}
 			expect(clockCalls - before).toBe(1);
+		},
+		TIMEOUT_MS,
+	);
+});
+
+// 연결 오류 분류(TD-8 8-1) — 연결 불가·끊김은 TransientError 로 낸다(재시도는 하지 않는다).
+// 단언은 특정 코드 하나가 아니라 "TransientError 이고 details 의 값이 연결 계열 집합 안"이다 — 끊김의 실제 모양이 드라이버 버전에 따라 갈릴 수 있어서다.
+describe("PostgresUnitOfWork.run — 연결 오류 분류 (TD-8 8-1)", () => {
+	const CONNECTION_SQLSTATES = new Set([
+		"08000",
+		"08001",
+		"08003",
+		"08004",
+		"08006",
+		"08007",
+		"57P01",
+		"57P02",
+		"57P03",
+	]);
+	const CONNECTION_CLIENT_CODES = new Set([
+		"ERR_POSTGRES_CONNECTION_CLOSED",
+		"ERR_POSTGRES_CONNECTION_FAILED",
+		"ERR_POSTGRES_CONNECTION_REFUSED",
+		"ERR_POSTGRES_CONNECTION_TIMEOUT",
+	]);
+
+	// details 의 sqlstate 또는 clientCode 가 연결 계열 집합에 든다.
+	function inConnectionSet(details: unknown): boolean {
+		if (typeof details !== "object" || details === null) {
+			return false;
+		}
+		const sqlstate: unknown = Reflect.get(details, "sqlstate");
+		const clientCode: unknown = Reflect.get(details, "clientCode");
+		return (
+			(typeof sqlstate === "string" && CONNECTION_SQLSTATES.has(sqlstate)) ||
+			(typeof clientCode === "string" &&
+				CONNECTION_CLIENT_CODES.has(clientCode))
+		);
+	}
+
+	test(
+		"닿지 않는 주소 → Err(TransientError), fn 은 불리지 않고 details 가 연결 계열 코드다",
+		async () => {
+			const deadPool = createDbPool({ url: "postgres://u:p@127.0.0.1:1/none" });
+			try {
+				let called = false;
+				const result = await new PostgresUnitOfWork(deadPool, clock).run(
+					async () => {
+						called = true;
+						return Result.ok(1);
+					},
+				);
+				expect(called).toBe(false);
+				expect(result.ok).toBe(false);
+				if (!result.ok) {
+					expect(result.error).toBeInstanceOf(TransientError);
+					expect(inConnectionSet(result.error.details)).toBe(true);
+				}
+			} finally {
+				await deadPool.close(5_000);
+			}
+		},
+		TIMEOUT_MS,
+	);
+
+	test(
+		"tx 도중 백엔드가 종료되면 → Err(TransientError), details 가 연결 계열 코드다",
+		async () => {
+			// 이 시험이 연결을 잃으므로 같은 파일의 다른 시험이 영향받지 않게 전용 풀을 쓴다.
+			const ownPool = createDbPool({ url: database.url });
+			const admin = new Bun.SQL(adminUrl());
+			try {
+				const result = await new PostgresUnitOfWork(ownPool, clock).run(
+					async (tx) => {
+						const rows = await tx.db.execute(
+							sql`select pg_backend_pid() as pid`,
+						);
+						const pid = Number(rows[0]?.pid);
+						await admin`select pg_terminate_backend(${pid})`;
+						await tx.db.execute(sql`select 1`);
+						return Result.ok(1);
+					},
+				);
+				expect(result.ok).toBe(false);
+				if (!result.ok) {
+					expect(result.error).toBeInstanceOf(TransientError);
+					expect(inConnectionSet(result.error.details)).toBe(true);
+				}
+			} finally {
+				await admin.close();
+				await ownPool.close(5_000);
+			}
 		},
 		TIMEOUT_MS,
 	);
@@ -324,7 +407,7 @@ describe("PostgresUnitOfWork.run — retryOnSerialization", () => {
 					sqlstate: "40001",
 					attempts: 3,
 				});
-				expect(sqlstateOf(result.error.cause)).toBe("40001");
+				expect("cause" in result.error).toBe(false);
 			}
 		},
 		TIMEOUT_MS,
@@ -348,7 +431,8 @@ describe("PostgresUnitOfWork.run — retryOnSerialization", () => {
 			expect(result.ok).toBe(false);
 			if (!result.ok) {
 				expect(result.error).toBeInstanceOf(PermanentError);
-				expect(sqlstateOf(result.error.cause)).toBe("40001");
+				expect(result.error.details).toMatchObject({ sqlstate: "40001" });
+				expect("cause" in result.error).toBe(false);
 			}
 		},
 		TIMEOUT_MS,
@@ -423,6 +507,276 @@ describe("PostgresUnitOfWork.run — retryOnSerialization", () => {
 			expect(result).toEqual({ ok: true, value: 3 });
 			expect(clockCalls - before).toBe(1);
 			expect(seen.every((now) => now === FIXED_NOW)).toBe(true);
+		},
+		TIMEOUT_MS,
+	);
+});
+
+// 바인드 값 정화(TD-8 8-10) — 드라이버 출신 오류는 cause 를 싣지 않는다. DrizzleQueryError 가 메시지·params 에 바인드 값을 그대로 싣고
+// PostgresError.detail 이 키 값을 싣기 때문이다. 일반 예외·장애 주입은 바인드가 없으므로 cause 를 유지한다(위 "콜백 예외" 시험).
+describe("PostgresUnitOfWork.run — 드라이버 오류 cause 정화 (TD-8 8-10)", () => {
+	const SENTINEL = "SENTINEL-td8-10-9c41e7";
+
+	// 오류가 밖으로 내보이는 모든 표면 — 메시지·details·Bun.inspect(cause 를 재귀 출력한다)·스택.
+	function surfaces(error: unknown): string {
+		const details: unknown =
+			error instanceof Error ? Reflect.get(error, "details") : undefined;
+		return [
+			error instanceof Error ? error.message : "",
+			JSON.stringify(details ?? null),
+			Bun.inspect(error),
+			String(error instanceof Error ? error.stack : ""),
+		].join("\n");
+	}
+
+	test(
+		"S1 센티널을 바인드로 실은 질의가 22P02 로 실패 → PermanentError 에 cause 가 없고 어느 표면에도 센티널이 없다",
+		async () => {
+			const result = await uow.run(async (tx) => {
+				await tx.db.execute(sql`select ${SENTINEL}::int`);
+				return Result.ok(1);
+			});
+			expect(result.ok).toBe(false);
+			if (!result.ok) {
+				expect(result.error).toBeInstanceOf(PermanentError);
+				expect(surfaces(result.error)).not.toContain(SENTINEL);
+				expect("cause" in result.error).toBe(false);
+				expect(result.error.details).toMatchObject({ sqlstate: "22P02" });
+			}
+		},
+		TIMEOUT_MS,
+	);
+
+	test(
+		"S2 일반 예외·AppError 가 cause 로 싣는 드라이버 오류도 같다 — 고리 안쪽에 드라이버 오류가 있으면 정화한다",
+		async () => {
+			const result = await uow.run(async (tx) => {
+				try {
+					await tx.db.execute(sql`select ${SENTINEL}::int`);
+				} catch (error) {
+					throw new Error("감싼 예외", { cause: error });
+				}
+				return Result.ok(1);
+			});
+			expect(result.ok).toBe(false);
+			if (!result.ok) {
+				expect("cause" in result.error).toBe(false);
+				expect(surfaces(result.error)).not.toContain(SENTINEL);
+			}
+		},
+		TIMEOUT_MS,
+	);
+
+	test(
+		"S3 cause 고리가 깊이 한도(5)를 넘어 드라이버 오류를 못 보면 안전 쪽으로 cause 를 버린다",
+		async () => {
+			const result = await uow.run(async (tx) => {
+				let wrapped: unknown;
+				try {
+					await tx.db.execute(sql`select ${SENTINEL}::int`);
+				} catch (error) {
+					wrapped = error;
+				}
+				// 드라이버 오류를 6겹 아래에 둔다 — 고리를 5겹까지만 보면 못 본다.
+				for (let i = 0; i < 6; i += 1) {
+					wrapped = new Error(`겹 ${i}`, { cause: wrapped });
+				}
+				throw wrapped;
+			});
+			expect(result.ok).toBe(false);
+			if (!result.ok) {
+				expect("cause" in result.error).toBe(false);
+				expect(surfaces(result.error)).not.toContain(SENTINEL);
+			}
+		},
+		TIMEOUT_MS,
+	);
+});
+
+// 관측자 호출(TD-8 8-1) — 느린 tx warn·재시도 이유·종료 보고. 기록용 가짜 관측자를 꽂아 호출 내용을 본다.
+describe("PostgresUnitOfWork.run — 관측자 (TD-8 8-1)", () => {
+	function recorder() {
+		const warns: Array<{
+			msg: string;
+			fields: Readonly<Record<string, unknown>>;
+		}> = [];
+		const retried: string[] = [];
+		const finished: Array<{
+			usecase: string;
+			outcome: string;
+			seconds: number;
+		}> = [];
+		const observers: TxObservers = {
+			log: {
+				warn: (msg, fields) => {
+					warns.push({ msg, fields });
+				},
+			},
+			metrics: {
+				retried: (reason) => {
+					retried.push(reason);
+				},
+				finished: (usecase, outcome, seconds) => {
+					finished.push({ usecase, outcome, seconds });
+				},
+			},
+		};
+		return { warns, retried, finished, observers };
+	}
+
+	function raise(tx: TxContext, sqlstate: string) {
+		return tx.db.execute(
+			sql.raw(
+				`do $$ begin raise exception 'inject' using errcode = '${sqlstate}'; end $$`,
+			),
+		);
+	}
+
+	test(
+		"V-1 1초를 넘는 tx → warn 1회, 필드는 usecase(name)·outcome·duration_ms·attempts 뿐이다",
+		async () => {
+			const seen = recorder();
+			const result = await new PostgresUnitOfWork(
+				pool,
+				clock,
+				seen.observers,
+			).run(
+				async () => {
+					await Bun.sleep(1100);
+					return Result.ok(1);
+				},
+				{ name: "test.slow" },
+			);
+			expect(result.ok).toBe(true);
+			expect(seen.warns).toHaveLength(1);
+			const [warn] = seen.warns;
+			expect(warn?.msg).toBe("느린 트랜잭션");
+			expect(Object.keys(warn?.fields ?? {}).sort()).toEqual([
+				"attempts",
+				"duration_ms",
+				"outcome",
+				"usecase",
+			]);
+			expect(warn?.fields).toMatchObject({
+				usecase: "test.slow",
+				outcome: "ok",
+				attempts: 1,
+			});
+			expect(Number(warn?.fields.duration_ms)).toBeGreaterThanOrEqual(1000);
+			expect(seen.finished).toHaveLength(1);
+			expect(seen.finished[0]?.seconds).toBeGreaterThan(1);
+		},
+		TIMEOUT_MS,
+	);
+
+	test(
+		"V-2 짧은 tx 는 warn 이 없고 name 을 생략하면 usecase 는 unnamed 다",
+		async () => {
+			const seen = recorder();
+			const result = await new PostgresUnitOfWork(
+				pool,
+				clock,
+				seen.observers,
+			).run(async () => Result.ok(1));
+			expect(result.ok).toBe(true);
+			expect(seen.warns).toHaveLength(0);
+			expect(seen.finished).toHaveLength(1);
+			expect(seen.finished[0]).toMatchObject({
+				usecase: "unnamed",
+				outcome: "ok",
+			});
+		},
+		TIMEOUT_MS,
+	);
+
+	test(
+		"V-3 재시도 지표 — 40001 한 번 뒤 성공이면 retried 1회·finished ok, 소진이면 retried 2회·finished transient",
+		async () => {
+			const ON = { retryOnSerialization: true };
+			const recovered = recorder();
+			let attempts = 0;
+			const ok = await new PostgresUnitOfWork(
+				pool,
+				clock,
+				recovered.observers,
+			).run(async (tx) => {
+				attempts += 1;
+				if (attempts === 1) {
+					await raise(tx, "40001");
+				}
+				return Result.ok(attempts);
+			}, ON);
+			expect(ok).toEqual({ ok: true, value: 2 });
+			expect(recovered.retried).toEqual(["serialization_failure"]);
+			expect(recovered.finished).toHaveLength(1);
+			expect(recovered.finished[0]).toMatchObject({ outcome: "ok" });
+
+			const exhausted = recorder();
+			const failed = await new PostgresUnitOfWork(
+				pool,
+				clock,
+				exhausted.observers,
+			).run(async (tx) => {
+				await raise(tx, "40P01");
+				return Result.ok(1);
+			}, ON);
+			expect(failed.ok).toBe(false);
+			expect(exhausted.retried).toEqual([
+				"deadlock_detected",
+				"deadlock_detected",
+			]);
+			expect(exhausted.finished).toHaveLength(1);
+			expect(exhausted.finished[0]).toMatchObject({ outcome: "transient" });
+		},
+		TIMEOUT_MS,
+	);
+
+	test(
+		"V-4 outcome 사상 — 도메인 Err·콜백 예외·연결 거부가 각각 한 번씩 보고되고 사전 거절은 보고되지 않는다",
+		async () => {
+			const seen = recorder();
+			const observed = new PostgresUnitOfWork(pool, clock, seen.observers);
+			await observed.run(async () => Result.err(new ConflictError()), {
+				name: "test.domain",
+			});
+			await observed.run(
+				async () => {
+					throw new Error("boom");
+				},
+				{ name: "test.crash" },
+			);
+			// 사전 거절 — tx 가 열리지 않으므로 보고하지 않는다.
+			await observed.run(async () => Result.ok(1), { timeoutMs: 0 });
+			await observed.run(async () => {
+				const inner = await observed.run(async () => Result.ok(1));
+				expect(inner.ok).toBe(false);
+				return Result.ok(1);
+			});
+			expect(seen.finished.map((row) => [row.usecase, row.outcome])).toEqual([
+				["test.domain", "domain_error"],
+				["test.crash", "permanent"],
+				["unnamed", "ok"],
+			]);
+
+			const deadPool = createDbPool({ url: "postgres://u:p@127.0.0.1:1/none" });
+			try {
+				const dead = recorder();
+				const refused = await new PostgresUnitOfWork(
+					deadPool,
+					clock,
+					dead.observers,
+				).run(async () => Result.ok(1), { name: "test.refused" });
+				expect(refused.ok).toBe(false);
+				if (!refused.ok) {
+					// 연결 거부도 드라이버 출신이라 cause 를 싣지 않는다(8-10).
+					expect("cause" in refused.error).toBe(false);
+				}
+				expect(dead.finished.map((row) => [row.usecase, row.outcome])).toEqual([
+					["test.refused", "transient"],
+				]);
+			} finally {
+				await deadPool.close(5_000);
+			}
 		},
 		TIMEOUT_MS,
 	);
