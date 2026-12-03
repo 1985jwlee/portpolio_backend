@@ -1,6 +1,9 @@
 // 행위자 — 요청을 보낸 익명 세션 또는 로그인 사용자.
 // 스켈레톤(S2-1): 메서드 본문은 아직 없다. 생성자는 대입만 한다.
+// 직접 작성(H): actor.ts 안의 중복 ActorKey 정의를 지우고 actor-key.ts 의 것을 import 한다.
+// AI 수정: `import { ActorKey }` 를 `import type { ActorKey }` 로 바꿨다(타입으로만 쓰임, biome useImportType — 커밋 e42b513).
 import type { ActorKey } from "./actor-key";
+// 직접 작성 끝
 import type { DisplayName } from "./display-name";
 import type { GithubId } from "./github-id";
 import type { SessionId } from "./session-id";
@@ -9,7 +12,8 @@ import type { UserId } from "./user-id";
 export type ActorProps = {
 	readonly actorKey: ActorKey;
 	readonly sessionId: SessionId;
-	readonly isAdmin: boolean;
+	// 직접 작성(H): isAdmin 을 props 로 받지 않는다 — 관리자 여부는 클래스(AdminActor)가 정한다.
+	// 직접 작성 끝
 };
 
 export type UserActorFields = {
@@ -24,11 +28,13 @@ export abstract class Actor {
 	readonly sessionId: SessionId;
 	readonly isAdmin: boolean;
 
-	protected constructor(props: ActorProps) {
+	// 직접 작성(H): isAdmin 을 props 가 아니라 별도 인자로 받는다.
+	protected constructor(props: ActorProps, isAdmin: boolean) {
 		this.actorKey = props.actorKey;
 		this.sessionId = props.sessionId;
-		this.isAdmin = props.isAdmin;
+		this.isAdmin = isAdmin;
 	}
+	// 직접 작성 끝
 
 	canEdit(_authorUserId: UserId | null): boolean {
 		throw new Error("not implemented: S2-4 Actor.canEdit");
@@ -38,9 +44,11 @@ export abstract class Actor {
 export class AnonymousActor extends Actor {
 	readonly kind = "anonymous";
 
-	constructor(props: Omit<ActorProps, "isAdmin">) {
-		super({ ...props, isAdmin: false });
+	// 직접 작성(H): AnonymousActor 는 항상 isAdmin=false 로 만든다.
+	constructor(props: ActorProps) {
+		super(props, false);
 	}
+	// 직접 작성 끝
 }
 
 export class UserActor extends Actor {
@@ -50,15 +58,26 @@ export class UserActor extends Actor {
 	readonly displayName: DisplayName;
 
 	constructor(props: ActorProps & UserActorFields) {
-		super(props);
+		// 직접 작성(H): UserActor 는 항상 isAdmin=false 로 만든다.
+		super(props, false);
+		// 직접 작성 끝
 		this.userId = props.userId;
 		this.githubId = props.githubId;
 		this.displayName = props.displayName;
 	}
 }
 
-export class AdminActor extends UserActor {
-	constructor(props: Omit<ActorProps, "isAdmin"> & UserActorFields) {
-		super({ ...props, isAdmin: true });
+// 직접 작성(H): AdminActor 가 UserActor 가 아니라 Actor 를 직접 상속하고 isAdmin=true 로 만든다.
+export class AdminActor extends Actor {
+	readonly kind = "user";
+	readonly userId: UserId;
+	readonly githubId: GithubId;
+	readonly displayName: DisplayName;
+	constructor(props: ActorProps & UserActorFields) {
+		super(props, true);
+		this.userId = props.userId;
+		this.githubId = props.githubId;
+		this.displayName = props.displayName;
 	}
 }
+// 직접 작성 끝

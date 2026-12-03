@@ -41,7 +41,6 @@ export class ActorFactory {
 		const user = new UserActor({
 			actorKey: ActorKey.forUser(_user.id),
 			sessionId: _session.id,
-			isAdmin: false,
 			userId: _user.id,
 			githubId: _user.githubId,
 			displayName: _user.displayName,
