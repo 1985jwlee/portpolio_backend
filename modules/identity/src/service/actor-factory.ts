@@ -1,5 +1,4 @@
 // 세션과 사용자에서 행위자를 조립한다. 관리자 여부는 호출자가 AdminPolicy 로 판정해 넘긴다.
-// 스켈레톤(S2-1): 본문은 아직 없다.
 
 import {
 	type Actor,
@@ -12,9 +11,7 @@ import type { Session } from "../domain/session.ts";
 import type { UserAccount } from "../domain/user-account.ts";
 
 export class ActorFactory {
-	// 직접 작성(H): `static` 키워드 하나 — 상태·의존이 없어 인스턴스 없이 외부에서 바로 부르려고 붙였다(DV-045).
-	static build(
-		// 직접 작성 끝
+	build(
 		_session: Session,
 		_user: UserAccount | null,
 		_isAdmin: boolean,
