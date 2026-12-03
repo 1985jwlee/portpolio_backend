@@ -200,10 +200,14 @@ classDiagram
         +githubId GithubId
         +displayName DisplayName
     }
-    class AdminActor
+    class AdminActor {
+        +userId UserId
+        +githubId GithubId
+        +displayName DisplayName
+    }
     Actor <|-- AnonymousActor
     Actor <|-- UserActor
-    UserActor <|-- AdminActor
+    Actor <|-- AdminActor
     ActorFactory ..> Actor
     ActorFactory ..> AdminPolicy
     SessionPolicy ..> Session
@@ -1229,7 +1233,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    A["Actor"] --> B{"UserActor?"}
+    A["Actor"] --> B{"로그인 사용자?<br/>(UserActor 또는 AdminActor)"}
     B -- "아니오 (익명)" --> N["관리자 아님 → 403"]
     B -- "예" --> C{"github_id ∈ 허용목록?"}
     C -- "예" --> Y["AdminActor 통과"]
@@ -1237,7 +1241,7 @@ flowchart TD
 ```
 
 - 허용목록은 **숫자 GitHub ID**(로그인 이름은 바뀔 수 있다). 비어 있으면 아무도 관리자가 아니다. 허용목록을 바꾸려면 재시작이 필요하다(설정은 기동 시 한 번 로드 — 핫 리로드 없음). 권한 회수는 설정 변경 + 재시작이면 끝이고, DB 조작으로는 권한 상승이 불가능하다.
-- `AdminActor` 는 저장 객체가 아니라 **런타임 표현**이다(`UserActor` 를 상속).
+- `AdminActor` 는 저장 객체가 아니라 **런타임 표현**이다. **`Actor` 를 직접 상속하고 `UserActor` 의 하위가 아니다**(DV-044) — `isAdmin` 은 생성자 props 가 아니라 클래스가 정한다(`AnonymousActor`·`UserActor` 는 `false`, `AdminActor` 는 `true`). 그래서 `RequireAdmin` 은 `instanceof UserActor` 로 사용자 여부를 먼저 가르지 않고 `actor.isAdmin`(또는 `instanceof AdminActor`)으로 판정한다.
 - 관리 조치의 감사는 guestbook 의 `moderation_action`(행위자 userId 포함) 이 맡는다.
 
 오류: `ForbiddenError` 403 `forbidden`(가드가 던짐). 지표: `identity_admin_denied_total`(관리 경로에서 거절된 횟수; 레이블 없음).
