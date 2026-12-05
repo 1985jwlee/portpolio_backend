@@ -1,5 +1,5 @@
 {
-  "note": "이 저장소의 검증 진입점. 러너(.claude/scripts/verify-run.ts)에는 저장소 지식이 0이고 전부 여기 있다. 규격은 agent-rules/agent-system/04-errand.md 4-5-1. check·arch·test 는 S1-1·S1-5 에서 등록했다(손으로). 새 검사가 생기면(S1-6 CI·gen:schema 등) 여기에 더한다. arch 는 check 에 편입되지 않았으므로(DV-006) 별도 항목이다.",
+  "note": "이 저장소의 검증 진입점. 러너(~/.claude/scripts/verify-run.ts)에는 저장소 지식이 0이고 전부 여기 있다. 규격은 agent-rules/agent-system/04-errand.md 4-5-1. check·arch·test 는 S1-1·S1-5 에서 등록했다(손으로). 새 검사가 생기면(S1-6 CI·gen:schema 등) 여기에 더한다. arch 는 check 에 편입되지 않았으므로(DV-006) 별도 항목이다. ★ 이 파일은 프로젝트 사실이라 docs/domains/ 에 둔다(옛 위치 .claude/verification.json 은 대체 경로).",
   "generatedBy": "hand (2026-11-17, S1-1·S1-5 검사 등록)",
   "generatedAt": "2026-11-17",
   "checks": [
@@ -15,7 +15,10 @@
       "label": "lint + typecheck (Biome · tsc -b --noEmit)",
       "command": "bun run check",
       "tally": "(Checked \\d+ files)",
-      "hostGap": ["bun: command not found", "bun: not found"],
+      "hostGap": [
+        "bun: command not found",
+        "bun: not found"
+      ],
       "timeoutSec": 120
     },
     {
@@ -23,7 +26,10 @@
       "label": "경계 검사 (dependency-cruiser·check-cqrs·check-purity)",
       "command": "bun run arch",
       "tally": "^(arch: .*)$",
-      "hostGap": ["bun: command not found", "bun: not found"],
+      "hostGap": [
+        "bun: command not found",
+        "bun: not found"
+      ],
       "timeoutSec": 120
     },
     {
@@ -31,7 +37,10 @@
       "label": "bun test (AC-032 · arch · check-cqrs · check-purity)",
       "command": "bun test",
       "tally": "^\\s*(\\d+ pass)",
-      "hostGap": ["bun: command not found", "bun: not found"],
+      "hostGap": [
+        "bun: command not found",
+        "bun: not found"
+      ],
       "timeoutSec": 300
     }
   ]
