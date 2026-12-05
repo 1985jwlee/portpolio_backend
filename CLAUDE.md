@@ -1,7 +1,7 @@
 # CLAUDE.md — 저장소 가이드
 
 **이 저장소가 무엇인지**만 담는다. 저장소에 단 하나뿐인 `CLAUDE.md` 다.
-판정에 쓰는 것(스택 선택·파이프라인·운영 방침)은 `.claude/AGENT.md`, 코딩 규칙은 `.claude/agent-rules/` 가 정본이다.
+판정에 쓰는 것(스택 선택·파이프라인·운영 방침)은 `~/.claude/rules/AGENT.md`, 코딩 규칙은 `~/.claude/agent-rules/` 가 정본이다.
 
 ## 1. 개요
 
@@ -10,7 +10,7 @@ portpolio_backend — 포트폴리오 백엔드 저장소. 상세는 `README.md`
 
 | 디렉토리 | 무엇을 하나 | 도메인 문서 |
 |---|---|---|
-| `apps/api`, `apps/worker` | HTTP(`/healthz`·`/readyz`)·백그라운드 프로세스와 조립 루트(`src/compose/`) | `architecture.md` |
+| `apps/api`, `apps/worker` | HTTP(`/healthz`·`/readyz`)·백그라운드 프로세스와 조립 루트(`apps/api/src/compose/`·`apps/worker/src/compose/`) | `architecture.md` |
 | `packages/{kernel,config,db,infra,testkit,protocol}` | 공통 기반: 오류·포트·설정·DB·어댑터·시험 도구·계약 스키마 | `architecture.md`, `tech-stack.md` |
 | `modules/{events,events-contract,observability}` | 감사·이벤트 모듈과 그 계약, 관측(로그·지표·상태) | `database-schema.md` |
 | `scripts/` | 경계·분류·추적·계약 버전·마이그레이션 검사와 `db:*`·`worker` 도구 | `tech-debt.md` |

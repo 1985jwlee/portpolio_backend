@@ -1,7 +1,7 @@
 # 08. 테스트 전략
 
 "어떻게 검증하는가"의 정본. 공통 기반·포트는 [00](00-system-overview.md), 계약은 [03](03-api-contract.md)·[04](04-ws-protocol.md)·[05](05-event-catalog.md), 인증은 [06](06-auth.md), CI 배치는 [09](09-ci-cd.md).
-근거: ADR-005(outbox)·014(재접속·무중단)·020(inbox)·021(동시성)·022(스택·관문)·023(운영 정책), 명세 AC-001~038, 검증 등급 체계(L0~L4, `.claude/rules/pipeline-verification.md`).
+근거: ADR-005(outbox)·014(재접속·무중단)·020(inbox)·021(동시성)·022(스택·관문)·023(운영 정책), 명세 AC-001~038, 검증 등급 체계(L0~L4, `~/.claude/rules/pipeline-verification.md`).
 
 ## 1. 원칙
 

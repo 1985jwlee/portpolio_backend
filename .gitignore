@@ -2,7 +2,6 @@
 skills-lock.json
 .claude/*
 !.claude/settings.json
-!.claude/verification.json
 !.claude/check-rules.json
 !.claude/regression-replay.json
 !.claude/file-index-ignore
