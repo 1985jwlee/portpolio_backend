@@ -21,7 +21,7 @@
 
 | 영역 | 선택 | 버전 | 상태 | 비고 |
 |---|---|---|---|---|
-| 언어 | TypeScript (엄격 모드) | 7.0.2 (2026-11-16 재조회) | 확정 | `typescript-strict` 규약: `any`·`as` 남용 금지, 에러 처리 패턴 · 사용법은 Bun 문서 [TypeScript 6 and 7](https://bun.com/docs/typescript-6) — `types` 기본값이 빈 목록이라 단위 tsconfig 에 `types` 를 명시한다 |
+| 언어 | TypeScript (엄격 모드) | 7.0.2 (2026-11-16 재조회) | 확정 | `typescript-master` 규약: `any`·`as` 남용 금지, 에러 처리 패턴 · 사용법은 Bun 문서 [TypeScript 6 and 7](https://bun.com/docs/typescript-6) — `types` 기본값이 빈 목록이라 단위 tsconfig 에 `types` 를 명시한다 |
 | 런타임 | **Bun** | 1.4.4 (로컬도 1.4.4로 맞춤, 2026-11-04) | 확정 | api·ws-gateway·worker·**web** 모두 Bun 으로 실행 |
 | 패키지 관리·스크립트 | Bun (`bun.lock`) | — | 확정 | 저장소 도구도 TypeScript(Bun) |
 | 컨테이너 베이스 | `oven/bun` (`1.4-alpine` 또는 `slim`) | 1.4 | 확정 | amd64·arm64 제공 |

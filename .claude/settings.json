@@ -1,8 +1,1 @@
-{
-  "enabledPlugins": {
-    "ui-ux-pro-max@ui-ux-pro-max-skill": true,
-    "redis-development@redis": true,
-    "prompt-architect@prompt-architect-marketplace": true,
-    "context-mode@context-mode": true
-  }
-}
+{}
