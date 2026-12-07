@@ -13,10 +13,9 @@ export function isDateTime(value: string): boolean {
 	return DATE_TIME.test(value) && !Number.isNaN(Date.parse(value));
 }
 
-// 같은 이름을 두 번 등록하지 않는다 — 모듈이 여러 경로로 평가돼도 안전하게 한다.
-if (!FormatRegistry.Has("uuid")) {
-	FormatRegistry.Set("uuid", isUuid);
-}
-if (!FormatRegistry.Has("date-time")) {
-	FormatRegistry.Set("date-time", isDateTime);
-}
+// 무조건 등록한다 — 계약의 검증기가 이긴다. 같은 함수를 다시 등록하는 것은 무해하다(멱등).
+// 예전에는 `Has` 로 가드했으나, Elysia 도 같은 이름을 `Has` 가드로 등록해(type-system/format) 먼저 임포트된 쪽이 이겼다.
+// 같은 프로세스에서 Elysia 가 먼저 로드되면(시험의 --randomize, 서버가 protocol 을 임포트하게 된 뒤) 이 검증기가 조용히 무시돼 F16 §12.4 가 깨진다.
+// Elysia 는 가드가 있어 이 파일 뒤에 로드돼도 덮어쓰지 않는다.
+FormatRegistry.Set("uuid", isUuid);
+FormatRegistry.Set("date-time", isDateTime);
