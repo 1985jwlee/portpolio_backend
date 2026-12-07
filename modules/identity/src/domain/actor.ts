@@ -36,9 +36,13 @@ export abstract class Actor {
 	}
 	// 직접 작성 끝
 
+	// 직접 작성(H): 익명은 항상 false, 관리자는 숨김(AC 006)만 하고 수정은 못함. 수정은 일반 유저가 본인 계정일때만.
 	canEdit(_authorUserId: UserId | null): boolean {
-		throw new Error("not implemented: S2-4 Actor.canEdit");
+		if (this.kind === "anonymous") return false;
+		if (this.isAdmin) return false;
+		return true;
 	}
+	// 직접 작성 끝
 }
 
 export class AnonymousActor extends Actor {
@@ -65,6 +69,16 @@ export class UserActor extends Actor {
 		this.githubId = props.githubId;
 		this.displayName = props.displayName;
 	}
+
+	// 직접 작성(H): 익명은 항상 false, 관리자는 숨김(AC 006)만 하고 수정은 못함. 수정은 일반 유저가 본인 계정일때만.
+	override canEdit(_authorUserId: UserId | null): boolean {
+		const sp = super.canEdit(_authorUserId);
+		if (_authorUserId === null) return false;
+		if (sp === false) return false;
+		if (this.userId.value === _authorUserId.value) return true;
+		return false;
+	}
+	// 직접 작성 끝
 }
 
 // 직접 작성(H): AdminActor 가 UserActor 가 아니라 Actor 를 직접 상속하고 isAdmin=true 로 만든다.
