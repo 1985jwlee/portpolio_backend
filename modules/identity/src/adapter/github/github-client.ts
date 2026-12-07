@@ -13,6 +13,7 @@ export type GithubClientConfig = {
 };
 
 export class HttpGithubClient implements GithubClient {
+	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: 스켈레톤 — 본문을 구현하는 행이 이 필드를 쓴다(구현되면 이 주석을 지운다)
 	readonly #config: GithubClientConfig;
 
 	constructor(config: GithubClientConfig) {
