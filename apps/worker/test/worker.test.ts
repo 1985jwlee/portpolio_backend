@@ -59,34 +59,49 @@ describe("worker 라우트", () => {
 });
 
 describe("worker 명령 프레임", () => {
-	function run(argv: string[]) {
+	async function run(argv: string[], commands = createCommands()) {
 		const out: string[] = [];
 		const err: string[] = [];
-		const code = runCli(
+		const code = await runCli(
 			argv,
-			createCommands(),
+			commands,
 			(line) => out.push(line),
 			(line) => err.push(line),
 		);
 		return { code, out, err };
 	}
 
-	test("help 는 명령 목록을 내고 0 으로 끝난다", () => {
-		const { code, out } = run(["help"]);
+	test("help 는 명령 목록을 내고 0 으로 끝난다", async () => {
+		const { code, out } = await run(["help"]);
 		expect(code).toBe(0);
 		expect(out.join("\n")).toContain("help");
 	});
 
-	test("모르는 명령은 사용법 오류 2 이고 표준 출력은 비어 있다", () => {
-		const { code, out, err } = run(["nope"]);
+	test("모르는 명령은 사용법 오류 2 이고 표준 출력은 비어 있다", async () => {
+		const { code, out, err } = await run(["nope"]);
 		expect(code).toBe(EXIT_USAGE);
 		expect(EXIT_USAGE).toBe(2);
 		expect(out).toEqual([]);
 		expect(err.join("\n")).toContain("nope");
 	});
 
-	test("명령이 없어도 2 다", () => {
-		expect(run([]).code).toBe(2);
+	test("명령이 없어도 2 다", async () => {
+		expect((await run([])).code).toBe(2);
+	});
+
+	test("비동기 명령의 종료 코드와 출력을 기다린다 (TD-10 10-3)", async () => {
+		const slow = {
+			name: "slow",
+			summary: "비동기 시험 명령",
+			run: async (args: readonly string[], write: (line: string) => void) => {
+				await Bun.sleep(5);
+				write(`인자 ${args.join(",")}`);
+				return 7;
+			},
+		};
+		const { code, out } = await run(["slow", "a", "b"], [slow]);
+		expect(code).toBe(7);
+		expect(out).toEqual(["인자 a,b"]);
 	});
 });
 

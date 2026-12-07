@@ -1,0 +1,5 @@
+Reading config file '/tmp/dk-spike-Sex0iJ/drizzle.config.ts'
+1 tables
+variants 5 columns 0 indexes 0 fks
+
+[✓] Your SQL migration file ➜ /tmp/dk-spike-Sex0iJ/out/0000_furry_wrecker.sql 🚀

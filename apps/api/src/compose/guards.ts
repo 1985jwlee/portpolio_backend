@@ -24,6 +24,7 @@ export interface RequestGuard {
 }
 
 export class GuardChain {
+	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: 스켈레톤 — 본문을 구현하는 행이 이 필드를 쓴다(구현되면 이 주석을 지운다)
 	readonly #guards: readonly RequestGuard[];
 
 	constructor(guards: readonly RequestGuard[]) {
@@ -38,6 +39,7 @@ export class GuardChain {
 export class OriginGuard implements RequestGuard {
 	readonly name = "origin";
 	readonly order = 10;
+	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: 스켈레톤 — 본문을 구현하는 행이 이 필드를 쓴다(구현되면 이 주석을 지운다)
 	readonly #publicOrigin: string;
 
 	constructor(publicOrigin: string) {
@@ -61,7 +63,9 @@ export type SessionGuardDeps = {
 export class SessionGuard implements RequestGuard {
 	readonly name = "session";
 	readonly order = 20;
+	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: 스켈레톤 — 본문을 구현하는 행이 이 필드를 쓴다(구현되면 이 주석을 지운다)
 	readonly #deps: SessionGuardDeps;
+	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: 스켈레톤 — 본문을 구현하는 행이 이 필드를 쓴다(구현되면 이 주석을 지운다)
 	readonly #mode: SessionMode;
 
 	constructor(deps: SessionGuardDeps, mode: SessionMode) {
@@ -77,7 +81,9 @@ export class SessionGuard implements RequestGuard {
 export class RateLimitGuard implements RequestGuard {
 	readonly name = "rate-limit";
 	readonly order = 30;
+	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: 스켈레톤 — 본문을 구현하는 행이 이 필드를 쓴다(구현되면 이 주석을 지운다)
 	readonly #limiter: RateLimiter;
+	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: 스켈레톤 — 본문을 구현하는 행이 이 필드를 쓴다(구현되면 이 주석을 지운다)
 	readonly #rule: RateRule | undefined;
 
 	constructor(limiter: RateLimiter, rule: RateRule | undefined) {
@@ -93,6 +99,7 @@ export class RateLimitGuard implements RequestGuard {
 export class SchemaGuard implements RequestGuard {
 	readonly name = "schema";
 	readonly order = 40;
+	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: 스켈레톤 — 본문을 구현하는 행이 이 필드를 쓴다(구현되면 이 주석을 지운다)
 	readonly #requireIdempotencyKey: boolean;
 
 	constructor(requireIdempotencyKey: boolean) {

@@ -27,6 +27,7 @@ export type BeginGithubLoginDeps = {
 export class BeginGithubLogin
 	implements CommandHandler<BeginGithubLoginInput, LoginRedirect, unknown>
 {
+	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: 스켈레톤 — 본문을 구현하는 행이 이 필드를 쓴다(구현되면 이 주석을 지운다)
 	readonly #deps: BeginGithubLoginDeps;
 
 	constructor(deps: BeginGithubLoginDeps) {

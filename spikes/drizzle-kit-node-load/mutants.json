@@ -1,0 +1,172 @@
+[
+	{
+		"name": "''(작은따옴표 쌍) 이스케이프 제거",
+		"old": "\t\t\t\t} else if (ch === \"'\" && sql[i + 1] === \"'\") {\n\t\t\t\t\tout.push(\" \", \" \");\n\t\t\t\t\ti += 2;\n",
+		"new": ""
+	},
+	{
+		"name": "\" 식별자 안의 괄호 추적 제거(matchingParen)",
+		"old": "\t\tif (double) {\n\t\t\tif (c === '\"') {\n\t\t\t\tif (text[i + 1] === '\"') i++;\n\t\t\t\telse double = false;\n\t\t\t}\n\t\t} else if (c === '\"') double = true;\n\t\telse if (c === \"(\") depth++;",
+		"new": "\t\tif (c === \"(\") depth++;"
+	},
+	{
+		"name": "괄호 깊이 무시(첫 `)` 에서 끝냄)",
+		"old": "else if (c === \")\" && --depth === 0) return i;",
+		"new": "else if (c === \")\") return i;"
+	},
+	{
+		"name": "멀티라인 ALTER 를 첫 줄로 제한",
+		"old": "/ALTER\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?(?:ONLY\\s+)?([^;]*)(?:;|$)/gi",
+		"new": "/ALTER\\s+TABLE\\s+(?:ONLY\\s+)?(?:IF\\s+EXISTS\\s+)?([^;\\n]*)(?:;|$)/gi"
+	},
+	{
+		"name": "ALTER ADD COLUMN 타입 소문자화 제거",
+		"old": "\t\t\t\t\tfound.add(`${prefix}${a[1]} ${(a[2] ?? \"\").toLowerCase()}`);\n\t\t\t\t\trecognized++;",
+		"new": "\t\t\t\t\tfound.add(`${prefix}${a[1]} ${a[2] ?? \"\"}`);\n\t\t\t\t\trecognized++;"
+	},
+	{
+		"name": "문장 순서 정렬 제거",
+		"old": "].sort((a, b) => a.index - b.index);",
+		"new": "];"
+	},
+	{
+		"name": "DROP COLUMN 처리 제거",
+		"old": "\t\t\t\tfor (const a of actions.matchAll(/DROP\\s+COLUMN\\s+(?:IF\\s+EXISTS\\s+)?\"([^\"]+)\"/gi)) dropPrefix(`${prefix}${a[1]} `);\n",
+		"new": ""
+	},
+	{
+		"name": "RENAME COLUMN 처리 제거",
+		"old": "\t\t\t\tfor (const a of actions.matchAll(/RENAME\\s+COLUMN\\s+\"([^\"]+)\"\\s+TO\\s+\"([^\"]+)\"/gi)) movePrefix(`${prefix}${a[1]} `, `${prefix}${a[2]} `);\n",
+		"new": ""
+	},
+	{
+		"name": "RENAME TO 처리 제거",
+		"old": "\t\t\t\t\tmovePrefix(prefix, next);",
+		"new": "\t\t\t\t\tvoid next;"
+	},
+	{
+		"name": "DROP TABLE 처리 제거",
+		"old": "\t\t\t\tdropPrefix(prefix);\n\t\t\t\ttables.delete(prefix);",
+		"new": "\t\t\t\ttables.delete(prefix);"
+	},
+	{
+		"name": "SET SCHEMA 미인식 제거",
+		"old": "if (/\\bSET\\s+SCHEMA\\b/i.test(actions) && (tables.has(prefix) || [...found].some((k) => k.startsWith(prefix)))) {",
+		"new": "if (false) {"
+	},
+	{
+		"name": "토큰 교차 점검 제거",
+		"old": "if (tokens > recognized) unrecognized.push",
+		"new": "if (false) unrecognized.push"
+	},
+	{
+		"name": "캐스트 제외(lookbehind) 제거",
+		"old": "const JSONB_TOKEN = /(?<!::\\s*)\\bjsonb\\b/gi;",
+		"new": "const JSONB_TOKEN = /\\bjsonb\\b/gi;"
+	},
+	{
+		"name": "`--` 주석 가리기 제거",
+		"old": "\t\tif (c === \"-\" && d === \"-\") {\n\t\t\twhile (i < n && sql[i] !== \"\\n\") {\n\t\t\t\tout.push(\" \");\n\t\t\t\ti++;\n\t\t\t}\n\t\t\tcontinue;\n\t\t}",
+		"new": ""
+	},
+	{
+		"name": "블록 주석 가리기 제거",
+		"old": "\t\tif (c === \"/\" && d === \"*\") {",
+		"new": "\t\tif (false) {"
+	},
+	{
+		"name": "E'…' 백슬래시 이스케이프 제거",
+		"old": "const escapes = /[Ee]/.test(sql[i - 1] ?? \"\") && !/[A-Za-z0-9_]/.test(sql[i - 2] ?? \"\");",
+		"new": "const escapes = false;"
+	},
+	{
+		"name": "달러 인용 가리기 제거",
+		"old": "if (c === \"$\" && !/[A-Za-z0-9_]/.test(sql[i - 1] ?? \"\")) {",
+		"new": "if (false) {"
+	},
+	{
+		"name": "IF NOT EXISTS 기존 표 건너뜀 제거",
+		"old": "if (/^IF\\s+NOT\\s+EXISTS/i.test(chunk) && tables.has(prefix)) continue;",
+		"new": ""
+	},
+	{
+		"name": "끝의 `;` 없는 ALTER 미지원",
+		"old": "/ALTER\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?(?:ONLY\\s+)?([^;]*)(?:;|$)/gi",
+		"new": "/ALTER\\s+TABLE\\s+(?:ONLY\\s+)?(?:IF\\s+EXISTS\\s+)?([^;]*);/gi"
+	},
+	{
+		"name": "ALTER COLUMN TYPE 이 키를 지우지 않음",
+		"old": "\t\t\t\t\tdropPrefix(columnPrefix);\n",
+		"new": ""
+	},
+	{
+		"name": "ALTER COLUMN TYPE jsonb 를 해석 수에 안 셈",
+		"old": "\t\t\t\t\t\tfound.add(columnPrefix + (a[2] ?? \"\").toLowerCase());\n\t\t\t\t\t\trecognized++;",
+		"new": "\t\t\t\t\t\tfound.add(columnPrefix + (a[2] ?? \"\").toLowerCase());"
+	},
+	{
+		"name": "열 목록 닫는 괄호 탐색 제거",
+		"old": "const close = matchingParen(chunk, open);",
+		"new": "const close = -1;"
+	},
+	{
+		"name": "짝 없는 열 목록 분기",
+		"old": "const body = close === -1 ? chunk.slice(open + 1) : chunk.slice(open + 1, close);",
+		"new": "const body = chunk.slice(open + 1, close);"
+	},
+	{
+		"name": "꼬리 절을 본문에 포함",
+		"old": "chunk.slice(open + 1, close);\n\t\t\tconst tail",
+		"new": "chunk.slice(open + 1);\n\t\t\tconst tail"
+	},
+	{
+		"name": "LIKE 미인식 제거",
+		"old": "/(?:^|,)\\s*LIKE\\b/i.test(body) || ",
+		"new": ""
+	},
+	{
+		"name": "INHERITS 미인식 제거",
+		"old": " || /\\bINHERITS\\b/i.test(tail)",
+		"new": ""
+	},
+	{
+		"name": "열 목록으로 시작하지 않는 형태 미인식 제거",
+		"old": "if (open === -1) {",
+		"new": "if (false as boolean) {"
+	},
+	{
+		"name": "CREATE 의 IF NOT EXISTS 헤더 제거",
+		"old": "/^(?:IF\\s+NOT\\s+EXISTS\\s+)?(\"[^\"]+\"\\.\"[^\"]+\")/i.exec(chunk)",
+		"new": "/^(\"[^\"]+\"\\.\"[^\"]+\")/i.exec(chunk)"
+	},
+	{
+		"name": "대소문자 무시 제거(CREATE_TABLE)",
+		"old": "const CREATE_TABLE = /CREATE\\s+(?:UNLOGGED\\s+|(?:GLOBAL\\s+|LOCAL\\s+)?(?:TEMP|TEMPORARY)\\s+)?TABLE\\s+/gi;",
+		"new": "const CREATE_TABLE = /CREATE\\s+(?:UNLOGGED\\s+|(?:GLOBAL\\s+|LOCAL\\s+)?(?:TEMP|TEMPORARY)\\s+)?TABLE\\s+/g;"
+	},
+	{
+		"name": "UNLOGGED/TEMP 미지원",
+		"old": "(?:UNLOGGED\\s+|(?:GLOBAL\\s+|LOCAL\\s+)?(?:TEMP|TEMPORARY)\\s+)?TABLE",
+		"new": "TABLE"
+	},
+	{
+		"name": "diffColumns 단방향화",
+		"old": "...committed.filter((x) => !g.has(x)).map((x) => `커밋에만: ${x}`)",
+		"new": ""
+	},
+	{
+		"name": "CREATE 의 타입 소문자화 제거",
+		"old": "`${prefix}${m[1]} ${(m[2] ?? \"\").toLowerCase()}`",
+		"new": "`${prefix}${m[1]} ${m[2] ?? \"\"}`"
+	},
+	{
+		"name": "배열 [] 구분 제거(COLUMN)",
+		"old": "const COLUMN = /\"([^\"]+)\"\\s+(jsonb(?:\\[\\])*)(?=[\\s,)]|$)/gi;",
+		"new": "const COLUMN = /\"([^\"]+)\"\\s+(jsonb)(?=[\\s,)]|$)/gi;"
+	},
+	{
+		"name": "ALTER 의 IF EXISTS·ONLY 순서 뒤바꿈",
+		"old": "/ALTER\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?(?:ONLY\\s+)?([^;]*)(?:;|$)/gi",
+		"new": "/ALTER\\s+TABLE\\s+(?:ONLY\\s+)?(?:IF\\s+EXISTS\\s+)?([^;]*)(?:;|$)/gi"
+	}
+]

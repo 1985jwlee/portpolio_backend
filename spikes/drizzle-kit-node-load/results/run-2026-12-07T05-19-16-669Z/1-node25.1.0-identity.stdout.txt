@@ -1,0 +1,7 @@
+Reading config file '/tmp/dk-spike-zpEtAe/drizzle.config.ts'
+3 tables
+request_key 7 columns 0 indexes 0 fks
+session 6 columns 0 indexes 0 fks
+user_account 6 columns 0 indexes 0 fks
+
+[✓] Your SQL migration file ➜ /tmp/dk-spike-zpEtAe/out/0000_pale_zodiak.sql 🚀

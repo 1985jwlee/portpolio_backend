@@ -1,0 +1,5 @@
+Reading config file '/tmp/dk-spike-dHZ7jM/drizzle.config.ts'
+1 tables
+variants 5 columns 0 indexes 0 fks
+
+[✓] Your SQL migration file ➜ /tmp/dk-spike-dHZ7jM/out/0000_brown_titania.sql 🚀

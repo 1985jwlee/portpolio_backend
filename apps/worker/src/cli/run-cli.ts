@@ -4,7 +4,10 @@
 export type CliCommand = {
 	readonly name: string;
 	readonly summary: string;
-	run(args: readonly string[], write: (line: string) => void): number;
+	run(
+		args: readonly string[],
+		write: (line: string) => void,
+	): number | Promise<number>;
 };
 
 export const EXIT_USAGE = 2;
@@ -25,13 +28,13 @@ export function createCommands(): readonly CliCommand[] {
 	return commands;
 }
 
-/** 명령을 찾아 실행하고 종료 코드를 돌려준다. 출력은 `write`(사용법 오류는 `writeError`)로만 낸다. */
-export function runCli(
+/** 명령을 찾아 실행하고(동기·비동기 명령 모두) 종료 코드를 돌려준다. 출력은 `write`(사용법 오류는 `writeError`)로만 낸다. */
+export async function runCli(
 	argv: readonly string[],
 	commands: readonly CliCommand[],
 	write: (line: string) => void,
 	writeError: (line: string) => void,
-): number {
+): Promise<number> {
 	const [name, ...rest] = argv;
 	if (name === undefined) {
 		writeError("명령이 없다. 목록은 `bun run worker help`");
@@ -42,5 +45,5 @@ export function runCli(
 		writeError(`모르는 명령 ${name}. 목록은 \`bun run worker help\``);
 		return EXIT_USAGE;
 	}
-	return command.run(rest, write);
+	return await command.run(rest, write);
 }

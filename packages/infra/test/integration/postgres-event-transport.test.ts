@@ -8,6 +8,7 @@ import {
 	PostgresUnitOfWork,
 	type TxContext,
 } from "@pf/db";
+import { jsonbObject } from "@pf/db/columns";
 import {
 	ConflictError,
 	type EventEnvelope,
@@ -15,14 +16,7 @@ import {
 	Result,
 } from "@pf/kernel";
 import { TestDb } from "@pf/testkit";
-import {
-	integer,
-	jsonb,
-	pgSchema,
-	text,
-	timestamp,
-	uuid,
-} from "drizzle-orm/pg-core";
+import { integer, pgSchema, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { PostgresEventTransport, SystemClock } from "../../src/index.ts";
 import {
 	envelopeOf,
@@ -40,7 +34,7 @@ function inboxTable(schema: string) {
 		type: text("type").notNull(),
 		schemaVersion: integer("schema_version").notNull(),
 		occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
-		payload: jsonb("payload").notNull(),
+		payload: jsonbObject("payload").notNull(),
 	});
 }
 
@@ -94,6 +88,14 @@ async function inTx<T>(fn: (tx: TxContext) => Promise<T>): Promise<T> {
 	throw result.error.cause ?? result.error;
 }
 
+/** 봉투의 payload 는 `unknown` 이다 — 객체가 아니면 시험 입력이 틀린 것이라 던진다. */
+function objectPayload(value: unknown): Record<string, unknown> {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+		throw new Error("시험 봉투의 payload 는 객체여야 한다");
+	}
+	return Object.fromEntries(Object.entries(value));
+}
+
 /** 구독 모듈의 ReceiveMessage 흉내 — 받은 봉투를 publish 와 같은 tx 로 inbox 에 저장한다. */
 function storeInInbox(consumer: string): Receive<TxContext> {
 	return async (envelope: EventEnvelope, tx: TxContext) => {
@@ -105,10 +107,19 @@ function storeInInbox(consumer: string): Receive<TxContext> {
 				type: envelope.type,
 				schemaVersion: envelope.version,
 				occurredAt: envelope.occurredAt,
-				payload: envelope.payload,
+				payload: objectPayload(envelope.payload),
 			})
 			.onConflictDoNothing();
 	};
+}
+
+/** inbox 에 저장된 payload 의 jsonb 종류 — 객체가 문자열로 이중 직렬화되면 `string` 이 나온다(DV-034). */
+async function storedPayloadKinds(consumer: string): Promise<string[]> {
+	const rows = await reader.unsafe(
+		"select jsonb_typeof(payload) as kind from inbox where consumer = $1 order by arrival",
+		[consumer],
+	);
+	return rows.map((row: { kind: string }) => row.kind);
 }
 
 async function storedIds(consumer: string): Promise<string[]> {
@@ -151,6 +162,11 @@ describe("PostgresEventTransport — 트랜잭션·NOTIFY", () => {
 		await inTx((tx) => transport.publish(envelopes, tx));
 
 		expect(await storedIds(consumer)).toEqual(envelopes.map((e) => e.id));
+		expect(await storedPayloadKinds(consumer)).toEqual([
+			"object",
+			"object",
+			"object",
+		]);
 		await flushSignals();
 		// 봉투가 셋이어도 구독자당 신호는 한 번이다.
 		expect(signals.filter((s) => s === consumer)).toEqual([consumer]);

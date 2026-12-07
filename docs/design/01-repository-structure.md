@@ -68,7 +68,7 @@ modules/guestbook/
    └─ index.ts                   # 공개 API: usecase 팩토리·타입만 내보낸다
 ```
 
-- **`exports` 필드는 두 개뿐이다**: `"."` → `src/index.ts`, `"./schema"` → `src/adapter/postgres/schema.ts`. 깊은 경로 임포트는 패키지 해석 단계에서 막힌다(§5 규칙으로 이중 방어).
+- **`exports` 필드는 두 개뿐이다**: `"."` → `src/index.ts`, `"./schema"` → `src/adapter/postgres/schema.ts`. 깊은 경로 임포트는 패키지 해석 단계에서 막힌다(§5 규칙으로 이중 방어). 예외로 `@pf/db` 는 `"./columns"` → `src/columns.ts` 를 하나 더 내보낸다 — 모듈 `schema.ts` 가 drizzle-kit(Node)으로 읽혀야 해서 `bun-sql` 드라이버를 끌어오는 인덱스를 피해 `drizzle-orm/pg-core` 에만 의존하는 열 형식(`jsonbObject`)을 따로 둔 것이다(TD-10 10-12). 이 예외를 `arch` 는 판정하지 않는다(B4 는 `modules/*/src/` 를 향한 간선만 본다) — 스키마가 `@pf/db` 인덱스로 되돌아가는 것은 `packages/db/test/columns-entry.test.ts` 가 막는다.
 - `./schema` 는 **`packages/db`(drizzle-kit 집계용)와 그 모듈 자신만** 쓴다. 쓰기/읽기 표 정의는 모듈이 소유한다(DB 정본은 Drizzle 스키마. **마이그레이션은 `modules/<m>/migrations/`, 설정은 `modules/<m>/drizzle.config.ts`, 이력 표는 `pf_migrations.<모듈>`** — ADR-052 결정 7, G10b 개발 PC 통과).
 - 조립(`compose/`)만 어댑터를 임포트해 usecase 에 포트 구현을 꽂는다.
 

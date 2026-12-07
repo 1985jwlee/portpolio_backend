@@ -177,12 +177,12 @@ L3(DB 필요) 시험은 로컬에서 직접 돌리려면 `bun run compose:up`(�
 
 - **B11-write 는 객체를 따지지 않는다.** `adapter/postgres/` 밖의 `.insert(`·`.update(`·`.delete(` 호출은 전부 위반이다. 그래서 포트 메서드는 `insert` 가 아니라 **`add`**(DV-040), SHA-256 은 `createHash().update()` 가 아니라 `Bun.CryptoHasher.hash`. S2-3 의 HMAC 코덱이 `createHmac().update()` 를 쓰면 같은 이유로 `arch` 가 빨개진다(TD-10 10-1) — `crypto.subtle` 이 출구다.
 - **tx 인자.** `UnitOfWork.run` 에는 앰비언트 트랜잭션이 없어, UoW 안에서 쓰는 쓰기 포트 메서드는 `tx` 를 첫 인자로 받아야 한다(DV-038, 스켈레톤의 결정). 지금 S2-1 의 `add`·`touchIfStale` 은 UoW 밖 단문이라 tx 가 없고, tx 가 필요한 S2-3 이후 메서드(`expireNow` 등)에서 DV-038 을 따른다. 이 두 메서드는 UoW 안으로 들어오는 순간 시그니처를 다시 봐야 한다.
-- **`request_key.response_body` 의 `jsonb`.** 지금 `schema.ts` 는 Drizzle 내장 `jsonb` 를 쓴다. 이 드라이버 조합에서 내장 `jsonb` 는 이중 직렬화로 객체 대신 JSON 문자열을 저장한다(DV-034, events 에서 이미 겪음). 이 열에 **처음 쓰기 전에** `modules/events/src/adapter/postgres/schema.ts` 의 `jsonbObject`(customType)와 같은 모양으로 바꾸고 `jsonb_typeof(response_body) = 'object'` 시험을 둔다(TD-10 10-12). SQL·저널은 바뀌지 않는다.
+- **`request_key.response_body` 의 `jsonb`.** 지금 `schema.ts` 는 Drizzle 내장 `jsonb` 를 쓴다. 이 드라이버 조합에서 내장 `jsonb` 는 이중 직렬화로 객체 대신 JSON 문자열을 저장한다(DV-034, events 에서 이미 겪음). 이 열에 **처음 쓰기 전에** `modules/events/src/adapter/postgres/schema.ts` 의 `jsonbObject`(customType)와 같은 모양으로 바꾸고(→ 2026-12-07 닫힘: `@pf/db/columns` 의 `jsonbObject` 를 두 모듈이 함께 쓴다 — 이 문서는 12-01 시점 스냅샷이라 아래 서술은 그때 기준이다) `jsonb_typeof(response_body) = 'object'` 시험을 둔다(TD-10 10-12). SQL·저널은 바뀌지 않는다.
 - **`bigint` 와 JSON.** `GithubId` 는 `bigint`, `ADMIN_GITHUB_IDS` 는 `readonly number[]`. `bigint` 가 `JSON.stringify` 에 닿으면 `TypeError` — 변환 지점을 한 곳으로 정하고 응답·로그에는 문자열로 싣는다(TD-10 10-5).
 - **`kind: "none"` 은 거짓말을 잡지 못한다.** 표를 건드리면서 `none` 으로 선언해도 방향 검사가 면제돼 지나간다. 어댑터가 `schema.ts` 표를 임포트하면 위반으로 내는 대조 검사가 아직 없다(TD-10 10-6, TD-6).
 - **DDL 을 바꿀 때**: `0000_identity.sql` 은 불변 → `0001_*.sql` + `_journal.json` + `schema.ts` + `classification.ts`, 그리고 `migration.test.ts` 시험 1·2 의 이력 행 수 `toBe(1)` 도 고친다.
 - **H 블록**: `token-hash.ts`·`token-hash.test.ts` 의 `직접 작성(H)` 표기를 지우지 않는다. AI 가 고치면 바뀐 줄 바로 위에 `// AI 수정: <무엇을·왜>` 를 남기고 커밋을 `Authorship: A` 로 표기한다.
-- **앱에 연결하기**: `createApiApp`·`ApiPorts`·`apiSchema` 와 worker 명령표를 고친다. 연결하면 `/api/me` 가 `throw` 로 500 이 된다 — 본문이 채워진 뒤에. worker `CliCommand.run` 은 동기 `number` 라 `revoke-sessions`(비동기)를 등록하려면 명령표 타입을 넓혀야 한다(10-3).
+- **앱에 연결하기**: `createApiApp`·`ApiPorts`·`apiSchema` 와 worker 명령표를 고친다. 연결하면 `/api/me` 가 `throw` 로 500 이 된다 — 본문이 채워진 뒤에. worker `CliCommand.run` 은 동기 `number` 라 `revoke-sessions`(비동기)를 등록하려면 명령표 타입을 넓혀야 한다(10-3 — 2026-12-07 닫힘: `run` 이 `number | Promise<number>` 를 돌려주고 `runCli` 가 기다린다. 이 문서는 12-01 스냅샷이라 앞 서술은 그때 기준이다).
 - **시그니처를 바꾸면** `index.ts`(공개 이름 목록)와 `apps/*/src/compose` 가 같이 걸린다.
 
 ### 4-3. 열린 일의 정본
@@ -225,7 +225,7 @@ L3(DB 필요) 시험은 로컬에서 직접 돌리려면 `bun run compose:up`(�
 |---|---|
 | `PgSessionRepository` 구현(S2-1 경계 ④) | 가짜 저장소가 실제 SQL 의미와 맞는지는 **같은 계약 스위트 `sessionStoreContract` 를 실제 Postgres 에서 통과**해야 증명된다(`test/support/`). `bytea` 반환형이 `Uint8Array` 인지(H 후보), `schema.ts` 의 `bytea` customType, 유일 위반(23505) 매핑 → `ConflictError`, 일시 장애 → `TransientError`. 그 전엔 "DB 에 토큰 원문이 없음"이 가짜 저장소 직렬화 검색(L2 근사)뿐이다 |
 | 어댑터가 표를 건드리는 모든 구현 | `kind: "none"` 포트의 어댑터가 `schema.ts` 표를 임포트하지 않는지 대조하는 검사를 먼저(TD-6·TD-10 10-6) |
-| `request_key` 에 처음 쓰기 | `jsonbObject` 로 교체(TD-10 10-12) |
+| `request_key` 에 처음 쓰기 | `jsonbObject` 로 교체(TD-10 10-12 — 2026-12-07 닫힘, `@pf/db/columns` 의 것을 쓴다) |
 | `HmacOAuthStateCodec`(S2-3) | `.update` 를 피하는 구현(TD-10 10-1) |
 | `UpdateProfile`(S2-3) | `Idempotency-Key` 필수인데 멱등 장치(`IdempotencyStore`) 담당 행이 11 plan 에 없다(10-7) |
 | 라우트 조립(S2-2) | `Me.writeLocked` 의 출처(10-9), `SessionPolicy.create` 의 `Err` 를 기동 실패로(10-4), `ADMIN_GITHUB_IDS`→`AdminPolicy` 변환 지점 하나(10-5) |

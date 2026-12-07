@@ -121,7 +121,7 @@ S0 의 측정·결정은 아래를 뺀 전부 끝났다(G2~G5·G7 ①②·G10·G
 
 #### S2 착수 정리 (2026-11-28)
 
-**S1 이 이미 닫은 것(S2 가 그대로 쓴다):** kernel(`Result`·`AppError`·`Clock`·`IdGenerator`·`UnitOfWork`·`ActorContext`·`AuditWriter`), config 로더·`_FILE`, db 풀·UoW·모듈별 마이그레이션 실행기, `events` 모듈(감사 기록), `FieldCipher`, 구조화 로그·`/healthz`·`/readyz`, 경계 검사 일체(`arch`·CQRS·purity·classification·계약 버전), testkit(`FakeClock`·`TestDb`·`FaultInjector`), CI 12잡.
+**S1 이 이미 닫은 것(S2 가 그대로 쓴다):** kernel(`Result`·`AppError`·`Clock`·`IdGenerator`·`AuditWriter`), `@pf/db` 의 `UnitOfWork`(`PostgresUnitOfWork`; kernel 에는 없다), config 로더·`_FILE`, db 풀·UoW·모듈별 마이그레이션 실행기, `events` 모듈(감사 기록), `FieldCipher`, 구조화 로그·`/healthz`·`/readyz`, 경계 검사 일체(`arch`·CQRS·purity·classification·계약 버전), testkit(`FakeClock`·`TestDb`·`FaultInjector`), CI 12잡.
 **S2 에서 처음 생기는 것:** 첫 제품 모듈(`modules/identity`), 첫 HTTP 라우트(Elysia `1.4.30` 은 의존에만 있고 라우트는 아직 없다), 첫 쿠키, 첫 외부 호출(GitHub), 첫 `identity` 마이그레이션.
 
 **착수 전 준비(작업 행이 아니라 입력):**

@@ -1,0 +1,32 @@
+PASS v25.1.0 events exit=0 sql파일=1 jsonb열=["events.audit_log.detail jsonb"] 어긋남=[] cannotFindBun=false
+    1 tables
+    audit_log 12 columns 0 indexes 0 fks
+    [✓] Your SQL migration file ➜ /tmp/dk-spike-ahOfGN/out/0000_unknown_lorna_dane.sql 🚀
+PASS v25.1.0 identity exit=0 sql파일=1 jsonb열=["identity.request_key.response_body jsonb"] 어긋남=[] cannotFindBun=false
+    3 tables
+    request_key 7 columns 0 indexes 0 fks
+    session 6 columns 0 indexes 0 fks
+    user_account 6 columns 0 indexes 0 fks
+    [✓] Your SQL migration file ➜ /tmp/dk-spike-zpEtAe/out/0000_pale_zodiak.sql 🚀
+PASS v25.1.0 control-old-import exit=0 sql파일=0 jsonb열=[] 어긋남=[] cannotFindBun=true
+    Error: Cannot find module 'bun'
+PASS v25.1.0 extractor-selftest exit=0 sql파일=1 jsonb열=["probe.variants.arr jsonb[]","probe.variants.not_null jsonb","probe.variants.payload_v2 jsonb","probe.variants.plain jsonb","probe.variants.responseBody jsonb"] 어긋남=[] cannotFindBun=false
+    1 tables
+    variants 5 columns 0 indexes 0 fks
+    [✓] Your SQL migration file ➜ /tmp/dk-spike-Sex0iJ/out/0000_furry_wrecker.sql 🚀
+PASS v16.20.2 events exit=0 sql파일=1 jsonb열=["events.audit_log.detail jsonb"] 어긋남=[] cannotFindBun=false
+    1 tables
+    audit_log 12 columns 0 indexes 0 fks
+    [✓] Your SQL migration file ➜ /tmp/dk-spike-EMHF02/out/0000_crazy_red_wolf.sql 🚀
+PASS v16.20.2 identity exit=0 sql파일=1 jsonb열=["identity.request_key.response_body jsonb"] 어긋남=[] cannotFindBun=false
+    3 tables
+    request_key 7 columns 0 indexes 0 fks
+    session 6 columns 0 indexes 0 fks
+    user_account 6 columns 0 indexes 0 fks
+    [✓] Your SQL migration file ➜ /tmp/dk-spike-QT4dVA/out/0000_unusual_glorian.sql 🚀
+PASS v16.20.2 control-old-import exit=0 sql파일=0 jsonb열=[] 어긋남=[] cannotFindBun=true
+    Error: Cannot find module 'bun'
+PASS v16.20.2 extractor-selftest exit=0 sql파일=1 jsonb열=["probe.variants.arr jsonb[]","probe.variants.not_null jsonb","probe.variants.payload_v2 jsonb","probe.variants.plain jsonb","probe.variants.responseBody jsonb"] 어긋남=[] cannotFindBun=false
+    1 tables
+    variants 5 columns 0 indexes 0 fks
+    [✓] Your SQL migration file ➜ /tmp/dk-spike-dHZ7jM/out/0000_brown_titania.sql 🚀
