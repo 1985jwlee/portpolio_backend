@@ -16,6 +16,7 @@ export type UpdateProfileDeps = {
 export class UpdateProfile
 	implements CommandHandler<UpdateProfileInput, MeView, Actor>
 {
+	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: 스켈레톤 — 본문을 구현하는 행이 이 필드를 쓴다(구현되면 이 주석을 지운다)
 	readonly #deps: UpdateProfileDeps;
 
 	constructor(deps: UpdateProfileDeps) {

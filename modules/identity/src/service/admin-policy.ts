@@ -3,6 +3,7 @@
 import type { GithubId } from "../domain/github-id";
 
 export class AdminPolicy {
+	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: 스켈레톤 — 본문을 구현하는 행이 이 필드를 쓴다(구현되면 이 주석을 지운다)
 	readonly #adminIds: ReadonlySet<bigint>;
 
 	constructor(adminIds: ReadonlySet<bigint>) {

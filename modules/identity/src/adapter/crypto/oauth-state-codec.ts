@@ -8,6 +8,7 @@ import type {
 } from "../../port/oauth-state-codec.ts";
 
 export class HmacOAuthStateCodec implements OAuthStateCodec {
+	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: 스켈레톤 — 본문을 구현하는 행이 이 필드를 쓴다(구현되면 이 주석을 지운다)
 	readonly #secret: Uint8Array;
 
 	constructor(secret: Uint8Array) {

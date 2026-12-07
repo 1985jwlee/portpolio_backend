@@ -1,0 +1,2 @@
+# mutate.ts 가 `kill -9` 로 끊겼을 때 남을 수 있는 변이 파일 — 커밋하지 않는다.
+run.mutant.*.ts

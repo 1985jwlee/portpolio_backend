@@ -1,11 +1,11 @@
 // identity 스키마의 Drizzle 표 — 마이그레이션 SQL(migrations/0000_identity.sql)과 열 이름·타입·NOT NULL 이 같아야 한다.
 // UNIQUE·FOREIGN KEY·CHECK·인덱스는 SQL 이 정본이고 여기에는 옮기지 않는다 — 열과 기본키까지만 둔다.
 // DEFAULT 는 두지 않는다 — 식별자는 앱이 만들고 시각은 tx.now 로 넘긴다.
+import { jsonbObject } from "@pf/db/columns";
 import {
 	bigint,
 	customType,
 	integer,
-	jsonb,
 	pgSchema,
 	primaryKey,
 	text,
@@ -51,7 +51,7 @@ export const requestKey = identity.table(
 		requestHash: text("request_hash").notNull(),
 		status: text("status").notNull(),
 		responseStatus: integer("response_status"),
-		responseBody: jsonb("response_body"),
+		responseBody: jsonbObject("response_body"),
 		createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
 	},
 	(table) => [primaryKey({ columns: [table.actorKey, table.key] })],
