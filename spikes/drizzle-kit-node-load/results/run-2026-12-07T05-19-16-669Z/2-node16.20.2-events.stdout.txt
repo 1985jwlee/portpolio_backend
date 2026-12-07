@@ -1,0 +1,5 @@
+Reading config file '/tmp/dk-spike-EMHF02/drizzle.config.ts'
+1 tables
+audit_log 12 columns 0 indexes 0 fks
+
+[✓] Your SQL migration file ➜ /tmp/dk-spike-EMHF02/out/0000_crazy_red_wolf.sql 🚀

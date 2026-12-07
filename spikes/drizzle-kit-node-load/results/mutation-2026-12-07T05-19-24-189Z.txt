@@ -1,0 +1,36 @@
+막음   ''(작은따옴표 쌍) 이스케이프 제거
+막음   " 식별자 안의 괄호 추적 제거(matchingParen)
+막음   괄호 깊이 무시(첫 `)` 에서 끝냄)
+막음   멀티라인 ALTER 를 첫 줄로 제한
+막음   ALTER ADD COLUMN 타입 소문자화 제거
+막음   문장 순서 정렬 제거
+막음   DROP COLUMN 처리 제거
+막음   RENAME COLUMN 처리 제거
+막음   RENAME TO 처리 제거
+막음   DROP TABLE 처리 제거
+막음   SET SCHEMA 미인식 제거
+막음   토큰 교차 점검 제거
+막음   캐스트 제외(lookbehind) 제거
+막음   `--` 주석 가리기 제거
+막음   블록 주석 가리기 제거
+막음   E'…' 백슬래시 이스케이프 제거
+막음   달러 인용 가리기 제거
+막음   IF NOT EXISTS 기존 표 건너뜀 제거
+막음   끝의 `;` 없는 ALTER 미지원
+막음   ALTER COLUMN TYPE 이 키를 지우지 않음
+막음   ALTER COLUMN TYPE jsonb 를 해석 수에 안 셈
+막음   열 목록 닫는 괄호 탐색 제거
+막음   짝 없는 열 목록 분기
+막음   꼬리 절을 본문에 포함
+막음   LIKE 미인식 제거
+막음   INHERITS 미인식 제거
+막음   열 목록으로 시작하지 않는 형태 미인식 제거
+막음   CREATE 의 IF NOT EXISTS 헤더 제거
+막음   대소문자 무시 제거(CREATE_TABLE)
+막음   UNLOGGED/TEMP 미지원
+막음   diffColumns 단방향화
+막음   CREATE 의 타입 소문자화 제거
+막음   배열 [] 구분 제거(COLUMN)
+막음   ALTER 의 IF EXISTS·ONLY 순서 뒤바꿈
+
+변이 34종 중 selfCheck 가 막은 것 34종, 살아남은 것 0종

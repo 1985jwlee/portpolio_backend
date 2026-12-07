@@ -1,0 +1,30 @@
+Error: Cannot find module 'bun'
+Require stack:
+- /home/user/portpolio_backend/node_modules/.bun/drizzle-orm@0.45.4+4cc065e2ba1a08a1/node_modules/drizzle-orm/bun-sql/driver.cjs
+- /home/user/portpolio_backend/node_modules/.bun/drizzle-orm@0.45.4+4cc065e2ba1a08a1/node_modules/drizzle-orm/bun-sql/index.cjs
+- /home/user/portpolio_backend/packages/db/src/pool.ts
+- /home/user/portpolio_backend/packages/db/src/adapter/postgres/raw/ping.ts
+- /home/user/portpolio_backend/packages/db/src/index.ts
+- /home/user/portpolio_backend/spikes/drizzle-kit-node-load/control/schema-old-import.ts
+- /home/user/portpolio_backend/spikes/drizzle-kit-node-load/node_modules/drizzle-kit/bin.cjs
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1028:15)
+    at nextResolveSimple (/home/user/portpolio_backend/spikes/drizzle-kit-node-load/node_modules/drizzle-kit/bin.cjs:15128:26)
+    at /home/user/portpolio_backend/spikes/drizzle-kit-node-load/node_modules/drizzle-kit/bin.cjs:15068:16
+    at /home/user/portpolio_backend/spikes/drizzle-kit-node-load/node_modules/drizzle-kit/bin.cjs:15027:16
+    at resolveTsPaths (/home/user/portpolio_backend/spikes/drizzle-kit-node-load/node_modules/drizzle-kit/bin.cjs:15120:14)
+    at Function._resolveFilename (/home/user/portpolio_backend/spikes/drizzle-kit-node-load/node_modules/drizzle-kit/bin.cjs:15130:21)
+    at Function.Module._load (node:internal/modules/cjs/loader:873:27)
+    at Module.require (node:internal/modules/cjs/loader:1100:19)
+    at require (node:internal/modules/cjs/helpers:119:18)
+    at Object.<anonymous> (/home/user/portpolio_backend/node_modules/.bun/drizzle-orm@0.45.4+4cc065e2ba1a08a1/node_modules/src/bun-sql/driver.ts:4:21) {
+  code: 'MODULE_NOT_FOUND',
+  requireStack: [
+    '/home/user/portpolio_backend/node_modules/.bun/drizzle-orm@0.45.4+4cc065e2ba1a08a1/node_modules/drizzle-orm/bun-sql/driver.cjs',
+    '/home/user/portpolio_backend/node_modules/.bun/drizzle-orm@0.45.4+4cc065e2ba1a08a1/node_modules/drizzle-orm/bun-sql/index.cjs',
+    '/home/user/portpolio_backend/packages/db/src/pool.ts',
+    '/home/user/portpolio_backend/packages/db/src/adapter/postgres/raw/ping.ts',
+    '/home/user/portpolio_backend/packages/db/src/index.ts',
+    '/home/user/portpolio_backend/spikes/drizzle-kit-node-load/control/schema-old-import.ts',
+    '/home/user/portpolio_backend/spikes/drizzle-kit-node-load/node_modules/drizzle-kit/bin.cjs'
+  ]
+}
