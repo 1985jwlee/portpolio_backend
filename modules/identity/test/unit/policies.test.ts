@@ -1,14 +1,14 @@
 // identity service 시험 골격(S2-1~S2-4) — 이름만 표시한 todo 다. 본문은 구현 행이 채운다.
-import { describe, test, expect } from "bun:test";
-import { ActorFactory } from "../../src/service/actor-factory";
+import { describe, expect, test } from "bun:test";
+import { Result } from "@pf/kernel";
+import { GithubId, Session, UserAccount } from "../../src";
+import { AdminActor, AnonymousActor, UserActor } from "../../src/domain/actor";
+import { DisplayName } from "../../src/domain/display-name";
 import { SessionId } from "../../src/domain/session-id";
 import { UserId } from "../../src/domain/user-id";
-import { GithubId, Session, UserAccount } from "../../src";
-import { Result } from "@pf/kernel";
-import { DisplayName } from "../../src/domain/display-name";
-import { tokenHashOf } from "../support/builders";
-import { AdminActor, AnonymousActor, UserActor } from "../../src/domain/actor";
+import { ActorFactory } from "../../src/service/actor-factory";
 import { AdminPolicy } from "../../src/service/admin-policy";
+import { tokenHashOf } from "../support/builders";
 
 const actorfactory = new ActorFactory();
 const userid = UserId.of("b");
