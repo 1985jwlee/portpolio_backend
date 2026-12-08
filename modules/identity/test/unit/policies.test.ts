@@ -120,6 +120,11 @@ describe("identity service 정책", () => {
 		expect(emptypolicy.isAdmin(Result.unwrapOrThrow(GithubId.from(5n)))).toBe(
 			false,
 		);
+		// AI 수정: 제목의 조건(로그인 이름은 같고 숫자 ID 만 다름)을 직접 검증하는 단언을 추가했다.
+		// useractor 는 login "login" 이고 githubId 42n 이다. 허용 집합({5n})에 42n 이 없으므로 거절돼야 한다.
+		expect(adminpolicy.isAdmin(Result.unwrapOrThrow(GithubId.from(42n)))).toBe(
+			false,
+		);
 	});
 	// 직접 작성 끝
 });
