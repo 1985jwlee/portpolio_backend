@@ -12,6 +12,6 @@ export class AdminPolicy {
 	isAdmin(_githubId: GithubId): boolean {
 		// 직접 작성(H): 관리자 계정의 githubId가 존재하는지를 리턴
 		return this.#adminIds.has(_githubId.value);
-		//작성완료
+		// 직접 작성 끝
 	}
 }

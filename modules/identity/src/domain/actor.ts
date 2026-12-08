@@ -10,9 +10,9 @@ import type { SessionId } from "./session-id";
 import type { UserId } from "./user-id";
 
 export type ActorProps = {
+	// 직접 작성(H): isAdmin 을 props 로 받지 않는다 — 관리자 여부는 클래스(AdminActor)가 정한다.
 	readonly actorKey: ActorKey;
 	readonly sessionId: SessionId;
-	// 직접 작성(H): isAdmin 을 props 로 받지 않는다 — 관리자 여부는 클래스(AdminActor)가 정한다.
 	// 직접 작성 끝
 };
 
@@ -40,7 +40,8 @@ export abstract class Actor {
 	canEdit(_authorUserId: UserId | null): boolean {
 		if (this.kind === "anonymous") return false;
 		if (this.isAdmin) return false;
-		return true;
+		if (this instanceof UserActor) return true;
+		return false;
 	}
 	// 직접 작성 끝
 }
