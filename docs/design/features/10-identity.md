@@ -364,7 +364,6 @@ classDiagram
     ResolveSession ..> AdminPolicy
     ResolveSession ..> ActorFactory
     GetMe ..> AnonymousNamePolicy
-    GetMe ..> AdminPolicy
     ListExpiredSessionIds ..> SessionLookup
 ```
 
@@ -578,7 +577,7 @@ flowchart TD
 | DB 일시 장애 | `TransientError` | 503 | `unavailable` |
 | 재시도 후에도 충돌 | `PermanentError` | 500 | `internal` |
 
-지표: `identity_sessions_issued_total{kind="anonymous"}`. 로그: `usecase=IssueAnonymousSession`, `outcome`, `trace_id`(세션 식별자·토큰은 남기지 않는다).
+지표: `identity_sessions_issued_total{kind="anonymous"}`. 로그: `usecase=IssueAnonymousSession`, `outcome`(쿠키가 없었으면 `absent`, 있었으면 `malformed`·`miss`·`expired`·`orphan`), `trace_id`(세션 식별자·토큰은 남기지 않는다).
 시험: 단위 L2(만료 계산, 토큰 형식 43자), 통합 L3(행 생성·`token_hash` 유일, 원문이 DB 어디에도 없음 — AC 관련 FR-010), 계약(쿠키 속성).
 
 ---
@@ -692,7 +691,7 @@ flowchart TD
 | 목적 | 활동 중인 세션의 만료를 연장하되 **쓰기를 1시간에 한 번으로** 제한한다 |
 | 트리거 | `SessionGuard` 가 `needsTouch=true` 를 받았을 때(응답을 막지 않고 후속 비동기) |
 | 사전 조건 | 유효 세션, `last_seen_at <= now - 1h` |
-| 사후 조건 | `last_seen_at = now`, `expires_at = now + 7d`. 이미 다른 요청이 갱신했으면 0행 갱신(성공으로 본다) |
+| 사후 조건 | `last_seen_at = now`, `expires_at = now + 7d`. 이미 다른 요청이 갱신했으면 0행 갱신(성공으로 본다). 갱신 대상 응답은 갱신 결과와 무관하게 같은 토큰으로 `Set-Cookie`(`Max-Age` 갱신)를 낸다 |
 | 접근 테이블 | `session` W |
 
 ```mermaid
@@ -759,7 +758,7 @@ flowchart TD
 | 목적 | 현재 행위자 정보를 돌려준다. 익명 세션은 ID-01 이 먼저 발급한다 |
 | 트리거 | `GET /api/me` |
 | 사전 조건 | `SessionGuard` 가 `Actor` 를 만든 상태(없으면 ID-01 후 진행) |
-| 사후 조건 | `MeView = { kind, userId?, displayName, isAdmin, locale? }`. 응답 `Me`(03 §4.3)의 `writeLocked` 는 **라우트 조립부**가 `guestbook.GetWriteLockState`(F11 GB-11)를 호출해 덧붙인다 — identity 는 guestbook 테이블을 읽지 않는다 |
+| 사후 조건 | `MeView = { kind, userId?: string, displayName, isAdmin, locale? }`(`userId` 는 `UserId.value` 문자열). 응답 `Me`(03 §4.3)의 `writeLocked` 는 **응답 처리기 층**(`apps/api` 의 `handleGetMe`)이 직렬화할 때 덧붙인다 — S3 전까지 `false` 고정이고 S3 가 `guestbook.GetWriteLockState`(F11 GB-11)를 호출하도록 바꾼다. identity 는 guestbook 테이블을 읽지 않는다 |
 | 접근 테이블 | 가드가 읽은 `Actor` 를 쓰므로 **추가 조회 없음**(표시 이름은 `Actor`/`UserAccount` 에 이미 있음) |
 
 ```mermaid
@@ -797,7 +796,7 @@ sequenceDiagram
     G->>M: execute(actor)
     M->>M: kind · displayName · isAdmin 구성
     M-->>G: ok(MeView)
-    G-->>B: 200 { me } (+ Set-Cookie 신규 발급 시)
+    G-->>B: 200 { me } (+ Set-Cookie 신규 발급 시·갱신 대상 응답)
 ```
 
 ```mermaid

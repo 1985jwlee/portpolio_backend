@@ -9,13 +9,13 @@ import {
 	SecretString,
 } from "@pf/config";
 import { EXIT_CODES, exitCodeOf } from "@pf/infra";
-import { ConfigError } from "@pf/kernel";
+import { ConfigError, TransientError } from "@pf/kernel";
 import { ApiRoot } from "../src/compose/root.ts";
 import { apiSchema } from "../src/config.ts";
 
 const URL_WITH_SECRET = "postgres://u:SENTINEL-PW@127.0.0.1:1/none";
 
-function makeRoot() {
+function makeRoot(sessionTtlDays = 7) {
 	const lines: Record<string, unknown>[] = [];
 	let counter = 0;
 	const root = new ApiRoot({
@@ -25,6 +25,9 @@ function makeRoot() {
 			DATABASE_URL: new SecretString(URL_WITH_SECRET),
 			API_PORT: 0,
 			DRAIN_DELAY_MS: 0,
+			SESSION_COOKIE_NAME: "sid",
+			COOKIE_SECURE: false,
+			SESSION_TTL_DAYS: sessionTtlDays,
 		},
 		clock: { now: () => new Date("2026-11-26T00:00:00.000Z") },
 		ids: {
@@ -129,6 +132,26 @@ describe("오류 응답", () => {
 		});
 		expect(lines[0]).toHaveProperty(["err.stack"]);
 	});
+
+	test("R2 분류된 오류는 표의 상태·코드이고 본문에 오류 내용이 없다", async () => {
+		const { root, handle, lines } = makeRoot();
+		root.app.get("/transient", () => {
+			throw new TransientError({ message: "SENTINEL-DETAIL" });
+		});
+		const response = await handle("/transient");
+		expect(response.status).toBe(503);
+		const body = (await response.json()) as {
+			error: { code: string; message: string; traceId: string };
+		};
+		expect(body.error).toMatchObject({
+			code: "unavailable",
+			message: "Service Unavailable",
+		});
+		expect(response.headers.get("X-Trace-Id")).toBe(body.error.traceId);
+		expect(JSON.stringify(body)).not.toContain("SENTINEL-DETAIL");
+		// 종료 로그가 err.* 를 싣는다.
+		expect(lines.some((line) => "err.kind" in line)).toBe(true);
+	});
 });
 
 describe("설정", () => {
@@ -156,9 +179,104 @@ describe("설정", () => {
 			expect(exitCodeFor(loaded.error)).toBe(EXIT_CODES.CONFIG);
 		}
 	});
+
+	test("운영에서 개발 쿠키 값(sid·COOKIE_SECURE=false)이면 production_cookie_secure 위반이고 종료 코드는 78 이다", () => {
+		const loaded = loadConfig(
+			apiSchema,
+			env({
+				DATABASE_URL: "postgres://u:p@h:5432/db",
+				APP_ENV: "production",
+				SESSION_COOKIE_NAME: "sid",
+				COOKIE_SECURE: "false",
+			}),
+		);
+		expect(loaded.ok).toBe(false);
+		if (!loaded.ok) {
+			expect(loaded.error).toBeInstanceOf(ConfigError);
+			expect(loaded.error.details).toMatchObject({
+				violations: ["production_cookie_secure"],
+			});
+			expect(exitCodeFor(loaded.error)).toBe(EXIT_CODES.CONFIG);
+		}
+	});
+
+	test("개발에서는 같은 개발 쿠키 값(sid·COOKIE_SECURE=false)이 통과한다", () => {
+		const loaded = loadConfig(
+			apiSchema,
+			env({
+				DATABASE_URL: "postgres://u:p@h:5432/db",
+				APP_ENV: "development",
+				SESSION_COOKIE_NAME: "sid",
+				COOKIE_SECURE: "false",
+			}),
+		);
+		expect(loaded.ok).toBe(true);
+	});
+
+	test("운영에서 기본 쿠키 값(__Host-sid·COOKIE_SECURE=true)은 설정이 통과한다", () => {
+		const loaded = loadConfig(
+			apiSchema,
+			env({
+				DATABASE_URL: "postgres://u:p@h:5432/db",
+				APP_ENV: "production",
+				SESSION_COOKIE_NAME: "__Host-sid",
+				COOKIE_SECURE: "true",
+			}),
+		);
+		expect(loaded.ok).toBe(true);
+	});
+
+	test("운영에서 __Host- 접두가 없으면(sid·COOKIE_SECURE=true) production_cookie_secure 위반이다", () => {
+		const loaded = loadConfig(
+			apiSchema,
+			env({
+				DATABASE_URL: "postgres://u:p@h:5432/db",
+				APP_ENV: "production",
+				SESSION_COOKIE_NAME: "sid",
+				COOKIE_SECURE: "true",
+			}),
+		);
+		expect(loaded.ok).toBe(false);
+		if (!loaded.ok) {
+			expect(loaded.error.details).toMatchObject({
+				violations: ["production_cookie_secure"],
+			});
+		}
+	});
+
+	test("운영에서 Secure 가 꺼진 __Host- 쿠키(__Host-sid·COOKIE_SECURE=false)이면 production_cookie_secure 위반이다", () => {
+		const loaded = loadConfig(
+			apiSchema,
+			env({
+				DATABASE_URL: "postgres://u:p@h:5432/db",
+				APP_ENV: "production",
+				SESSION_COOKIE_NAME: "__Host-sid",
+				COOKIE_SECURE: "false",
+			}),
+		);
+		expect(loaded.ok).toBe(false);
+		if (!loaded.ok) {
+			expect(loaded.error.details).toMatchObject({
+				violations: ["production_cookie_secure"],
+			});
+		}
+	});
 });
 
 describe("ApiRoot 기동 실패", () => {
+	test("R1 세션 수명 설정이 틀리면 DB 를 열기 전에 종료 코드 78 로 멈춘다", async () => {
+		const { root, lines } = makeRoot(0);
+		const thrown = await root.start().catch((error: unknown) => error);
+		expect(exitCodeOf(thrown)).toBe(EXIT_CODES.CONFIG);
+		// dbPool(phase 10)은 시작조차 하지 않았다 — 설정 검사(phase 5)가 먼저 막았다.
+		const started = lines
+			.filter((line) => line.msg === "component start")
+			.map((line) => line.component);
+		expect(started).toContain("identitySettings");
+		expect(started).not.toContain("dbPool");
+		expect(() => root.port).toThrow();
+	});
+
 	test("닿지 않는 DB 면 종료 코드 69 로 기동이 멈추고 포트를 열지 않는다", async () => {
 		const { root, lines } = makeRoot();
 		const thrown = await root.start().catch((error: unknown) => error);

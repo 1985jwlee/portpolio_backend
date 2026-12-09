@@ -129,7 +129,7 @@ S0 의 측정·결정은 아래를 뺀 전부 끝났다(G2~G5·G7 ①②·G10·G
 | # | 준비 | 담당 | 근거 |
 |---|---|---|---|
 | P1 | **GitHub OAuth 앱 등록(개발용)** — callback `http://localhost:8080/api/auth/github/callback`, `GITHUB_CLIENT_ID/SECRET` 을 `.env` 에 둔다(운영용 앱은 S8 에서 별도). S2-3 시작 전까지 | 사용자 | 02 §6, 명세 체크리스트 |
-| P2 | **설정 키 추가** — 지금 api 스키마는 `DATABASE_URL`·`API_PORT` 뿐이다. `PUBLIC_ORIGIN`·`SESSION_COOKIE_NAME`·`SESSION_TTL_DAYS`·`GITHUB_CLIENT_ID/SECRET`·`GITHUB_REDIRECT_URI`·`OAUTH_STATE_SECRET`(32B 이상, 비밀)·`ADMIN_GITHUB_IDS`(숫자 ID) | S2-1·S2-3·S2-4 가 각자 | 01 §8 |
+| P2 | **설정 키 추가** — api 스키마는 `DATABASE_URL`·`API_PORT` 에 더해 S2-2 가 `SESSION_COOKIE_NAME`·`COOKIE_SECURE`·`SESSION_TTL_DAYS` 를 가진다(`apps/api/src/config.ts`) — 나머지 키는 아직 없다. `PUBLIC_ORIGIN`·`SESSION_COOKIE_NAME`·`SESSION_TTL_DAYS`·`GITHUB_CLIENT_ID/SECRET`·`GITHUB_REDIRECT_URI`·`OAUTH_STATE_SECRET`(32B 이상, 비밀)·`ADMIN_GITHUB_IDS`(숫자 ID) | S2-1·S2-3·S2-4 가 각자 | 01 §8 |
 | P3 | **TD-6 이월분** — B3 어댑터 스키마 객체 대조, `port-kinds.json`·`cqrs-exceptions.json` 형식 확정(실제 모듈이 처음 쓴다), B6 조립 경로 모호점 | S2-1 | [tech-debt TD-6](../domains/tech-debt.md), DV-005 |
 | P4 | **분류 맵 등록** — `identity.session`·`user_account`·`request_key` 의 컬럼 등급을 `classification.ts` 에 먼저 올린다(없으면 `check:classification` 이 실패) **(2026-11-30 올림 — 판정은 S2-1 `schema.ts` 부터)** | S2-1 | S1-13, ADR-026 |
 | P5 | **PR 흐름 시작** — S2 부터는 `feat/…` 브랜치 → PR → squash. 첫 PR 에서 `migration-immutable`(PR 전용)이 처음 돈다 | 사용자 | 09 §4, TD-4 |

@@ -31,6 +31,10 @@ export class ApiHarness extends DbHarness {
 			// 0 이면 운영체제가 빈 포트를 고른다 — 병렬 시험과 충돌하지 않는다.
 			API_PORT: 0,
 			DRAIN_DELAY_MS: 0,
+			// 운영 값 — 개발 값(sid·비Secure)은 단위 시험과 가드 스위트가 덮는다.
+			SESSION_COOKIE_NAME: "__Host-sid",
+			COOKIE_SECURE: true,
+			SESSION_TTL_DAYS: 7,
 		};
 		this.#root = new ApiRoot({
 			config,

@@ -20,7 +20,7 @@
 | 쿠키 이름 | 운영 `__Host-sid`, 개발 `sid` (`SESSION_COOKIE_NAME`; `__Host-` 는 `Secure`·`Path=/`·`Domain` 없음을 요구하므로 http 로컬에서는 쓰지 않는다) |
 | 쿠키 속성 | `HttpOnly`, `Secure`(운영), `SameSite=Lax`, `Path=/`, `Max-Age=7일` |
 | 토큰 | 32바이트 난수(CSPRNG), base64url. DB 에는 `token_hash`(SHA-256) 유일 |
-| 수명 | 만료 = `last_seen_at + 7일`. `last_seen_at` 은 **1시간에 한 번만** 갱신(쓰기 폭주 방지). 만료 후 정리 잡(ID-10)이 익명화·삭제(보관 정책 7일) |
+| 수명 | 만료 = `last_seen_at + 7일`. `last_seen_at` 은 **1시간에 한 번만** 갱신(쓰기 폭주 방지). 갱신 대상 응답은 같은 토큰으로 쿠키 `Max-Age` 도 다시 내린다(갱신 결과와 무관 — `apps/api/src/compose/guards.ts` `#renewedCookie`). 만료 후 정리 잡(ID-10)이 익명화·삭제(보관 정책 7일) |
 | 종류 | 익명(`user_id` NULL) / 로그인(`user_id` 있음) — 같은 표 |
 | 회전 | 로그인 시 **새 세션을 발급**하고 이전 익명 세션은 **즉시 만료 처리**(`expires_at = now`, 세션 고정 방지). 이전 익명 글의 귀속은 하지 않는다(ADR-008 기본값) |
 | 폐기 | 로그아웃·회전·관리자 즉시 폐기 = 행을 **지우지 않고 `expires_at = now` 로 즉시 만료 처리** + 쿠키 만료. 실제 삭제와 익명화(`entry.author_session_id` NULL, `reaction.actor_key` 교체, `my_reaction` 삭제)는 정리 잡 ID-10 한 경로만 지난다 |
