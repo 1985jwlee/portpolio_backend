@@ -11,40 +11,35 @@ import type { Session } from "../domain/session.ts";
 import type { UserAccount } from "../domain/user-account.ts";
 
 export class ActorFactory {
-	build(
-		_session: Session,
-		_user: UserAccount | null,
-		_isAdmin: boolean,
-	): Actor {
+	build(session: Session, user: UserAccount | null, isAdmin: boolean): Actor {
 		// 직접 작성(H): 토큰 절약으로 간단한 코드 작성은 수기로 한다.
-		if (_user === null) {
+		if (user === null) {
 			const anon = new AnonymousActor({
-				actorKey: ActorKey.forSession(_session.id),
-				sessionId: _session.id,
+				actorKey: ActorKey.forSession(session.id),
+				sessionId: session.id,
 			});
 			return anon;
 		}
 
-		// AI 수정: `if(_isAdmin){` 를 biome 포맷에 맞춰 `if (_isAdmin) {` 로 정리했다(동작 변경 없음).
-		if (_isAdmin) {
+		// AI 수정: `if(isAdmin){` 를 biome 포맷에 맞춰 `if (isAdmin) {` 로 정리했다(동작 변경 없음).
+		if (isAdmin) {
 			const admin = new AdminActor({
-				actorKey: ActorKey.forUser(_user.id),
-				sessionId: _session.id,
-				userId: _user.id,
-				githubId: _user.githubId,
-				displayName: _user.displayName,
+				actorKey: ActorKey.forUser(user.id),
+				sessionId: session.id,
+				userId: user.id,
+				githubId: user.githubId,
+				displayName: user.displayName,
 			});
 			return admin;
 		}
 
-		const user = new UserActor({
-			actorKey: ActorKey.forUser(_user.id),
-			sessionId: _session.id,
-			userId: _user.id,
-			githubId: _user.githubId,
-			displayName: _user.displayName,
+		return new UserActor({
+			actorKey: ActorKey.forUser(user.id),
+			sessionId: session.id,
+			userId: user.id,
+			githubId: user.githubId,
+			displayName: user.displayName,
 		});
-		return user;
 		// 직접 작성 끝
 	}
 }
