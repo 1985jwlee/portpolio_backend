@@ -15,6 +15,12 @@ import { ActorFactory } from "../../src/service/actor-factory";
 import { AdminPolicy } from "../../src/service/admin-policy";
 import { tokenHashOf } from "../support/builders";
 
+// 직접 작성(H): 날짜 데이터를 테스트하기 쉽게 한곳에서 처리하고, 각 항목에서 입력하지 않도록 한다.
+const createdAt = new Date(Date.UTC(2026, 11, 3, 15, 46, 40));
+const expiresAt = new Date(Date.UTC(2026, 11, 3, 16, 46, 40));
+const lastSeenAt = new Date(Date.UTC(2026, 11, 3, 15, 56, 40));
+const lastLoginAt = new Date(Date.UTC(2026, 11, 8, 15, 46, 40));
+
 const actorfactory = new ActorFactory();
 const userid = UserId.of("b");
 const userid_other = UserId.of("c");
@@ -23,17 +29,17 @@ const useractor = actorfactory.build(
 		id: SessionId.of("abc"),
 		userId: userid,
 		tokenHash: tokenHashOf(1000),
-		createdAt: new Date(2026, 12, 3, 15, 46, 40),
-		expiresAt: new Date(2026, 12, 3, 16, 46, 40),
-		lastSeenAt: new Date(2026, 12, 3, 15, 56, 40),
+		createdAt: createdAt,
+		expiresAt: expiresAt,
+		lastSeenAt: lastSeenAt,
 	}),
 	UserAccount.of({
 		id: userid,
 		githubId: Result.unwrapOrThrow(GithubId.from(42n)),
 		login: "login",
 		displayName: Result.unwrapOrThrow(DisplayName.create("옥토캣")),
-		createdAt: new Date(2026, 12, 3, 15, 46, 40),
-		lastLoginAt: new Date(2026, 12, 8, 15, 46, 40),
+		createdAt,
+		lastLoginAt,
 	}),
 	false,
 );
@@ -42,17 +48,17 @@ const useractor_other = actorfactory.build(
 		id: SessionId.of("abc"),
 		userId: userid_other,
 		tokenHash: tokenHashOf(1000),
-		createdAt: new Date(2026, 12, 3, 15, 46, 40),
-		expiresAt: new Date(2026, 12, 3, 16, 46, 40),
-		lastSeenAt: new Date(2026, 12, 3, 15, 56, 40),
+		createdAt,
+		expiresAt,
+		lastSeenAt,
 	}),
 	UserAccount.of({
 		id: userid_other,
 		githubId: Result.unwrapOrThrow(GithubId.from(42n)),
 		login: "login",
 		displayName: Result.unwrapOrThrow(DisplayName.create("옥토캣")),
-		createdAt: new Date(2026, 12, 3, 15, 46, 40),
-		lastLoginAt: new Date(2026, 12, 8, 15, 46, 40),
+		createdAt,
+		lastLoginAt,
 	}),
 	false,
 );
@@ -62,17 +68,17 @@ const adminacor = actorfactory.build(
 		id: SessionId.of("abc"),
 		userId: userid,
 		tokenHash: tokenHashOf(1000),
-		createdAt: new Date(2026, 12, 3, 15, 46, 40),
-		expiresAt: new Date(2026, 12, 3, 16, 46, 40),
-		lastSeenAt: new Date(2026, 12, 3, 15, 56, 40),
+		createdAt,
+		expiresAt,
+		lastSeenAt,
 	}),
 	UserAccount.of({
 		id: userid,
 		githubId: Result.unwrapOrThrow(GithubId.from(42n)),
 		login: "login",
 		displayName: Result.unwrapOrThrow(DisplayName.create("옥토캣")),
-		createdAt: new Date(2026, 12, 3, 15, 46, 40),
-		lastLoginAt: new Date(2026, 12, 8, 15, 46, 40),
+		createdAt,
+		lastLoginAt,
 	}),
 	true,
 );
@@ -81,13 +87,15 @@ const anonymous = actorfactory.build(
 		id: SessionId.of("abc"),
 		userId: userid,
 		tokenHash: tokenHashOf(1000),
-		createdAt: new Date(2026, 12, 3, 15, 46, 40),
-		expiresAt: new Date(2026, 12, 3, 16, 46, 40),
-		lastSeenAt: new Date(2026, 12, 3, 15, 56, 40),
+		createdAt,
+		expiresAt,
+		lastSeenAt,
 	}),
 	null,
 	false,
 );
+// 직접 작성 끝
+
 const hash = new Set<bigint>();
 hash.add(5n);
 const adminpolicy = new AdminPolicy(hash);

@@ -26,14 +26,21 @@ const user = userOf({
 	login: "abcd",
 	githubId: Result.unwrapOrThrow(GithubId.from(42n)),
 });
+
+// 직접 작성(H): 날짜 데이터를 테스트하기 쉽게 한곳에서 처리하고, 각 항목에서 입력하지 않도록 한다.
+const createdAt = new Date(Date.UTC(2026, 11, 3, 15, 46, 40));
+const expiresAt = new Date(Date.UTC(2026, 11, 3, 16, 46, 40));
+const lastSeenAt = new Date(Date.UTC(2026, 11, 3, 15, 56, 40));
+
 const session = sessionOf({
 	id: sessionId,
 	userId: user.id,
-	createdAt: new Date(2026, 12, 3, 15, 46, 40),
-	expiresAt: new Date(2026, 12, 3, 16, 46, 40),
-	lastSeenAt: new Date(2026, 12, 3, 15, 56, 40),
+	createdAt,
+	expiresAt,
+	lastSeenAt,
 	tokenHash: tokenHashOf(1000),
 });
+// 직접 작성 끝
 
 describe("Actor Factory build", () => {
 	test("익명 액터 생성", () => {
