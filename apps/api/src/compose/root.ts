@@ -1,5 +1,5 @@
 // ApiRoot — api 의 조립 루트(F16 §9.3). 컴포넌트를 phase 로 늘어놓기만 하고 시작·정지 골격은 CompositionRoot 가 갖는다.
-// phase: config(0) → dbPool(10) → modules(30) → http(40) → readiness(50). MigrationCheck 는 등록하지 않는다(DV-027).
+// phase: config(0) → identitySettings(5) → dbPool(10) → modules(30) → http(40) → readiness(50). MigrationCheck 는 등록하지 않는다(DV-027).
 import { summarize } from "@pf/config";
 import { ping } from "@pf/db";
 import {
@@ -21,6 +21,12 @@ import {
 } from "@pf/observability";
 import pkg from "../../package.json" with { type: "json" };
 import type { ApiConfig } from "../config.ts";
+import {
+	composeIdentity,
+	type IdentityComposition,
+	type IdentitySettings,
+	identitySettings,
+} from "./identity-routes.ts";
 import { type ApiPorts, createApiPorts } from "./ports.ts";
 import { createApiApp, errorResponse } from "./routes.ts";
 
@@ -46,6 +52,8 @@ export class ApiRoot extends CompositionRoot {
 	/** 시험이 라우트를 더해 오류 경로를 밟을 수 있게 연다. */
 	readonly app: ReturnType<typeof createApiApp>;
 	#ports: ApiPorts | undefined;
+	#identitySettings: IdentitySettings | undefined;
+	#identity: IdentityComposition | undefined;
 
 	constructor(options: ApiRootOptions) {
 		const context = new LogContext();
@@ -84,6 +92,13 @@ export class ApiRoot extends CompositionRoot {
 			health: this.health,
 			requests: this.#requests,
 			traceId: () => context.current().traceId ?? options.ids.next(),
+			// 라우트는 생성자에서 등록하고 deps 만 늦게 꺼낸다 — 첫 handle 뒤에 붙인 경로는 찾지 못한다(Elysia 1.4.30).
+			identity: () => {
+				if (this.#identity === undefined) {
+					throw new Error("ApiRoot 가 아직 시작되지 않았다");
+				}
+				return this.#identity.routes;
+			},
 		});
 		this.#http = new HttpServerComponent({
 			port: options.config.API_PORT,
@@ -109,10 +124,26 @@ export class ApiRoot extends CompositionRoot {
 		return this.#ports;
 	}
 
+	#settings(): IdentitySettings {
+		if (this.#identitySettings === undefined) {
+			throw new Error("identitySettings 단계가 시작되지 않았다");
+		}
+		return this.#identitySettings;
+	}
+
 	protected override build(): readonly Component[] {
 		const { config, clock, ids, faults } = this.#options;
 		return [
 			new ConfigComponent(this.log, summarize(config)),
+			{
+				// DB 보다 먼저 설정을 검사해 잘못이면 DB 없이 종료 코드 78 로 멈춘다.
+				name: "identitySettings",
+				phase: 5,
+				start: async () => {
+					this.#identitySettings = identitySettings(config);
+				},
+				stop: async () => undefined,
+			},
 			this.dbPool,
 			{
 				name: "modules",
@@ -123,6 +154,14 @@ export class ApiRoot extends CompositionRoot {
 						clock,
 						ids,
 						faults,
+						log: this.log,
+					});
+					this.#identity = composeIdentity({
+						settings: this.#settings(),
+						uow: this.#ports.uow,
+						sessions: this.#ports.sessions,
+						clock,
+						ids,
 						log: this.log,
 					});
 				},

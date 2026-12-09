@@ -3,7 +3,10 @@
 	"private": true,
 	"type": "module",
 	"exports": {
-		".": "./src/index.ts"
+		".": "./src/index.ts",
+		"./adapter/postgres/session-repository": "./src/adapter/postgres/session-repository.ts",
+		"./adapter/crypto/sha256-token-hasher": "./src/adapter/crypto/sha256-token-hasher.ts",
+		"./adapter/crypto/node-token-generator": "./src/adapter/crypto/node-token-generator.ts"
 	},
 	"dependencies": {
 		"@pf/db": "workspace:*",
