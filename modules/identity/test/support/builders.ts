@@ -18,6 +18,26 @@ export const USER_UUID = "01900000-0000-7000-8000-0000000000aa";
 
 export const at = (offsetMs: number): Date => new Date(T0.getTime() + offsetMs);
 
+/**
+ * 액터 픽스처용 고정 날짜(2026-12, UTC) — `new Date(y, m, …)` 는 월이 0 기반이고 시간대를 타서 쓰지 않는다.
+ * 선후 관계: createdAt < lastSeenAt(+10분) < expiresAt(+1시간), createdAt < lastLoginAt(+5일).
+ * `Date` 는 가변이라 상수로 내보내면 시험 파일들이 한 인스턴스를 공유하고, 한 곳의 `setTime` 이 모두를 바꾼다.
+ * 그래서 호출마다 새 인스턴스를 만든다(파일마다 한 번 호출해 자기 값을 갖는다).
+ */
+export function fixtureDates(): {
+	createdAt: Date;
+	expiresAt: Date;
+	lastSeenAt: Date;
+	lastLoginAt: Date;
+} {
+	return {
+		createdAt: new Date(Date.UTC(2026, 11, 3, 15, 46, 40)),
+		expiresAt: new Date(Date.UTC(2026, 11, 3, 16, 46, 40)),
+		lastSeenAt: new Date(Date.UTC(2026, 11, 3, 15, 56, 40)),
+		lastLoginAt: new Date(Date.UTC(2026, 11, 8, 15, 46, 40)),
+	};
+}
+
 /** 같은 바이트로 채운 32바이트 해시. fill 이 다르면 해시가 다르다. */
 export function tokenHashOf(fill: number): TokenHash {
 	return Result.unwrapOrThrow(TokenHash.from(new Uint8Array(32).fill(fill)));

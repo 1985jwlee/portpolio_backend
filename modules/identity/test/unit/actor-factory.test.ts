@@ -7,6 +7,8 @@ import { SessionId } from "../../src/domain/session-id";
 import { UserId } from "../../src/domain/user-id";
 import { ActorFactory } from "../../src/service/actor-factory";
 import {
+	// AI 수정: 날짜 상수를 `support/builders.ts` 로 옮기면서 아래 `fixtureDates` 를 import 에 더했다.
+	fixtureDates,
 	SESSION_UUID,
 	sessionOf,
 	tokenHashOf,
@@ -26,12 +28,18 @@ const user = userOf({
 	login: "abcd",
 	githubId: Result.unwrapOrThrow(GithubId.from(42n)),
 });
+
+// AI 수정: 아래 날짜 정의 구간은 별도 H 시작 마커 없이 바깥 H 블록(「시험 공용 값」으로 시작)에 속한다 — H 블록을 중첩하면 짝을 평면으로 읽는 도구가 시험 본문을 H 밖으로 읽기 때문이다(리뷰 지적). 바로 아래 한 줄의 설명 문장은 사용자 작성(H)이고 그대로 뒀다.
+// 날짜 데이터를 테스트하기 쉽게 한곳에서 처리하고, 각 항목에서 입력하지 않도록 한다.
+// AI 수정: 날짜 값의 정의를 `support/builders.ts` 의 `fixtureDates()` 로 옮겼다(두 시험 파일이 같이 쓰고, 호출마다 새 `Date` 라 파일 간 공유가 없다). 값도 바꿨다 — 원래 `new Date(2026, 12, 3, …)` 는 월 인덱스 12(0 기반)라 2027-01-03 이었고 `TZ` 를 지정하면 UTC 시각도 달랐다(`bun test` 는 지정이 없으면 UTC). 지금은 `Date.UTC(2026, 11, …)` 로 시간대와 무관한 2026-12-03 이다. 아래 `sessionOf` 가 쓰는 이름은 유지했다. `sessionOf` 인자에서 `new Date(...)` 를 이 이름들로 바꾼 치환은 사용자 작성(H)이고, AI 는 이 정의 줄만 바꿨다.
+const { createdAt, expiresAt, lastSeenAt } = fixtureDates();
+
 const session = sessionOf({
 	id: sessionId,
 	userId: user.id,
-	createdAt: new Date(2026, 12, 3, 15, 46, 40),
-	expiresAt: new Date(2026, 12, 3, 16, 46, 40),
-	lastSeenAt: new Date(2026, 12, 3, 15, 56, 40),
+	createdAt,
+	expiresAt,
+	lastSeenAt,
 	tokenHash: tokenHashOf(1000),
 });
 

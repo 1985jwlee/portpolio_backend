@@ -13,7 +13,12 @@ import { SessionId } from "../../src/domain/session-id";
 import { UserId } from "../../src/domain/user-id";
 import { ActorFactory } from "../../src/service/actor-factory";
 import { AdminPolicy } from "../../src/service/admin-policy";
-import { tokenHashOf } from "../support/builders";
+import { fixtureDates, tokenHashOf } from "../support/builders";
+
+// 직접 작성(H): 날짜 데이터를 테스트하기 쉽게 한곳에서 처리하고, 각 항목에서 입력하지 않도록 한다.
+// AI 수정: 이 블록은 날짜 상수뿐 아니라 아래 액터 픽스처(actorfactory~anonymous)까지 덮는다. 이유 줄이 상수만 말해 블록 범위와 어긋나서 아래 한 줄을 덧붙인다(리뷰 지적). 날짜 상수와 액터 픽스처: 시험 공용 값이라 각 항목에 날짜·액터 생성을 되풀이해 적지 않는다.
+// AI 수정: 날짜 값의 정의를 `support/builders.ts` 의 `fixtureDates()` 로 옮겼다(두 시험 파일이 같이 쓰고, 호출마다 새 `Date` 라 파일 간 공유가 없다). 값도 바꿨다 — 원래 `new Date(2026, 12, 3, …)` 는 월 인덱스 12(0 기반)라 2027-01-03 이었고 `TZ` 를 지정하면 UTC 시각도 달랐다(`bun test` 는 지정이 없으면 UTC). 지금은 `Date.UTC(2026, 11, …)` 로 시간대와 무관한 2026-12-03·08 이다. 아래 픽스처가 쓰는 이름(`createdAt` 등)은 유지했다. 아래 픽스처에서 `new Date(...)` 를 이 이름들로 바꾼 치환은 사용자 작성(H)이고, AI 는 이 정의 줄과 첫 Session 픽스처의 단축 표기만 바꿨다.
+const { createdAt, expiresAt, lastSeenAt, lastLoginAt } = fixtureDates();
 
 const actorfactory = new ActorFactory();
 const userid = UserId.of("b");
@@ -23,17 +28,18 @@ const useractor = actorfactory.build(
 		id: SessionId.of("abc"),
 		userId: userid,
 		tokenHash: tokenHashOf(1000),
-		createdAt: new Date(2026, 12, 3, 15, 46, 40),
-		expiresAt: new Date(2026, 12, 3, 16, 46, 40),
-		lastSeenAt: new Date(2026, 12, 3, 15, 56, 40),
+		// AI 수정: 값과 이름이 같은 속성을 단축 표기로 줄였다(아래 다른 픽스처와 같은 모양, 리뷰 지적). 직전 단계의 `createdAt: createdAt` 과 의미가 같다(HEAD 대비 날짜 값 변경은 위 정의 줄의 주석에 적은 그대로).
+		createdAt,
+		expiresAt,
+		lastSeenAt,
 	}),
 	UserAccount.of({
 		id: userid,
 		githubId: Result.unwrapOrThrow(GithubId.from(42n)),
 		login: "login",
 		displayName: Result.unwrapOrThrow(DisplayName.create("옥토캣")),
-		createdAt: new Date(2026, 12, 3, 15, 46, 40),
-		lastLoginAt: new Date(2026, 12, 8, 15, 46, 40),
+		createdAt,
+		lastLoginAt,
 	}),
 	false,
 );
@@ -42,17 +48,17 @@ const useractor_other = actorfactory.build(
 		id: SessionId.of("abc"),
 		userId: userid_other,
 		tokenHash: tokenHashOf(1000),
-		createdAt: new Date(2026, 12, 3, 15, 46, 40),
-		expiresAt: new Date(2026, 12, 3, 16, 46, 40),
-		lastSeenAt: new Date(2026, 12, 3, 15, 56, 40),
+		createdAt,
+		expiresAt,
+		lastSeenAt,
 	}),
 	UserAccount.of({
 		id: userid_other,
 		githubId: Result.unwrapOrThrow(GithubId.from(42n)),
 		login: "login",
 		displayName: Result.unwrapOrThrow(DisplayName.create("옥토캣")),
-		createdAt: new Date(2026, 12, 3, 15, 46, 40),
-		lastLoginAt: new Date(2026, 12, 8, 15, 46, 40),
+		createdAt,
+		lastLoginAt,
 	}),
 	false,
 );
@@ -62,17 +68,17 @@ const adminacor = actorfactory.build(
 		id: SessionId.of("abc"),
 		userId: userid,
 		tokenHash: tokenHashOf(1000),
-		createdAt: new Date(2026, 12, 3, 15, 46, 40),
-		expiresAt: new Date(2026, 12, 3, 16, 46, 40),
-		lastSeenAt: new Date(2026, 12, 3, 15, 56, 40),
+		createdAt,
+		expiresAt,
+		lastSeenAt,
 	}),
 	UserAccount.of({
 		id: userid,
 		githubId: Result.unwrapOrThrow(GithubId.from(42n)),
 		login: "login",
 		displayName: Result.unwrapOrThrow(DisplayName.create("옥토캣")),
-		createdAt: new Date(2026, 12, 3, 15, 46, 40),
-		lastLoginAt: new Date(2026, 12, 8, 15, 46, 40),
+		createdAt,
+		lastLoginAt,
 	}),
 	true,
 );
@@ -81,13 +87,15 @@ const anonymous = actorfactory.build(
 		id: SessionId.of("abc"),
 		userId: userid,
 		tokenHash: tokenHashOf(1000),
-		createdAt: new Date(2026, 12, 3, 15, 46, 40),
-		expiresAt: new Date(2026, 12, 3, 16, 46, 40),
-		lastSeenAt: new Date(2026, 12, 3, 15, 56, 40),
+		createdAt,
+		expiresAt,
+		lastSeenAt,
 	}),
 	null,
 	false,
 );
+// 직접 작성 끝
+
 const hash = new Set<bigint>();
 hash.add(5n);
 const adminpolicy = new AdminPolicy(hash);
