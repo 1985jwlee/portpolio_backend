@@ -1,5 +1,5 @@
 // 행위자 — 요청을 보낸 익명 세션 또는 로그인 사용자.
-// 스켈레톤(S2-1): 메서드 본문은 아직 없다. 생성자는 대입만 한다.
+// 관리자 여부와 수정 권한(canEdit)은 클래스가 정한다 — 생성자는 대입만 한다.
 // 직접 작성(H): actor.ts 안의 중복 ActorKey 정의를 지우고 actor-key.ts 의 것을 import 한다.
 // AI 수정: `import { ActorKey }` 를 `import type { ActorKey }` 로 바꿨다(타입으로만 쓰임, biome useImportType — 커밋 e42b513).
 import type { ActorKey } from "./actor-key";
@@ -74,6 +74,9 @@ export class UserActor extends Actor {
 
 	// 직접 작성(H): 익명은 항상 false, 관리자는 숨김(AC 006)만 하고 수정은 못함. 수정은 일반 유저가 본인 계정일때만.
 	override canEdit(authorUserId: UserId): boolean {
+		// AI 수정: 아래 authorUserId.value 가 null 에서 안전한 이유를 적었다(코드는 바꾸지 않음).
+		// 아래 super.canEdit 호출이 인자 null 을 먼저 걸러(기반 canEdit 의 null 가드) false 를 내고, 그 결과를 받는 if (sp === false) 가 반환하므로 .value 에 null 이 닿지 않는다.
+		// 이 순서(super 먼저)를 바꾸거나 기반 가드·if (sp === false) 를 지우면 TypeError 가 나고, 시험 policies.test.ts 의 Actor 타입 canEdit(null) 단언이 그것을 잡는다.
 		const sp = super.canEdit(authorUserId);
 		if (sp === false) return false;
 		if (this.userId.value === authorUserId.value) return true;
