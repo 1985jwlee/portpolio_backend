@@ -193,7 +193,7 @@ describe("세션 발급·갱신", () => {
 		TEST_TIMEOUT_MS,
 	);
 
-	test.todo("S2-2 만료된 쿠키는 새 익명 세션으로 바뀐다");
+	// S2-2 만료된 쿠키 → 새 익명 세션은 apps/api/test/integration/me.test.ts I3 과 가드 스위트가 가드한다.
 });
 
 describe("동시 갱신", () => {

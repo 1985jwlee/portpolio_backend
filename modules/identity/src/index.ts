@@ -19,6 +19,9 @@ export type {
 export type { SessionRepository } from "./port/session-repository";
 export type { TokenGenerator } from "./port/token-generator";
 export type { TokenHasher } from "./port/token-hasher";
+export { ActorFactory } from "./service/actor-factory";
+export { AdminPolicy } from "./service/admin-policy";
+export { AnonymousNamePolicy } from "./service/anonymous-name-policy";
 export { SessionPolicy } from "./service/session-policy";
 export { BeginGithubLogin } from "./usecase/command/begin-github-login";
 export { CompleteGithubLogin } from "./usecase/command/complete-github-login";

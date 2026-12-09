@@ -1,0 +1,120 @@
+// 세션 저장소·UnitOfWork 의 인메모리 가짜 — 시험 지원이다(이름에 .test 없음).
+// apps/*/test 는 @pf/identity 를 임포트할 수 없어(B13) 타입은 조립 함수의 인자에서 끌어오고, 저장된 세션은 usecase 가 만든 객체를 그대로 쥔다.
+// 만료·갱신 판정은 `Session` 메서드(isExpired·needsTouch·touch)에 맡긴다 — 실물 저장소 SQL 과 같은 경계(`<=`)를 쓴다.
+import type { TxContext, UnitOfWork } from "@pf/db";
+import type { AppError, Result } from "@pf/kernel";
+import type { composeIdentity } from "../../src/compose/identity-routes.ts";
+
+type Sessions = Parameters<typeof composeIdentity>[0]["sessions"];
+type Session = Parameters<Sessions["add"]>[1];
+type TokenHash = Parameters<Sessions["findWithUserByTokenHash"]>[0];
+type UserId = NonNullable<Session["userId"]>;
+
+const hashKey = (hash: TokenHash): string =>
+	Buffer.from(hash.toBytes()).toString("hex");
+
+export class InMemorySessions implements Sessions {
+	readonly #byHash = new Map<string, Session>();
+	#gate: Promise<void> | undefined;
+
+	/** 값이 있으면 조회·갱신·저장이 그 오류를 던진다. */
+	lookupError: Error | undefined;
+	touchError: Error | undefined;
+	addError: Error | undefined;
+
+	/** 호출 기록 — 저장소를 부르지 않아야 하는 경로(A8)와 갱신 횟수(A10·A16)를 본다. */
+	lookupCalls = 0;
+	touchCalls = 0;
+	touchCompleted = 0;
+
+	/** 저장된 세션 수. */
+	get size(): number {
+		return this.#byHash.size;
+	}
+
+	async add(_tx: TxContext, session: Session): Promise<void> {
+		if (this.addError !== undefined) {
+			throw this.addError;
+		}
+		this.#byHash.set(hashKey(session.tokenHash), session);
+	}
+
+	async findWithUserByTokenHash(
+		hash: TokenHash,
+	): ReturnType<Sessions["findWithUserByTokenHash"]> {
+		this.lookupCalls += 1;
+		if (this.lookupError !== undefined) {
+			throw this.lookupError;
+		}
+		const session = this.#byHash.get(hashKey(hash));
+		return session === undefined ? null : { session, user: null };
+	}
+
+	async touchIfStale(
+		_tx: TxContext,
+		id: Parameters<Sessions["touchIfStale"]>[1],
+		now: Date,
+		newExpiresAt: Date,
+		intervalMs: number,
+	): Promise<boolean> {
+		this.touchCalls += 1;
+		// 보류 스위치가 켜져 있으면 풀어 줄 때까지 여기서 붙잡는다.
+		await this.#gate;
+		if (this.touchError !== undefined) {
+			throw this.touchError;
+		}
+		const found = [...this.#byHash.entries()].find(
+			([, session]) => session.id.value === id.value,
+		);
+		if (found === undefined) {
+			return false;
+		}
+		const [key, session] = found;
+		if (session.isExpired(now) || !session.needsTouch(now, intervalMs)) {
+			return false;
+		}
+		this.#byHash.set(
+			key,
+			session.touch(now, newExpiresAt.getTime() - now.getTime()),
+		);
+		this.touchCompleted += 1;
+		return true;
+	}
+
+	/** 갱신을 풀어 줄 때까지 붙잡는다. 돌려준 함수를 부르면 풀린다. */
+	holdTouch(): () => void {
+		let release: () => void = () => undefined;
+		this.#gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		return release;
+	}
+
+	/** 지금 저장된 세션을 전부 "사용자 행이 없는 로그인 세션" 으로 바꾼다(orphan). */
+	markOrphans(): void {
+		for (const [key, session] of this.#byHash) {
+			// 프로토타입 체인으로 시각 필드와 메서드는 그대로 쓰고 userId 만 덮는다 — `isAnonymous()` 가 거짓이 된다.
+			const orphan: Session = Object.create(session, {
+				userId: { value: {} as UserId },
+			});
+			this.#byHash.set(key, orphan);
+		}
+	}
+}
+
+/** `run` 이 곧바로 fn 을 부르는 UoW — 트랜잭션은 없다. */
+export class InMemoryUow implements UnitOfWork {
+	/** 값이 있으면 `run` 자체가 그 오류로 거절한다(연결 획득 실패 같은 경우). */
+	runError: Error | undefined;
+
+	async run<T, E extends AppError>(
+		fn: (tx: TxContext) => Promise<Result<T, E>>,
+	) {
+		if (this.runError !== undefined) {
+			throw this.runError;
+		}
+		// 가짜 저장소는 tx 를 읽지 않는다.
+		const tx = { db: null, now: new Date(0) } as unknown as TxContext;
+		return fn(tx);
+	}
+}

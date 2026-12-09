@@ -1,11 +1,19 @@
 // 익명 표시 이름 정책 — 세션 식별자에서 이름을 정한다.
-// 스켈레톤(S2-2): 본문은 아직 없다.
 
-import type { DisplayName } from "../domain/display-name";
+import { Result } from "@pf/kernel";
+import { DisplayName } from "../domain/display-name";
 import type { SessionId } from "../domain/session-id";
 
+const SUFFIX_LENGTH = 4;
+
 export class AnonymousNamePolicy {
-	nameFor(_sessionId: SessionId): DisplayName {
-		throw new Error("not implemented: S2-2 AnonymousNamePolicy.nameFor");
+	/** 같은 세션 id 는 항상 같은 이름이다 — 저장하지 않는 파생값이다. */
+	nameFor(sessionId: SessionId): DisplayName {
+		// 정적 일회 호출만 쓴다 — `new CryptoHasher().update()` 는 service 경로에서 B11-write 위반이다.
+		const digest = Bun.CryptoHasher.hash("sha256", sessionId.value, "hex");
+		// "손님-" + 16진 4자는 항상 DisplayName 규칙(2~20자)을 통과한다.
+		return Result.unwrapOrThrow(
+			DisplayName.create(`손님-${digest.slice(0, SUFFIX_LENGTH)}`),
+		);
 	}
 }
