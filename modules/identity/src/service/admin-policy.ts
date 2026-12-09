@@ -6,12 +6,14 @@ export class AdminPolicy {
 	readonly #adminIds: ReadonlySet<bigint>;
 
 	constructor(adminIds: ReadonlySet<bigint>) {
-		this.#adminIds = adminIds;
+		// 직접 작성(H): 관리자 계정 Set 의 방어적 복사.
+		this.#adminIds = new Set<bigint>(adminIds);
+		// 직접 작성 끝
 	}
 
-	isAdmin(_githubId: GithubId): boolean {
+	isAdmin(githubId: GithubId): boolean {
 		// 직접 작성(H): 관리자 계정의 githubId가 존재하는지를 리턴
-		return this.#adminIds.has(_githubId.value);
+		return this.#adminIds.has(githubId.value);
 		// 직접 작성 끝
 	}
 }

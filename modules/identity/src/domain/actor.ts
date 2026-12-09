@@ -37,8 +37,9 @@ export abstract class Actor {
 	// 직접 작성 끝
 
 	// 직접 작성(H): 익명은 항상 false, 관리자는 숨김(AC 006)만 하고 수정은 못함. 수정은 일반 유저가 본인 계정일때만.
-	canEdit(_authorUserId: UserId | null): boolean {
+	canEdit(authorUserId: UserId | null): boolean {
 		if (this.kind === "anonymous") return false;
+		if (authorUserId === null) return false;
 		if (this.isAdmin) return false;
 		if (this instanceof UserActor) return true;
 		return false;
@@ -72,11 +73,10 @@ export class UserActor extends Actor {
 	}
 
 	// 직접 작성(H): 익명은 항상 false, 관리자는 숨김(AC 006)만 하고 수정은 못함. 수정은 일반 유저가 본인 계정일때만.
-	override canEdit(_authorUserId: UserId | null): boolean {
-		const sp = super.canEdit(_authorUserId);
-		if (_authorUserId === null) return false;
+	override canEdit(authorUserId: UserId): boolean {
+		const sp = super.canEdit(authorUserId);
 		if (sp === false) return false;
-		if (this.userId.value === _authorUserId.value) return true;
+		if (this.userId.value === authorUserId.value) return true;
 		return false;
 	}
 	// 직접 작성 끝

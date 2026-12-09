@@ -2,7 +2,12 @@
 import { describe, expect, test } from "bun:test";
 import { Result } from "@pf/kernel";
 import { GithubId, Session, UserAccount } from "../../src";
-import { AdminActor, AnonymousActor, UserActor } from "../../src/domain/actor";
+import {
+	type Actor,
+	AdminActor,
+	AnonymousActor,
+	UserActor,
+} from "../../src/domain/actor";
 import { DisplayName } from "../../src/domain/display-name";
 import { SessionId } from "../../src/domain/session-id";
 import { UserId } from "../../src/domain/user-id";
@@ -96,16 +101,16 @@ describe("identity service 정책", () => {
 	test.todo(
 		"S2-3 PkceService 는 RFC 7636 부록 B 벡터와 같은 challenge 를 낸다",
 	);
-	// 직접 작성(H):
+	// 직접 작성(H): 테스트 코드는 직접 작성하였다.
 	test("S2-4 AdminPolicy 는 로그인 이름이 같아도 숫자 ID 가 다르면 거절한다", () => {
-		expect(useractor instanceof UserActor).toBe(true);
-		expect(useractor_other instanceof UserActor).toBe(true);
-		if (!(useractor instanceof UserActor)) throw new Error("실패해야한다.");
-		if (!(useractor_other instanceof UserActor))
-			throw new Error("실패해야한다.");
-		expect(useractor.canEdit(useractor.userId)).toBe(true);
-		expect(useractor.canEdit(useractor_other.userId)).toBe(false);
-		expect(useractor.canEdit(null)).toBe(false);
+		const asActor: Actor = useractor;
+		const asOthActor: Actor = useractor_other;
+		expect(asActor instanceof UserActor).toBe(true);
+		expect(asOthActor instanceof UserActor).toBe(true);
+		if (!(asActor instanceof UserActor)) throw new Error("실패해야한다.");
+		if (!(asOthActor instanceof UserActor)) throw new Error("실패해야한다.");
+		expect(asActor.canEdit(asActor.userId)).toBe(true);
+		expect(asActor.canEdit(asOthActor.userId)).toBe(false);
 		expect(adminacor instanceof AdminActor).toBe(true);
 		if (!(adminacor instanceof AdminActor)) throw new Error("실패해야한다.");
 		expect(adminacor.canEdit(adminacor.userId)).toBe(false);
@@ -123,6 +128,16 @@ describe("identity service 정책", () => {
 		// AI 수정: 제목의 조건(로그인 이름은 같고 숫자 ID 만 다름)을 직접 검증하는 단언을 추가했다.
 		// useractor 는 login "login" 이고 githubId 42n 이다. 허용 집합({5n})에 42n 이 없으므로 거절돼야 한다.
 		expect(adminpolicy.isAdmin(Result.unwrapOrThrow(GithubId.from(42n)))).toBe(
+			false,
+		);
+
+		//admin policy 방어적 복사 테스트. set 을 수정하여도 AdminPolicy 에 적용된 Set 은 변경되지 않는다.
+		//5n 은 생성 시 설정되었으므로 true 이고 6n은 이후 추가되었으므로 false 여야한다.
+		hash.add(6n);
+		expect(adminpolicy.isAdmin(Result.unwrapOrThrow(GithubId.from(5n)))).toBe(
+			true,
+		);
+		expect(adminpolicy.isAdmin(Result.unwrapOrThrow(GithubId.from(6n)))).toBe(
 			false,
 		);
 	});
