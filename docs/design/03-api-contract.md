@@ -13,7 +13,7 @@
 | 시각 | ISO 8601 UTC 문자열 |
 | ID | uuid v7 문자열 |
 | 인증 | 쿠키 세션(`__Host-sid`, 개발 `sid`). 익명 세션도 쿠키. **세션 쿠키가 없으면 보호 경로는 `401 unauthenticated`** — 클라이언트는 먼저 `GET /api/me` 로 세션을 확보한다(발급은 이 경로만, [06](06-auth.md) §2) |
-| 쓰기 헤더 | `Idempotency-Key: <uuid>` **필수**(모든 `POST`/`PUT`/`PATCH`/`DELETE`, 로그인·로그아웃 제외) |
+| 쓰기 헤더 | `Idempotency-Key: <uuid>` **필수**(모든 `POST`/`PUT`/`PATCH`/`DELETE`, 로그인·로그아웃 제외). **본문이 없는 쓰기도 `Content-Type: application/json` 을 보내야 한다** — `SchemaGuard` 가 모든 쓰기에서 미디어 타입을 검사하고 아니면 `400 validation_failed` 다(`apps/api/src/compose/guards.ts`) |
 | CSRF | `SameSite=Lax` + `Origin` 검사 + JSON 전용 + `Idempotency-Key` 필수의 조합. 별도 토큰 없음([06](06-auth.md) §4, [10](10-security.md) §3.3) |
 | 추적 | 모든 응답에 `X-Trace-Id`(= `traceId`). 쓰기 응답 본문에도 `traceId` |
 | 속도 제한 | 초과 시 `429` + `Retry-After`. 헤더 `RateLimit-Limit`/`Remaining`/`Reset` 제공(앱 세션 단위 기준). **수치는 §1.1** |
@@ -47,9 +47,11 @@
 |---|---|
 | 상태·코드 | `429` `rate_limited`, `details.retryAfterSeconds` |
 | `Retry-After` | `ceil((1 - 현재 토큰) / 보충 속도[토큰/초])` 초. 추가 창이 막힌 경우 **막힌 버킷들의 최댓값**. 예) `write.entry` 5건을 빠르게 쓴 직후 12초 |
-| `RateLimit-Limit` | 남은 비율이 가장 낮은 버킷의 `capacity` |
-| `RateLimit-Remaining` | 그 버킷의 `floor(토큰)` |
-| `RateLimit-Reset` | 그 버킷이 가득 찰 때까지 `ceil((capacity - 토큰) / 보충 속도)` 초 |
+| `RateLimit-Limit` | **보고 버킷**의 `capacity`. 보고 버킷은 판정 뒤 `floor(토큰) ÷ capacity` 가 가장 낮은 버킷이고, 같으면 `Retry-After` 를 정한(대기가 가장 긴) 버킷, 그래도 같으면 규칙에 먼저 적은 창이다. 그래서 429 는 늘 막힌 버킷을 보고하고 `RateLimit-Remaining` 은 0 이다 |
+| `RateLimit-Remaining` | 보고 버킷의 `floor(토큰)` |
+| `RateLimit-Reset` | 보고 버킷이 가득 찰 때까지 `ceil((capacity - 토큰) / 보충 속도)` 초 |
+
+- **`RateLimit-*` 헤더는 429 응답에만 싣는다.** 통과한 응답에는 싣지 않는다(구현 현황 — `apps/api/src/compose/routes.ts` 의 `rateLimitedResponse`. 편차는 `deviation-log.md`).
 
 **nginx(접속 주소 단위, 메모리 전용 — 주소를 저장하지 않는다)**
 
@@ -95,7 +97,7 @@
 |---|---|
 | `code` | 00 §4.3 표의 코드. 클라이언트 분기는 **`code` 로만** 한다 |
 | `message` | 사람이 읽는 문장. 요청 `Accept-Language`(ko/en)에 맞춤. 클라이언트는 표시용으로만 사용 |
-| `details` | 코드별 구조: `validation_failed` → `fields: [{path, rule}]`, `version_conflict` → `current`, `rate_limited` → `retryAfterSeconds` |
+| `details` | 코드별 구조: `validation_failed` → `fields: [{path, rule}]`(**아직 싣지 않는다** — 지금 `validation_failed` 응답에는 `details` 가 없다. `apps/api/src/compose/routes.ts` 의 `onError` 는 `details` 를 429 의 `retryAfterSeconds` 에만 싣는다), `version_conflict` → `current`, `rate_limited` → `retryAfterSeconds` |
 | 코드 보강 | 00 §4.3 의 코드에 더해(**wire 코드에는 모듈 접두사를 붙이지 않는다**; 내부 클래스 코드 `guestbook.write_locked` 는 응답에서 `write_locked`): `write_locked`(503 + `Retry-After: 60`), **`overloaded`(503 + `Retry-After` 지터 — 과부하 사다리 2·3단계 거절과 핫 키·대기열 상한 초과. 관리자 쓰기 잠금 `write_locked` 와 원인·문구·재시도 간격이 달라 따로 둔다. 클라이언트는 쓰기를 자동 재시도하지 않는다, HC-2 확정 2026-11-06, [18 §6.2](18-hot-cache-and-surge-control.md))**, `entry_hidden`(409, 이미 숨김), `entry_not_hidden`(409), `request_in_progress`(409 + `Retry-After: 1`), `idempotency_key_reuse`(422), `origin_mismatch`(403), `github_unavailable`(502), `github_rejected`(502), `oauth_state_invalid`(400), `oauth_state_expired`(400). 클라이언트 사전 키는 `errors.<code>` ([F15](features/15-web.md)) |
 | 5xx | `message` 는 일반 문구, **내부 정보·스택을 담지 않는다** |
 
@@ -279,19 +281,21 @@ sequenceDiagram
 flowchart TD
     A["요청 도착"] --> N{"nginx limit_req<br/>(IP, 메모리)"}
     N -- "초과" --> R1["429"]
-    N -- "통과" --> C{"쓰기? Origin 일치·JSON?"}
+    N -- "통과" --> C{"쓰기? Origin 일치?"}
     C -- "불일치" --> R2["403 origin_mismatch<br/>(세션 조회 전에 거절)"]
     C -- "일치/읽기" --> S{"세션 쿠키 유효?"}
     S -- "없음/만료" --> S2["401 unauthenticated (GET /api/me 는 익명 세션 발급)"]
     S -- "유효" --> L{"세션 속도 제한(앱)"}
     S2 --> L
     L -- "초과" --> R1
-    L -- "통과" --> V{"스키마·길이 검증"}
+    L -- "통과" --> V{"JSON·멱등 키 검사"}
     V -- "실패" --> R3["400 validation_failed"]
     V -- "통과" --> P{"역할 (관리자/로그인)"}
     P -- "불가" --> R4["403"]
     P -- "가능" --> U["usecase 실행<br/>(본인 여부는 OwnerPolicy 가 usecase 안에서)"]
 ```
+
+본문·쿼리·경로의 스키마 검증은 이 체인 앞, Elysia 라우트 단계에서 일어난다. 그래서 스키마가 틀린 요청은 Origin·세션·속도 제한 가드보다 먼저 `400 validation_failed` 를 받는다(`onError` 가 `VALIDATION`·`PARSE` 를 `ValidationError` 로 바꾼다 — `apps/api/src/compose/routes.ts`). 체인 안의 `V` 마름모는 `Content-Type: application/json` 과 `Idempotency-Key`(UUID) 만 본다(`SchemaGuard`).
 
 ### 7.2 멱등 키 판정
 

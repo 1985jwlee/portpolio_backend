@@ -1,5 +1,5 @@
 // 요청 가드 체인(S2-4·S2-5) — 03 §7.1 · F16 §3.2 · §4.2. 조립 코드라 모듈 구현(@pf/identity)을 임포트할 수 있다(B13).
-// SessionGuard 는 S2-2 구현이고 나머지 가드는 스켈레톤이다(name·order 만 값). /api/me 만 SessionGuard 를 직접 부른다.
+// Origin·Session·RateLimit·Schema 와 체인은 구현이고 Authorization 만 S2-4 스텁이다(name·order 만 값). /api/me 만 SessionGuard 를 직접 부른다.
 import {
 	type Actor,
 	type ActorFactory,
@@ -14,12 +14,17 @@ import {
 } from "@pf/identity";
 import {
 	AppError,
+	ForbiddenError,
+	RateLimitedError,
 	type RateLimiter,
 	type RateRule,
 	Result,
 	UnauthenticatedError,
+	ValidationError,
 } from "@pf/kernel";
 import type { Logger } from "@pf/observability";
+// 값 임포트다 — 이 한 줄이 서버 프로세스의 계약 format(uuid·date-time) 등록을 일으킨다(TD-11 11-1). 지우면 Elysia 기본 검증기가 쓰인다.
+import { isUuid } from "@pf/protocol";
 
 export type RequestContext = {
 	readonly request: Request;
@@ -39,31 +44,70 @@ export interface RequestGuard {
 }
 
 export class GuardChain {
-	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: 스켈레톤 — 본문을 구현하는 행이 이 필드를 쓴다(구현되면 이 주석을 지운다)
 	readonly #guards: readonly RequestGuard[];
 
 	constructor(guards: readonly RequestGuard[]) {
-		this.#guards = guards;
+		// 받은 배열을 바꾸지 않는다 — 호출자가 같은 배열을 다른 체인에 재사용할 수 있다. Array.prototype.sort 는 안정 정렬이다.
+		this.#guards = [...guards].sort((a, b) => a.order - b.order);
 	}
 
-	async run(_ctx: RequestContext): Promise<Result<RequestContext, AppError>> {
-		throw new Error("not implemented: S2-5 GuardChain.run");
+	async run(ctx: RequestContext): Promise<Result<RequestContext, AppError>> {
+		let current = ctx;
+		for (const guard of this.#guards) {
+			const result = await guard.check(current);
+			if (!result.ok) {
+				return result;
+			}
+			current = result.value;
+		}
+		return Result.ok(current);
 	}
+}
+
+const WRITE_METHODS: ReadonlySet<string> = new Set([
+	"POST",
+	"PUT",
+	"PATCH",
+	"DELETE",
+]);
+
+function isWrite(ctx: RequestContext): boolean {
+	return WRITE_METHODS.has(ctx.request.method.toUpperCase());
 }
 
 export class OriginGuard implements RequestGuard {
 	readonly name = "origin";
 	readonly order = 10;
-	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: 스켈레톤 — 본문을 구현하는 행이 이 필드를 쓴다(구현되면 이 주석을 지운다)
 	readonly #publicOrigin: string;
 
 	constructor(publicOrigin: string) {
-		this.#publicOrigin = publicOrigin;
+		// 끝 슬래시·경로·기본 포트 차이를 없애 `URL.origin` 끼리 비교한다.
+		this.#publicOrigin = new URL(publicOrigin).origin;
 	}
 
-	async check(_ctx: RequestContext): Promise<Result<RequestContext, AppError>> {
-		throw new Error("not implemented: S2-5 OriginGuard.check");
+	async check(ctx: RequestContext): Promise<Result<RequestContext, AppError>> {
+		if (!isWrite(ctx)) {
+			return Result.ok(ctx);
+		}
+		// Referer 는 Origin 이 없을 때만 쓴다 — Origin 이 있는데 틀리면 Referer 로 구제하지 않는다.
+		const headers = ctx.request.headers;
+		const claimed = headers.get("origin") ?? headers.get("referer");
+		if (claimed !== null && originOf(claimed) === this.#publicOrigin) {
+			return Result.ok(ctx);
+		}
+		// 헤더 값은 싣지 않는다(F16 §4.6).
+		return Result.err(
+			new ForbiddenError({
+				code: "origin_mismatch",
+				message: "요청 출처가 허용된 출처와 다르다",
+			}),
+		);
 	}
+}
+
+// `Origin: null` 처럼 해석할 수 없는 값은 undefined.
+function originOf(value: string): string | undefined {
+	return URL.canParse(value) ? new URL(value).origin : undefined;
 }
 
 export type SessionMode = "required" | "optional" | "issue";
@@ -211,37 +255,102 @@ export class SessionGuard implements RequestGuard {
 	}
 }
 
+/** 한 경로의 속도 제한 — 규칙 이름이 키의 앞부분이고 창이 여러 개일 수 있다. */
+export type RateLimitRule = {
+	readonly name: string;
+	readonly windows: readonly [RateRule, ...RateRule[]];
+};
+
+/** 거절한 `RateLimitedError.details` 에 싣는 보고서 — `onError` 가 헤더로 바꾼다. */
+export type RateLimitReport = {
+	readonly retryAfterSeconds: number;
+	readonly limit: number;
+	readonly remaining: number;
+	readonly resetSeconds: number;
+};
+
+export function isRateLimitReport(value: unknown): value is RateLimitReport {
+	if (typeof value !== "object" || value === null) {
+		return false;
+	}
+	const fields = ["retryAfterSeconds", "limit", "remaining", "resetSeconds"];
+	return fields.every((field) =>
+		Number.isFinite((value as Record<string, unknown>)[field]),
+	);
+}
+
 export class RateLimitGuard implements RequestGuard {
 	readonly name = "rate-limit";
 	readonly order = 30;
-	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: 스켈레톤 — 본문을 구현하는 행이 이 필드를 쓴다(구현되면 이 주석을 지운다)
 	readonly #limiter: RateLimiter;
-	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: 스켈레톤 — 본문을 구현하는 행이 이 필드를 쓴다(구현되면 이 주석을 지운다)
-	readonly #rule: RateRule | undefined;
+	readonly #rule: RateLimitRule | undefined;
 
-	constructor(limiter: RateLimiter, rule: RateRule | undefined) {
+	constructor(limiter: RateLimiter, rule: RateLimitRule | undefined) {
 		this.#limiter = limiter;
 		this.#rule = rule;
 	}
 
-	async check(_ctx: RequestContext): Promise<Result<RequestContext, AppError>> {
-		throw new Error("not implemented: S2-5 RateLimitGuard.check");
+	async check(ctx: RequestContext): Promise<Result<RequestContext, AppError>> {
+		const rule = this.#rule;
+		if (rule === undefined) {
+			return Result.ok(ctx);
+		}
+		// 행위자는 세션 가드가 채운다 — 없으면 체인 조립 오류다(쓰기 경로는 required 세션 뒤에 둔다).
+		if (ctx.actor === undefined) {
+			throw new Error("rate-limit 가드는 세션 가드 뒤에서만 쓴다");
+		}
+		const key = `${rule.name}:${ctx.actor.actorKey.value}`;
+		// limiter 장애는 어댑터가 허용으로 처리한다(ADR-024) — 여기서 예외를 잡지 않는다.
+		const decision = await this.#limiter.hit(key, ...rule.windows);
+		if (decision.allowed) {
+			return Result.ok(ctx);
+		}
+		const report: RateLimitReport = {
+			retryAfterSeconds: Math.ceil(decision.retryAfterMs / 1000),
+			limit: decision.limit,
+			remaining: decision.remaining,
+			resetSeconds: Math.ceil(decision.resetMs / 1000),
+		};
+		return Result.err(
+			new RateLimitedError({
+				message: "요청이 너무 많다",
+				details: report,
+			}),
+		);
 	}
 }
 
 export class SchemaGuard implements RequestGuard {
 	readonly name = "schema";
 	readonly order = 40;
-	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: 스켈레톤 — 본문을 구현하는 행이 이 필드를 쓴다(구현되면 이 주석을 지운다)
 	readonly #requireIdempotencyKey: boolean;
 
 	constructor(requireIdempotencyKey: boolean) {
 		this.#requireIdempotencyKey = requireIdempotencyKey;
 	}
 
-	async check(_ctx: RequestContext): Promise<Result<RequestContext, AppError>> {
-		throw new Error("not implemented: S2-5 SchemaGuard.check");
+	async check(ctx: RequestContext): Promise<Result<RequestContext, AppError>> {
+		if (!isWrite(ctx)) {
+			return Result.ok(ctx);
+		}
+		const contentType = ctx.request.headers.get("content-type") ?? "";
+		const mediaType = (contentType.split(";")[0] ?? "").trim().toLowerCase();
+		if (mediaType !== "application/json") {
+			return invalid("Content-Type 은 application/json 이어야 한다");
+		}
+		if (!this.#requireIdempotencyKey) {
+			return Result.ok(ctx);
+		}
+		const key = ctx.request.headers.get("idempotency-key");
+		if (key === null || !isUuid(key)) {
+			return invalid("Idempotency-Key 는 UUID 여야 한다");
+		}
+		return Result.ok({ ...ctx, idempotencyKey: key });
 	}
+}
+
+function invalid(message: string): Result<RequestContext, AppError> {
+	return Result.err(new ValidationError({ message }));
 }
 
 export abstract class AuthorizationGuard implements RequestGuard {

@@ -334,7 +334,7 @@ classDiagram
 classDiagram
     class RateLimiter {
         <<interface>>
-        +hit(key, rule) Decision
+        +hit(key, first, ...more) RateDecision
     }
     class PresenceCounter {
         <<interface>>
@@ -506,8 +506,8 @@ classDiagram
 |---|---|---|---|---|---|
 | 10 | `OriginGuard` | `Origin`(없으면 `Referer`), `PUBLIC_ORIGIN` | 통과 | `ForbiddenError(origin_mismatch)` | 변경 메서드(POST·PUT·PATCH·DELETE)만. DB 조회 전에 교차 사이트를 걸러낸다 |
 | 20 | `SessionGuard` | 쿠키 | `ctx.actor` (익명/로그인) | `UnauthenticatedError` | 모드 3종 — `required`: 세션이 없으면 401(쓰기 라우트·private·관리; 쓰기 전에 클라이언트가 `GET /api/me` 로 세션을 받아 둔다), `optional`: 세션이 없으면 `AnonymousActor`(세션 없음, 발급 안 함)로 취급(공개 조회), `issue`: 세션이 없거나 무효면 **익명 세션을 발급**(`GET /api/me` **한 곳**만, 06 §2·F10 ID-01) |
-| 30 | `RateLimitGuard` | `ctx.actor.actorKey`, 라우트 규칙 | 통과 + `RateLimit-*` 헤더 값 | `RateLimitedError(retryAfter)` | 읽기 라우트는 규칙 없음. 규칙 수치는 설정(A-011) |
-| 40 | `SchemaGuard` | 본문·쿼리·경로, 라우트 스키마 | 검증된 입력 | `ValidationError(fields)` | Elysia 스키마 검증 결과를 `AppError` 로 변환 |
+| 30 | `RateLimitGuard` | `ctx.actor.actorKey`, 규칙 이름 + 창 목록 | 통과(헤더 없음) | `RateLimitedError(retryAfter)` — `details` 에 보고서(`retryAfterSeconds`·`limit`·`remaining`·`resetSeconds`)를 싣고 `onError` 가 `Retry-After`·`RateLimit-*` 헤더로 바꾼다 | 읽기 라우트는 규칙 없음. 규칙 수치는 설정(A-011). **`RateLimit-*` 는 429 에만 싣는다** — 통과 응답 헤더는 아직 없다 |
+| 40 | `SchemaGuard` | `Content-Type`, `Idempotency-Key` 헤더 | 통과(변경 라우트는 `ctx.idempotencyKey` 채움) | `ValidationError` | 가드가 보는 것은 쓰기의 JSON 미디어 타입과 멱등 키 UUID 형식뿐이다. **본문·쿼리·경로의 스키마 검증은 Elysia 라우트 단계에서 체인보다 먼저 일어나고**, 실패는 `onError` 가 `VALIDATION`·`PARSE` 를 `ValidationError` 로 바꿔 400 으로 낸다. `details.fields` 는 아직 싣지 않는다 |
 | 50 | `AuthorizationGuard` | `ctx.actor` | 통과 | `UnauthenticatedError` / `ForbiddenError` | 라우트가 `RequireLogin` 또는 `RequireAdmin` 선언 |
 
 - **소유자 검사(`OwnerPolicy`)는 가드가 아니라 usecase 안**의 도메인 서비스다(ADR-019, design/10 §4.1). 가드는 "로그인/관리자인가"까지만 안다.
@@ -602,7 +602,7 @@ flowchart TD
 ### 4.6 오류·지표·로그
 - 오류: §6 표. 가드 실패는 **usecase 호출 전**이라 트랜잭션·outbox 부작용이 없다.
 - 지표: `pf_guard_rejections_total{app,guard,reason}`(reason 은 코드 열거값), `pf_rate_limit_decisions_total{app,rule,decision}`. 레이블에 행위자·IP 금지(ADR-007).
-- 로그: 거절은 `warn`, 필드 `trace_id`·`guard`·`code`. 쿠키·Origin 값은 기록하지 않는다(Origin 불일치는 불일치 사실만).
+- 로그: 가드 전용 거절 로그는 두지 않는다 — 요청 종료 로그(`request`)가 대신한다. 4xx 는 `warn` 이고 필드에 `err.kind`·`err.code` 가 붙으며 `trace_id` 는 로그 컨텍스트에서 온다. **`guard` 필드는 없다**(어느 가드가 거절했는지는 `err.code` 로 추정한다). 쿠키·Origin 값은 기록하지 않는다(Origin 불일치는 불일치 사실만).
 
 ### 4.7 시험(08 연결)
 - 가드 단위: 가드별 통과/거절 경계(Origin 없음+Referer 있음, 세션 만료 직전, 한도 정확히 N 번째).
@@ -1162,7 +1162,7 @@ flowchart TD
 
 | 포트 | 시그니처(개념) | M1 어댑터 | 동작 요점 | 한계(문서화) |
 |---|---|---|---|---|
-| `RateLimiter` | `hit(key, rule) → { allowed, remaining, retryAfterMs }` | `MemoryRateLimiter` | 토큰 버킷(키별), 만료 키 주기 청소, `Clock` 주입 | 인스턴스별 한도(레플리카 간 공유 안 됨) |
+| `RateLimiter` | `hit(key, first, ...more) → RateDecision` — 허용 `{ allowed, remaining }`, 거절 `{ allowed:false, retryAfterMs, limit, remaining, resetMs }`. 창(규칙)마다 별도 버킷이고 모두 통과해야 허용, 하나라도 모자라면 어느 창도 쓰지 않고 거절. 보고 창 = 판정 뒤 `floor(토큰) ÷ capacity` 가 가장 작은 창(같으면 대기가 가장 긴 창, 그래도 같으면 인자 순서가 앞선 창). 한 프로세스 안에서 같은 키의 판정·기록은 섞이지 않고, 저장소 장애는 어댑터가 허용으로 처리한다(ADR-024 fail-open). 버킷은 (키, 인자 위치)로 식별하므로 창 구성을 바꾸면 규칙 `name` 도 바꾼다 | `MemoryRateLimiter` | 토큰 버킷(키별), 만료 키 주기 청소, `Clock` 주입 | 인스턴스별 한도(레플리카 간 공유 안 됨) |
 | `PresenceCounter` | `join(connId)`, `leave(connId)`, `count()` | `MemoryPresenceCounter` | 집합 크기. 유령 연결은 하트비트 종료 시 `leave` | gateway 인스턴스 간 합산 불가 |
 | `KeyValueCache` | `get/set(ttl)/delete` | `MemoryKeyValueCache` | TTL 맵 + 용량 상한(LRU) | 인스턴스 간 무효화 불가(세션 검증 최대 30초 지연) |
 | `EventTransport` | `publish(envelopes, tx)`, `subscribe(consumer, receive)` | `PostgresEventTransport` | 디스패처가 **구독 모듈 inbox 에 직접 INSERT**(`ReceiveMessage` 경유), `NOTIFY` 로 러너를 깨움 | Postgres 부하(폴링), 처리량 상한 |
@@ -1181,7 +1181,7 @@ sequenceDiagram
     participant P as RateLimiter
     participant M as 버킷 맵
     participant C as Clock
-    G->>P: hit(actorKey, rule edit)
+    G->>P: hit(규칙이름:actorKey, 창…)
     P->>C: now()
     P->>M: 버킷 조회 (없으면 가득 찬 버킷 생성)
     P->>P: 경과 시간만큼 토큰 보충 (상한 capacity)
@@ -1189,7 +1189,7 @@ sequenceDiagram
         P->>M: 토큰 1 차감
         P-->>G: allowed, remaining
     else 토큰 없음
-        P-->>G: denied, retryAfterMs
+        P-->>G: denied, retryAfterMs, limit, remaining, resetMs
     end
 ```
 
