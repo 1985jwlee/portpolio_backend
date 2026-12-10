@@ -249,7 +249,7 @@ classDiagram
     }
     class RateLimiter {
         <<interface>>
-        +hit(key, rule) Decision
+        +hit(key, first, ...more) RateDecision
     }
     class PresenceCounter {
         <<interface>>

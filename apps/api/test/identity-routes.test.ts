@@ -1,4 +1,4 @@
-// identity 라우트·가드 시험(L2) — S2-2 는 실제 시험이고 S2-4·S2-5 는 이름만 표시한 todo 다. apps/*/test 는 @pf/identity 를 임포트하지 않는다(B13).
+// identity 라우트·가드 시험(L2) — S2-2 는 실제 시험이고 S2-4 는 이름만 표시한 todo 다(S2-5 가드 시험은 guards.test.ts). apps/*/test 는 @pf/identity 를 임포트하지 않는다(B13).
 // 가드는 실물 usecase 를 인메모리 가짜 저장소 위에 올려 만든다. 같은 시나리오를 실제 Postgres 에 거는 쪽은 integration/me.test.ts 다.
 import { describe, expect, test } from "bun:test";
 import { EXIT_CODES, exitCodeOf } from "@pf/infra";
@@ -327,9 +327,6 @@ describe("GET /api/me 라우트", () => {
 });
 
 describe("identity 라우트 — 후속 행", () => {
-	test.todo("S2-5 출처가 다르면 403 origin_mismatch 다");
 	test.todo("S2-4 로그인이 필요한 경로는 로그인 없이 401 이다");
-	test.todo("S2-5 한도를 넘으면 429 다");
-	test.todo("S2-5 스키마에 맞지 않는 입력은 400 이다");
 	test.todo("S2-4 RequireAdmin 은 관리자가 아니면 403 이다");
 });
