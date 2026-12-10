@@ -18,36 +18,88 @@ import { ValidationError } from "@pf/kernel";
 // 부동소수 오차 허용치(토큰 단위) — 운영 구현과 같은 경계 판정을 하게 한다.
 const EPSILON = 1e-9;
 
-/** 토큰 버킷 대역. 버킷이 없으면 가득 찬 것으로 시작한다. */
+type Settled = { readonly rule: RateRule; readonly tokens: number };
+
+// 운영 구현과 같은 식 — 계약 시험의 리터럴이 두 구현에서 같아야 한다.
+function waitMs(s: Settled): number {
+	return Math.max(
+		0,
+		Math.ceil(((1 - s.tokens - EPSILON) * 1000) / s.rule.refillPerSecond),
+	);
+}
+
+function resetMsOf(s: Settled): number {
+	return Math.max(
+		0,
+		Math.ceil(
+			((s.rule.capacity - s.tokens - EPSILON) * 1000) / s.rule.refillPerSecond,
+		),
+	);
+}
+
+// 보고 창 — 남은 비율이 가장 작은 창, 같으면 대기가 가장 긴 창, 그래도 같으면 앞선 창.
+function reportWindow(windows: readonly Settled[]): Settled {
+	let best = windows[0] as Settled;
+	for (const w of windows) {
+		const ratio = Math.floor(w.tokens) / w.rule.capacity;
+		const bestRatio = Math.floor(best.tokens) / best.rule.capacity;
+		if (
+			ratio < bestRatio ||
+			(ratio === bestRatio && waitMs(w) > waitMs(best))
+		) {
+			best = w;
+		}
+	}
+	return best;
+}
+
+/** 토큰 버킷 대역. 버킷이 없으면 가득 찬 것으로 시작한다. 창마다 버킷이고 배열 위치가 창 위치다. */
 export class FakeRateLimiter implements RateLimiter {
 	readonly #clock: Clock;
-	readonly #buckets = new Map<string, { tokens: number; atMs: number }>();
+	readonly #buckets = new Map<string, { tokens: number; atMs: number }[]>();
 
 	constructor(clock: Clock) {
 		this.#clock = clock;
 	}
 
-	async hit(key: string, rule: RateRule): Promise<RateDecision> {
+	// 읽기부터 기록까지 await 를 두지 않는다 — 동시 호출의 원자성(운영 구현과 같다).
+	async hit(
+		key: string,
+		first: RateRule,
+		...more: RateRule[]
+	): Promise<RateDecision> {
+		const rules = [first, ...more];
 		const nowMs = this.#clock.now().getTime();
-		const bucket = this.#buckets.get(key) ?? {
-			tokens: rule.capacity,
-			atMs: nowMs,
-		};
-		const tokens = Math.min(
-			rule.capacity,
-			bucket.tokens + ((nowMs - bucket.atMs) * rule.refillPerSecond) / 1000,
+		const stored = this.#buckets.get(key);
+		const refilled = rules.map((rule, i) => {
+			const bucket = stored?.[i] ?? { tokens: rule.capacity, atMs: nowMs };
+			const tokens = Math.min(
+				rule.capacity,
+				bucket.tokens + ((nowMs - bucket.atMs) * rule.refillPerSecond) / 1000,
+			);
+			return { rule, tokens };
+		});
+		const allowed = refilled.every((w) => w.tokens + EPSILON >= 1);
+		const settled = refilled.map((w) => ({
+			rule: w.rule,
+			tokens: allowed ? Math.max(0, w.tokens - 1) : w.tokens,
+		}));
+		this.#buckets.set(
+			key,
+			settled.map((w) => ({ tokens: w.tokens, atMs: nowMs })),
 		);
-		const allowed = tokens + EPSILON >= 1;
-		const left = allowed ? Math.max(0, tokens - 1) : tokens;
-		this.#buckets.set(key, { tokens: left, atMs: nowMs });
-		return allowed
-			? { allowed: true, remaining: Math.floor(left) }
-			: {
-					allowed: false,
-					retryAfterMs: Math.ceil(
-						((1 - left - EPSILON) * 1000) / rule.refillPerSecond,
-					),
-				};
+
+		const report = reportWindow(settled);
+		if (allowed) {
+			return { allowed: true, remaining: Math.floor(report.tokens) };
+		}
+		return {
+			allowed: false,
+			retryAfterMs: Math.max(...settled.map(waitMs)),
+			limit: report.rule.capacity,
+			remaining: Math.floor(report.tokens),
+			resetMs: resetMsOf(report),
+		};
 	}
 }
 

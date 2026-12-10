@@ -24,9 +24,62 @@ const EPSILON = 1e-9;
 // 호출 N 번마다 한 번 청소한다. 매 호출 훑으면 키가 많을 때 호출마다 O(키 수)가 든다.
 const SWEEP_EVERY_HITS = 256;
 
+// 판정 뒤 창 하나의 상태 — 보고 창을 고를 때 쓴다.
+type Settled = { readonly rule: RateRule; readonly tokens: number };
+
+// 토큰 1개가 될 때까지의 대기(ms). EPSILON 으로 열린 창은 음수가 되므로 0 으로 자른다.
+function waitMs(s: Settled): number {
+	return Math.max(
+		0,
+		Math.ceil(((1 - s.tokens - EPSILON) * 1000) / s.rule.refillPerSecond),
+	);
+}
+
+// 가득 찰 때까지의 시간(ms). EPSILON 을 빼고 올려 부동소수 오차로 1ms 부풀지 않게 한다.
+function resetMsOf(s: Settled): number {
+	return Math.max(
+		0,
+		Math.ceil(
+			((s.rule.capacity - s.tokens - EPSILON) * 1000) / s.rule.refillPerSecond,
+		),
+	);
+}
+
+// 보고 창 — 남은 비율이 가장 작은 창, 같으면 대기가 가장 긴 창, 그래도 같으면 앞선 창.
+function reportWindow(windows: readonly Settled[]): Settled {
+	let best = windows[0] as Settled;
+	for (const w of windows) {
+		const ratio = Math.floor(w.tokens) / w.rule.capacity;
+		const bestRatio = Math.floor(best.tokens) / best.rule.capacity;
+		if (
+			ratio < bestRatio ||
+			(ratio === bestRatio && waitMs(w) > waitMs(best))
+		) {
+			best = w;
+		}
+	}
+	return best;
+}
+
+function validate(rule: RateRule): void {
+	if (!(Number.isFinite(rule.capacity) && rule.capacity >= 1)) {
+		throw new ValidationError({
+			message: "RateRule.capacity 는 1 이상의 유한한 수여야 한다",
+			details: { capacity: rule.capacity },
+		});
+	}
+	if (!(Number.isFinite(rule.refillPerSecond) && rule.refillPerSecond > 0)) {
+		throw new ValidationError({
+			message: "RateRule.refillPerSecond 는 0 보다 큰 유한한 수여야 한다",
+			details: { refillPerSecond: rule.refillPerSecond },
+		});
+	}
+}
+
 export class MemoryRateLimiter implements RateLimiter {
 	readonly #clock: Clock;
-	readonly #buckets = new Map<string, Bucket>();
+	// 값의 배열 위치가 창 위치다.
+	readonly #buckets = new Map<string, readonly Bucket[]>();
 	#hitsSinceSweep = 0;
 
 	constructor(clock: Clock) {
@@ -38,54 +91,65 @@ export class MemoryRateLimiter implements RateLimiter {
 		return this.#buckets.size;
 	}
 
-	async hit(key: string, rule: RateRule): Promise<RateDecision> {
-		if (!(Number.isFinite(rule.capacity) && rule.capacity >= 1)) {
-			throw new ValidationError({
-				message: "RateRule.capacity 는 1 이상의 유한한 수여야 한다",
-				details: { capacity: rule.capacity },
-			});
-		}
-		if (!(Number.isFinite(rule.refillPerSecond) && rule.refillPerSecond > 0)) {
-			throw new ValidationError({
-				message: "RateRule.refillPerSecond 는 0 보다 큰 유한한 수여야 한다",
-				details: { refillPerSecond: rule.refillPerSecond },
-			});
+	// 읽기(#buckets.get)부터 기록(#buckets.set)까지 await 를 두지 않는다 — 한 번의 동기 구간에서 끝나는 것이 같은 프로세스 안 동시 호출의 원자성이다.
+	async hit(
+		key: string,
+		first: RateRule,
+		...more: RateRule[]
+	): Promise<RateDecision> {
+		const rules = [first, ...more];
+		for (const rule of rules) {
+			validate(rule);
 		}
 		const clockMs = this.#clock.now().getTime();
 		this.#sweepSometimes(clockMs);
 
-		const bucket = this.#buckets.get(key);
-		// 시계가 뒤로 가도 기준 시각은 뒤로 물리지 않는다 — 물리면 이미 센 시간을 시계가 되돌아올 때 한 번 더 보충한다.
-		const nowMs =
-			bucket === undefined ? clockMs : Math.max(clockMs, bucket.updatedMs);
-		// 버킷이 없으면 가득 찬 버킷이다.
-		const elapsedMs = bucket === undefined ? 0 : nowMs - bucket.updatedMs;
-		const refilled =
-			bucket === undefined
-				? rule.capacity
-				: Math.min(
-						rule.capacity,
-						bucket.tokens + (elapsedMs * rule.refillPerSecond) / 1000,
-					);
-
-		const allowed = refilled + EPSILON >= 1;
-		const tokens = allowed ? Math.max(0, refilled - 1) : refilled;
-		this.#buckets.set(key, {
-			tokens,
-			updatedMs: nowMs,
-			fullAtMs:
-				nowMs +
-				Math.ceil(((rule.capacity - tokens) * 1000) / rule.refillPerSecond),
+		const stored = this.#buckets.get(key);
+		// 저장된 배열이 이번 창 수보다 짧으면 없는 자리는 가득 찬 버킷으로 시작하고, 길면 남는 자리는 버린다.
+		const refilled = rules.map((rule, i) => {
+			const bucket = stored?.[i];
+			// 시계가 뒤로 가도 기준 시각은 뒤로 물리지 않는다 — 물리면 이미 센 시간을 시계가 되돌아올 때 한 번 더 보충한다.
+			const nowMs =
+				bucket === undefined ? clockMs : Math.max(clockMs, bucket.updatedMs);
+			// 버킷이 없으면 가득 찬 버킷이다.
+			const tokens =
+				bucket === undefined
+					? rule.capacity
+					: Math.min(
+							rule.capacity,
+							bucket.tokens +
+								((nowMs - bucket.updatedMs) * rule.refillPerSecond) / 1000,
+						);
+			return { rule, nowMs, tokens };
 		});
 
-		return allowed
-			? { allowed: true, remaining: Math.floor(tokens) }
-			: {
-					allowed: false,
-					retryAfterMs: Math.ceil(
-						((1 - tokens - EPSILON) * 1000) / rule.refillPerSecond,
-					),
-				};
+		const allowed = refilled.every((w) => w.tokens + EPSILON >= 1);
+		const settled = refilled.map((w) => ({
+			rule: w.rule,
+			nowMs: w.nowMs,
+			tokens: allowed ? Math.max(0, w.tokens - 1) : w.tokens,
+		}));
+		this.#buckets.set(
+			key,
+			settled.map((w) => ({
+				tokens: w.tokens,
+				updatedMs: w.nowMs,
+				fullAtMs: w.nowMs + resetMsOf(w),
+			})),
+		);
+
+		const report = reportWindow(settled);
+		if (allowed) {
+			return { allowed: true, remaining: Math.floor(report.tokens) };
+		}
+		return {
+			allowed: false,
+			// 막힌 창들의 최댓값 — 열린 창의 대기는 0 이라 모든 창의 최댓값과 같다.
+			retryAfterMs: Math.max(...settled.map(waitMs)),
+			limit: report.rule.capacity,
+			remaining: Math.floor(report.tokens),
+			resetMs: resetMsOf(report),
+		};
 	}
 
 	#sweepSometimes(nowMs: number): void {
@@ -94,8 +158,8 @@ export class MemoryRateLimiter implements RateLimiter {
 			return;
 		}
 		this.#hitsSinceSweep = 0;
-		for (const [key, bucket] of this.#buckets) {
-			if (bucket.fullAtMs <= nowMs) {
+		for (const [key, buckets] of this.#buckets) {
+			if (buckets.every((bucket) => bucket.fullAtMs <= nowMs)) {
 				this.#buckets.delete(key);
 			}
 		}

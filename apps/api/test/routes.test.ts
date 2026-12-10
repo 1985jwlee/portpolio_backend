@@ -9,7 +9,8 @@ import {
 	SecretString,
 } from "@pf/config";
 import { EXIT_CODES, exitCodeOf } from "@pf/infra";
-import { ConfigError, TransientError } from "@pf/kernel";
+import { ConfigError, RateLimitedError, TransientError } from "@pf/kernel";
+import { t } from "elysia";
 import { ApiRoot } from "../src/compose/root.ts";
 import { apiSchema } from "../src/config.ts";
 
@@ -131,6 +132,46 @@ describe("오류 응답", () => {
 			"err.kind": "unexpected",
 		});
 		expect(lines[0]).toHaveProperty(["err.stack"]);
+	});
+
+	test("E1 스키마 검증 실패는 400 validation_failed 이고 입력 값을 싣지 않는다", async () => {
+		const { root, handle } = makeRoot();
+		root.app.post("/typed", () => "ok", { body: t.Object({ n: t.Number() }) });
+		const response = await handle("/typed", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ n: "SENTINEL-INPUT" }),
+		});
+		expect(response.status).toBe(400);
+		const text = JSON.stringify(await response.json());
+		expect(text).toContain("validation_failed");
+		expect(text).not.toContain("SENTINEL-INPUT");
+	});
+
+	test("E2 깨진 JSON 은 400 이다", async () => {
+		const { root, handle } = makeRoot();
+		root.app.post("/typed", () => "ok", { body: t.Object({ n: t.Number() }) });
+		const response = await handle("/typed", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: "{SENTINEL-BROKEN",
+		});
+		expect(response.status).toBe(400);
+		expect(JSON.stringify(await response.json())).not.toContain(
+			"SENTINEL-BROKEN",
+		);
+	});
+
+	test("E3 보고서가 없는 RateLimitedError 는 헤더·details 없는 429 다", async () => {
+		const { root, handle } = makeRoot();
+		root.app.get("/limited", () => {
+			throw new RateLimitedError({ message: "SENTINEL-DETAIL" });
+		});
+		const response = await handle("/limited");
+		expect(response.status).toBe(429);
+		expect(response.headers.get("Retry-After")).toBeNull();
+		const body = (await response.json()) as { error: Record<string, unknown> };
+		expect(body.error).not.toHaveProperty("details");
 	});
 
 	test("R2 분류된 오류는 표의 상태·코드이고 본문에 오류 내용이 없다", async () => {

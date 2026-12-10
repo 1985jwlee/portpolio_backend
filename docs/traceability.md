@@ -16,7 +16,7 @@
 | AC-004 | 익명 글은 수정할 수 없다 | S6-2 | — | — | 미구현 |
 | AC-005 | 로그인 글 수정·삭제 | S6-2 | — | — | 미구현 |
 | AC-006 | 숨김 | S6-3 | — | — | 미구현 |
-| AC-007 | 속도 제한 | S6-12, S6-4 | — | — | 미구현 |
+| AC-007 | 속도 제한 | S6-12, S6-4 | `apps/api/test/guards.test.ts` — `R1 규칙이 없으면 limiter 를 부르지 않고 통과한다`<br>`packages/infra/test/rate-limiter.test.ts` — `M1 둘째 창 규칙만 틀려도 ValidationError 로 거부한다` | `apps/api/src/compose/guards.ts` `RateLimitGuard`, `packages/infra/src/memory/memory-rate-limiter.ts` | 구현(일부) — 429 + `Retry-After`·`RateLimit-*` 와 다중 창 메커니즘은 S2-5 에서 구현·시험. 운영 수치·라우트 배선은 S6-4·S2-3 몫이라 `검증` 이 아니다 |
 | AC-008 | 실시간 반영과 복구 | S4-3, S4-8, S5-4 | — | — | 미구현 |
 | AC-009 | 프라이버시 | S4-5, S6-11 | — | — | 미구현 |
 | AC-010 | 정적 폴백 | S8-2 | — | — | 미구현 |

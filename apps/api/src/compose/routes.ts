@@ -1,10 +1,11 @@
 // api 의 라우트 등록(조립 — B13: 앱의 비조립 코드는 모듈 구현을 임포트하지 않는다). 헬스 둘과 identity 라우트(/api/me)를 등록한다.
 import { STATUS_CODES } from "node:http";
-import { AppError } from "@pf/kernel";
+import { AppError, RateLimitedError, ValidationError } from "@pf/kernel";
 import type { HealthRegistry, RequestLogger } from "@pf/observability";
 import { type HealthReport, httpStatusOf } from "@pf/observability";
 import type { ErrorBody } from "@pf/protocol";
 import { Elysia } from "elysia";
+import { isRateLimitReport } from "./guards.ts";
 import {
 	createIdentityRoutes,
 	type IdentityRouteDeps,
@@ -25,9 +26,56 @@ export function errorResponse(
 	code: string,
 	message: string,
 	traceId: string,
+	extra?: {
+		readonly details?: unknown;
+		readonly headers?: Readonly<Record<string, string>>;
+	},
 ): Response {
-	const body: ErrorBody = { error: { code, message, traceId } };
-	return Response.json(body, { status });
+	const body: ErrorBody = {
+		error: {
+			code,
+			message,
+			traceId,
+			...(extra?.details === undefined ? {} : { details: extra.details }),
+		},
+	};
+	return Response.json(
+		body,
+		extra?.headers === undefined
+			? { status }
+			: { status, headers: extra.headers },
+	);
+}
+
+// 429 — 보고서가 있으면 Retry-After 와 RateLimit-* 헤더를 싣는다. 본문 details 는 retryAfterSeconds 하나뿐이다.
+function rateLimitedResponse(
+	error: RateLimitedError,
+	traceId: string,
+): Response {
+	const report = error.details;
+	if (!isRateLimitReport(report)) {
+		return errorResponse(
+			error.httpStatus,
+			error.code,
+			STATUS_CODES[error.httpStatus] ?? "Error",
+			traceId,
+		);
+	}
+	return errorResponse(
+		error.httpStatus,
+		error.code,
+		STATUS_CODES[error.httpStatus] ?? "Error",
+		traceId,
+		{
+			details: { retryAfterSeconds: report.retryAfterSeconds },
+			headers: {
+				"Retry-After": String(report.retryAfterSeconds),
+				"RateLimit-Limit": String(report.limit),
+				"RateLimit-Remaining": String(report.remaining),
+				"RateLimit-Reset": String(report.resetSeconds),
+			},
+		},
+	);
 }
 
 function reportResponse(report: HealthReport): Response {
@@ -38,13 +86,21 @@ function reportResponse(report: HealthReport): Response {
 export function createApiApp(deps: ApiAppDeps) {
 	const { health, requests, traceId, identity } = deps;
 	return new Elysia()
-		.onError(({ code, error, request }) => {
+		.onError(({ code, error: raised, request }) => {
 			if (code === "NOT_FOUND") {
 				return errorResponse(404, "not_found", "Not Found", traceId());
 			}
+			// 스키마 검증 실패 — Elysia 의 메시지·값은 입력을 메아리치므로 cause 로만 남기고 분류된 400 으로 바꾼다.
+			const error =
+				code === "VALIDATION" || code === "PARSE"
+					? new ValidationError({ cause: raised })
+					: raised;
 			if (error instanceof AppError) {
-				// 분류된 오류 — 상태·코드는 표가 정하고 본문에는 상태 문구만 싣는다(error.message·details 는 싣지 않는다).
+				// 분류된 오류 — 상태·코드는 표가 정하고 본문에는 상태 문구만 싣는다. details 는 429 의 retryAfterSeconds 하나만 예외다.
 				requests.recordFailure(request, error);
+				if (error instanceof RateLimitedError) {
+					return rateLimitedResponse(error, traceId());
+				}
 				return errorResponse(
 					error.httpStatus,
 					error.code,
