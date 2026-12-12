@@ -70,6 +70,8 @@ export type CompleteGithubLoginDeps = {
 	readonly audit: AuditWriter<TxContext>;
 	readonly ids: IdGenerator;
 	readonly clock: Clock;
+	/** 콜백의 GitHub 호출 둘(교환·프로필)이 나눠 쓰는 마감 하나(ms). 핸들러 제한 10초 안쪽이어야 한다. */
+	readonly githubDeadlineMs: number;
 	readonly cookieNames: { readonly session: string; readonly oauth: string };
 };
 
@@ -158,9 +160,12 @@ export class CompleteGithubLogin
 			);
 		}
 
+		// 마감 신호는 호출마다 하나 — 실패 시점에 이 신호가 끊겼는지로 마감 초과를 다른 장애와 구분한다.
+		const deadline = AbortSignal.timeout(this.#deps.githubDeadlineMs);
 		const profile = await this.#fetchGithubProfile(
 			input.code,
 			payload.verifier,
+			deadline,
 		);
 		if (!profile.ok) {
 			const error = profile.error;
@@ -169,7 +174,9 @@ export class CompleteGithubLogin
 					providerError: providerErrorOf(error),
 				});
 			}
-			return this.#fail(ctx, input, error, "github_unavailable", {});
+			return this.#fail(ctx, input, error, "github_unavailable", {
+				deadlineExceeded: deadline.aborted,
+			});
 		}
 
 		const signedIn = await this.#signIn(ctx, input, profile.value);
@@ -218,11 +225,12 @@ export class CompleteGithubLogin
 	async #fetchGithubProfile(
 		code: string,
 		verifier: string,
+		signal: AbortSignal,
 	): Promise<Result<GithubProfile, AppError>> {
 		const { github } = this.#deps;
 		return captureAppError(async () => {
-			const token = await github.exchange(code, verifier);
-			return github.fetchProfile(token);
+			const token = await github.exchange(code, verifier, signal);
+			return github.fetchProfile(token, signal);
 		});
 	}
 

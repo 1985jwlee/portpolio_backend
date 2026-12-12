@@ -73,7 +73,7 @@ class TrackingUow implements UnitOfWork {
 	}
 }
 
-function setup(github: FakeGithubOptions = {}) {
+function setup(github: FakeGithubOptions = {}, githubDeadlineMs = 8_000) {
 	const clock = new FakeClock(T0);
 	const uow = new TrackingUow(clock);
 	const codec = new HmacOAuthStateCodec(new Uint8Array(32).fill(5));
@@ -99,6 +99,7 @@ function setup(github: FakeGithubOptions = {}) {
 		audit,
 		ids: new FakeIdGenerator(),
 		clock,
+		githubDeadlineMs,
 		cookieNames: { session: "pf_session", oauth: "pf_oauth" },
 	});
 	const seal = (over: Partial<OAuthStatePayload> = {}) =>
@@ -222,6 +223,19 @@ describe("CompleteGithubLogin — 성공", () => {
 		expect(out.kind === "signed_in" && out.redirectTo).toBe("/");
 	});
 
+	test("점 세그먼트로 다른 출처가 되는 returnTo 도 / 로 보낸다", async () => {
+		const s = setup();
+		const out = expectOk(
+			await s.usecase.execute(
+				undefined,
+				await s.input({
+					stateCookie: await s.seal({ returnTo: "/.//evil.com" }),
+				}),
+			),
+		);
+		expect(out.kind === "signed_in" && out.redirectTo).toBe("/");
+	});
+
 	test("같은 GitHub 계정으로 다시 로그인하면 계정은 하나다", async () => {
 		const s = setup();
 		await s.usecase.execute(undefined, await s.input());
@@ -272,6 +286,25 @@ describe("CompleteGithubLogin — GitHub 가 error 를 돌려준 콜백", () => 
 			"/?loginError=user_denied",
 		);
 	});
+
+	test.each(["/.//evil.com", "/%2e//evil.com", "/..//evil.com"])(
+		"위험한 returnTo %p 는 denied 에서도 / 로 떨어진다",
+		async (returnTo) => {
+			const s = setup();
+			const out = expectOk(
+				await s.usecase.execute(
+					undefined,
+					await s.input({
+						error: "access_denied",
+						stateCookie: await s.seal({ returnTo }),
+					}),
+				),
+			);
+			expect(out.kind === "denied" && out.redirectTo).toBe(
+				"/?loginError=user_denied",
+			);
+		},
+	);
 
 	test("returnTo 에 이미 쿼리·해시가 있어도 loginError 를 붙인 상대 경로만 낸다", async () => {
 		const s = setup();
@@ -393,8 +426,8 @@ describe("CompleteGithubLogin — GitHub 호출 실패", () => {
 		expect(error).toBeInstanceOf(GithubUpstreamError);
 		expect(s.audit.entries[0]).toMatchObject({
 			reasonCode: "github_unavailable",
-			detail: {},
 		});
+		expect(s.audit.entries[0]?.detail).toEqual({ deadlineExceeded: false });
 		expect(s.githubClient.profileCalls).toBe(0);
 	});
 
@@ -405,9 +438,39 @@ describe("CompleteGithubLogin — GitHub 호출 실패", () => {
 		);
 		expect(error).toBeInstanceOf(GithubUnavailableError);
 		expect(s.audit.entries[0]?.reasonCode).toBe("github_unavailable");
+		expect(s.audit.entries[0]?.detail).toEqual({ deadlineExceeded: false });
 		expect(s.users.size).toBe(0);
 		expect(s.store.size).toBe(0);
 	});
+
+	test("두 호출은 같은 마감 신호를 나눠 쓰고 호출 시점에는 중단되지 않았다", async () => {
+		const s = setup();
+		const aborted: boolean[] = [];
+		const original = s.githubClient.exchange.bind(s.githubClient);
+		s.githubClient.exchange = (code, verifier, signal) => {
+			aborted.push(signal.aborted);
+			return original(code, verifier, signal);
+		};
+		await s.usecase.execute(undefined, await s.input());
+		expect(s.githubClient.signals).toHaveLength(2);
+		expect(s.githubClient.signals[0]).toBe(s.githubClient.signals[1]);
+		expect(aborted).toEqual([false]);
+	});
+
+	test("마감이 지나면 github_unavailable 이고 deadlineExceeded 가 참이며 쓰기는 없다", async () => {
+		const s = setup({ hangUntilAbort: "fetchProfile" }, 30);
+		const error = expectErr(
+			await s.usecase.execute(undefined, await s.input()),
+		);
+		expect(error).toBeInstanceOf(GithubUnavailableError);
+		expect(s.audit.entries).toHaveLength(1);
+		expect(s.audit.entries[0]).toMatchObject({
+			reasonCode: "github_unavailable",
+		});
+		expect(s.audit.entries[0]?.detail).toEqual({ deadlineExceeded: true });
+		expect(s.users.size).toBe(0);
+		expect(s.store.size).toBe(0);
+	}, 2000);
 });
 
 describe("CompleteGithubLogin — 실패 감사의 행위자·장애", () => {

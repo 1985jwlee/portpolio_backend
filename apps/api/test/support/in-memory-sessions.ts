@@ -123,10 +123,14 @@ export class InMemorySessions implements Sessions {
 export class InMemoryUow implements UnitOfWork {
 	/** 값이 있으면 `run` 자체가 그 오류로 거절한다(연결 획득 실패 같은 경우). */
 	runError: Error | undefined;
+	/** `run` 이 받은 `opts.name` 을 호출 순서대로 쌓는다(지표 레이블 조립 시험용). */
+	readonly names: (string | undefined)[] = [];
 
 	async run<T, E extends AppError>(
 		fn: (tx: TxContext) => Promise<Result<T, E>>,
+		opts?: { readonly name?: string },
 	) {
+		this.names.push(opts?.name);
 		if (this.runError !== undefined) {
 			throw this.runError;
 		}

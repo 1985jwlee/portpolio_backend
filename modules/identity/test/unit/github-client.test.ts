@@ -25,6 +25,9 @@ function clientWith(respond: () => Response | Promise<Response>) {
 	return { client, calls };
 }
 
+// 중단되지 않는 신호 — 호출자(usecase)가 마감을 정하므로 어댑터 시험은 신호만 넘긴다.
+const live = (): AbortSignal => new AbortController().signal;
+
 const json = (body: unknown, status = 200): Response =>
 	new Response(JSON.stringify(body), {
 		status,
@@ -44,7 +47,7 @@ async function rejection(promise: Promise<unknown>): Promise<unknown> {
 describe("HttpGithubClient.exchange", () => {
 	test("성공하면 토큰을 돌려주고 요청에 code_verifier·Accept 가 실린다", async () => {
 		const { client, calls } = clientWith(() => json({ access_token: TOKEN }));
-		expect(await client.exchange("the-code", "the-verifier")).toEqual({
+		expect(await client.exchange("the-code", "the-verifier", live())).toEqual({
 			value: TOKEN,
 		});
 		const call = calls[0];
@@ -65,7 +68,7 @@ describe("HttpGithubClient.exchange", () => {
 				refresh_token_expires_in: 15811200,
 			}),
 		);
-		const token = await client.exchange("c", "v");
+		const token = await client.exchange("c", "v", live());
 		expect(JSON.stringify(token)).not.toContain(REFRESH);
 	});
 
@@ -76,7 +79,7 @@ describe("HttpGithubClient.exchange", () => {
 				error_description: `secret ${SECRET}`,
 			}),
 		);
-		const error = await rejection(client.exchange("c", "v"));
+		const error = await rejection(client.exchange("c", "v", live()));
 		expect(error).toBeInstanceOf(GithubRejectedError);
 		expect((error as GithubRejectedError).details).toEqual({
 			providerError: "incorrect_client_credentials",
@@ -87,7 +90,7 @@ describe("HttpGithubClient.exchange", () => {
 
 	test("목록 밖 error 코드는 other 다", async () => {
 		const { client } = clientWith(() => json({ error: "<script>x" }));
-		const error = await rejection(client.exchange("c", "v"));
+		const error = await rejection(client.exchange("c", "v", live()));
 		expect((error as GithubRejectedError).details).toEqual({
 			providerError: "other",
 		});
@@ -97,7 +100,7 @@ describe("HttpGithubClient.exchange", () => {
 		const { client } = clientWith(
 			() => new Response("<html>nope</html>", { status: 401 }),
 		);
-		const error = await rejection(client.exchange("c", "v"));
+		const error = await rejection(client.exchange("c", "v", live()));
 		expect(error).toBeInstanceOf(GithubRejectedError);
 		expect((error as GithubRejectedError).details).toEqual({
 			providerError: "other",
@@ -106,14 +109,14 @@ describe("HttpGithubClient.exchange", () => {
 
 	test("5xx 는 GithubUnavailableError", async () => {
 		const { client } = clientWith(() => json({}, 503));
-		expect(await rejection(client.exchange("c", "v"))).toBeInstanceOf(
+		expect(await rejection(client.exchange("c", "v", live()))).toBeInstanceOf(
 			GithubUnavailableError,
 		);
 	});
 
 	test("200 인데 JSON 이 아니면 GithubUnavailableError", async () => {
 		const { client } = clientWith(() => new Response("oops", { status: 200 }));
-		expect(await rejection(client.exchange("c", "v"))).toBeInstanceOf(
+		expect(await rejection(client.exchange("c", "v", live()))).toBeInstanceOf(
 			GithubUnavailableError,
 		);
 	});
@@ -122,9 +125,39 @@ describe("HttpGithubClient.exchange", () => {
 		const { client } = clientWith(() => {
 			throw new Error(`connect ECONNREFUSED ${SECRET}`);
 		});
-		const error = await rejection(client.exchange("c", "v"));
+		const error = await rejection(client.exchange("c", "v", live()));
 		expect(error).toBeInstanceOf(GithubUnavailableError);
 		expect(JSON.stringify(error)).not.toContain(SECRET);
+		expect((error as Error).cause).toBeUndefined();
+	});
+});
+
+describe("HttpGithubClient 마감 신호", () => {
+	test("호출자의 신호를 fetch 의 init.signal 로 그대로 넘긴다", async () => {
+		const { client, calls } = clientWith(() => json({ access_token: TOKEN }));
+		const signal = live();
+		await client.exchange("c", "v", signal);
+		expect(calls[0]?.init.signal).toBe(signal);
+	});
+
+	test("이미 중단된 신호는 GithubUnavailableError 이고 원인을 싣지 않는다", async () => {
+		const fetchFn = (async (
+			_url: string | URL | Request,
+			init?: RequestInit,
+		) => {
+			if (init?.signal?.aborted) {
+				throw new DOMException("aborted", "AbortError");
+			}
+			return json({ access_token: TOKEN });
+		}) as typeof fetch;
+		const client = new HttpGithubClient(
+			{ clientId: "cid", clientSecret: SECRET, redirectUri: "https://x/cb" },
+			fetchFn,
+		);
+		const controller = new AbortController();
+		controller.abort();
+		const error = await rejection(client.exchange("c", "v", controller.signal));
+		expect(error).toBeInstanceOf(GithubUnavailableError);
 		expect((error as Error).cause).toBeUndefined();
 	});
 });
@@ -138,7 +171,7 @@ describe("HttpGithubClient.fetchProfile", () => {
 
 	test("성공하면 id 를 bigint 로 돌려주고 Authorization·User-Agent 가 실린다", async () => {
 		const { client, calls } = clientWith(() => json(profile));
-		expect(await client.fetchProfile({ value: TOKEN })).toEqual({
+		expect(await client.fetchProfile({ value: TOKEN }, live())).toEqual({
 			id: 583231n,
 			login: "octocat",
 			avatarUrl: "https://a/b.png",
@@ -159,7 +192,9 @@ describe("HttpGithubClient.fetchProfile", () => {
 		["본문이 JSON 이 아님", () => new Response("x", { status: 200 })],
 	])("%s 는 GithubUnavailableError", async (_name, respond) => {
 		const { client } = clientWith(respond);
-		const error = await rejection(client.fetchProfile({ value: TOKEN }));
+		const error = await rejection(
+			client.fetchProfile({ value: TOKEN }, live()),
+		);
 		expect(error).toBeInstanceOf(GithubUnavailableError);
 		expect(JSON.stringify(error)).not.toContain(TOKEN);
 	});

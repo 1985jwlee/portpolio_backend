@@ -11,10 +11,12 @@ import { Result } from "./result.ts";
 /**
  * 트랜잭션 실행기. `@pf/db` 의 `UnitOfWork` 가 이 모양을 구조적으로 만족한다.
  * Err 를 돌려주면 롤백한다. 던져진 예외를 Err 로 바꾸는 일은 실행기 구현 몫이다.
+ * `opts.name` 은 지표 레이블이다(`UnitOfWork` 의 `TxOptions.name` 과 같은 취지).
  */
 export interface TransactionRunner<Tx> {
 	run<T, E extends AppError>(
 		fn: (tx: Tx) => Promise<Result<T, E>>,
+		opts?: { readonly name?: string },
 	): Promise<Result<T, E | AppError>>;
 }
 
@@ -35,6 +37,7 @@ export class Idempotent<Tx, Ctx, In, R> {
 	readonly #store: IdempotencyStore<Tx>;
 	readonly #body: (tx: Tx, ctx: Ctx, input: In) => Promise<Result<R, AppError>>;
 	readonly #encode: (value: R) => StoredResponse;
+	readonly #name: string;
 
 	constructor(deps: {
 		readonly runner: TransactionRunner<Tx>;
@@ -45,11 +48,14 @@ export class Idempotent<Tx, Ctx, In, R> {
 			input: In,
 		) => Promise<Result<R, AppError>>;
 		readonly encode: (value: R) => StoredResponse;
+		// 지표 레이블이다. 코드 상수만 넣는다. 빠뜨리면 지표가 조용히 unnamed 가 되므로 필수다.
+		readonly name: string;
 	}) {
 		this.#runner = deps.runner;
 		this.#store = deps.store;
 		this.#body = deps.body;
 		this.#encode = deps.encode;
+		this.#name = deps.name;
 	}
 
 	/**
@@ -62,22 +68,28 @@ export class Idempotent<Tx, Ctx, In, R> {
 		input: In,
 		scope: IdempotencyScope,
 	): Promise<Result<IdempotentOutcome<R>, AppError>> {
-		return this.#runner.run<IdempotentOutcome<R>, AppError>(async (tx) => {
-			const claimed = await this.#store.claim(tx, scope);
-			if (!claimed.ok) {
-				return claimed;
-			}
-			// 재생이면 본문을 부르지 않는다. 쓴 것이 없으므로 커밋해도 무해하다.
-			if (claimed.value.kind === "replay") {
-				return Result.ok({ replayed: true, response: claimed.value.response });
-			}
-			const body = await this.#body(tx, ctx, input);
-			if (!body.ok) {
-				return body;
-			}
-			const response = this.#encode(body.value);
-			await this.#store.complete(tx, scope, response);
-			return Result.ok({ replayed: false, value: body.value, response });
-		});
+		return this.#runner.run<IdempotentOutcome<R>, AppError>(
+			async (tx) => {
+				const claimed = await this.#store.claim(tx, scope);
+				if (!claimed.ok) {
+					return claimed;
+				}
+				// 재생이면 본문을 부르지 않는다. 쓴 것이 없으므로 커밋해도 무해하다.
+				if (claimed.value.kind === "replay") {
+					return Result.ok({
+						replayed: true,
+						response: claimed.value.response,
+					});
+				}
+				const body = await this.#body(tx, ctx, input);
+				if (!body.ok) {
+					return body;
+				}
+				const response = this.#encode(body.value);
+				await this.#store.complete(tx, scope, response);
+				return Result.ok({ replayed: false, value: body.value, response });
+			},
+			{ name: this.#name },
+		);
 	}
 }

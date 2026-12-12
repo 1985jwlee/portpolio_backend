@@ -16,8 +16,6 @@ export type GithubClientConfig = {
 	readonly redirectUri: string;
 };
 
-// 문서에 수치가 없어 정한 값이다 — 응답 없는 GitHub 때문에 콜백 요청이 무한정 매달리지 않게 한다.
-const GITHUB_TIMEOUT_MS = 10_000;
 const TOKEN_URL = "https://github.com/login/oauth/access_token";
 const USER_URL = "https://api.github.com/user";
 
@@ -44,7 +42,11 @@ export class HttpGithubClient implements GithubClient {
 		this.#fetch = fetchFn;
 	}
 
-	async exchange(code: string, verifier: string): Promise<AccessToken> {
+	async exchange(
+		code: string,
+		verifier: string,
+		signal: AbortSignal,
+	): Promise<AccessToken> {
 		const form = new URLSearchParams({
 			client_id: this.#config.clientId,
 			client_secret: this.#config.clientSecret,
@@ -52,14 +54,18 @@ export class HttpGithubClient implements GithubClient {
 			redirect_uri: this.#config.redirectUri,
 			code_verifier: verifier,
 		});
-		const response = await this.#send(TOKEN_URL, {
-			method: "POST",
-			headers: {
-				Accept: "application/json",
-				"Content-Type": "application/x-www-form-urlencoded",
+		const response = await this.#send(
+			TOKEN_URL,
+			{
+				method: "POST",
+				headers: {
+					Accept: "application/json",
+					"Content-Type": "application/x-www-form-urlencoded",
+				},
+				body: form,
 			},
-			body: form,
-		});
+			signal,
+		);
 		if (response.status >= 500) {
 			throw new GithubUnavailableError();
 		}
@@ -77,15 +83,22 @@ export class HttpGithubClient implements GithubClient {
 		});
 	}
 
-	async fetchProfile(token: AccessToken): Promise<GithubProfile> {
-		const response = await this.#send(USER_URL, {
-			method: "GET",
-			headers: {
-				Authorization: `Bearer ${token.value}`,
-				Accept: "application/vnd.github+json",
-				"User-Agent": "portpolio-backend",
+	async fetchProfile(
+		token: AccessToken,
+		signal: AbortSignal,
+	): Promise<GithubProfile> {
+		const response = await this.#send(
+			USER_URL,
+			{
+				method: "GET",
+				headers: {
+					Authorization: `Bearer ${token.value}`,
+					Accept: "application/vnd.github+json",
+					"User-Agent": "portpolio-backend",
+				},
 			},
-		});
+			signal,
+		);
 		const body = response.ok ? await readJsonObject(response) : null;
 		const id = body?.id;
 		const login = body?.login;
@@ -103,13 +116,14 @@ export class HttpGithubClient implements GithubClient {
 		return { id: BigInt(id), login, avatarUrl };
 	}
 
-	/** 네트워크 오류·시간 초과를 `GithubUnavailableError` 로 바꾼다. 원인(URL·헤더가 실릴 수 있다)은 싣지 않는다. */
-	async #send(url: string, init: RequestInit): Promise<Response> {
+	/** 네트워크 오류·호출자 마감 중단을 `GithubUnavailableError` 로 바꾼다. 원인(URL·헤더가 실릴 수 있다)은 싣지 않는다. */
+	async #send(
+		url: string,
+		init: RequestInit,
+		signal: AbortSignal,
+	): Promise<Response> {
 		try {
-			return await this.#fetch(url, {
-				...init,
-				signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
-			});
+			return await this.#fetch(url, { ...init, signal });
 		} catch {
 			throw new GithubUnavailableError();
 		}

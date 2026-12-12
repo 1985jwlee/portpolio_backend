@@ -24,15 +24,24 @@ const SCOPE: IdempotencyScope = {
 	requestHash: "h-1",
 };
 
+const NAME = "test.idempotent";
+// 본문이 같은 tx 에 남긴 표식. 커밋되면 남고, 실패로 롤백되면 사라져야 한다.
+const MARKER = "body-marker";
+
 function slot(scope: IdempotencyScope): string {
 	return `${scope.actorKey}|${scope.key}`;
 }
 
 // 커밋·롤백 흉내 — 사본에서 실행하고 Ok 면 원본에 반영, Err 나 throw 면 버린다.
 // 실제 UnitOfWork 가 던진 예외를 Err 로 바꾸는 것과 같게, throw 도 Err 로 돌려준다.
-function fakeRunner(committed: Table): TransactionRunner<Tx> {
+// 받은 이름(opts.name)은 runNames 에 호출마다 기록한다.
+function fakeRunner(
+	committed: Table,
+	runNames: Array<string | undefined>,
+): TransactionRunner<Tx> {
 	return {
-		async run(fn) {
+		async run(fn, opts) {
+			runNames.push(opts?.name);
 			const tx: Tx = { table: new Map(committed) };
 			try {
 				const result = await fn(tx);
@@ -100,18 +109,23 @@ function setup(options: {
 	const committed: Table = options.committed ?? new Map();
 	const { store, calls } = fakeStore(options.failComplete === true);
 	const bodyCalls = { n: 0 };
-	const defaultBody: Body = async (_tx, _ctx, input) => Result.ok(input * 2);
+	const defaultBody: Body = async (tx, _ctx, input) => {
+		tx.table.set(MARKER, { requestHash: "marker" });
+		return Result.ok(input * 2);
+	};
 	const body: Body = options.body ?? defaultBody;
+	const runNames: Array<string | undefined> = [];
 	const idem = new Idempotent<Tx, undefined, number, number>({
-		runner: fakeRunner(committed),
+		runner: fakeRunner(committed, runNames),
 		store,
 		body: (tx, ctx, input) => {
 			bodyCalls.n += 1;
 			return body(tx, ctx, input);
 		},
 		encode: (value) => ({ status: 201, body: { value } }),
+		name: NAME,
 	});
-	return { committed, calls, bodyCalls, idem };
+	return { committed, calls, bodyCalls, runNames, idem };
 }
 
 describe("Idempotent", () => {
@@ -128,10 +142,17 @@ describe("Idempotent", () => {
 		});
 		expect(bodyCalls.n).toBe(1);
 		expect(calls.complete).toBe(1);
+		expect(committed.has(MARKER)).toBe(true);
 		expect(committed.get(slot(SCOPE))?.response).toEqual({
 			status: 201,
 			body: { value: 10 },
 		});
+	});
+
+	test("handle 한 번은 실행기를 생성 시 받은 이름으로 부른다", async () => {
+		const { runNames, idem } = setup({});
+		await idem.handle(undefined, 5, SCOPE);
+		expect(runNames).toEqual([NAME]);
 	});
 
 	test("같은 키·같은 해시의 재요청은 본문을 부르지 않고 저장된 응답을 재생한다", async () => {
@@ -193,5 +214,6 @@ describe("Idempotent", () => {
 		expect(!out.ok && out.error).toBeInstanceOf(TransientError);
 		expect(bodyCalls.n).toBe(1);
 		expect(committed.size).toBe(0);
+		expect(committed.has(MARKER)).toBe(false);
 	});
 });

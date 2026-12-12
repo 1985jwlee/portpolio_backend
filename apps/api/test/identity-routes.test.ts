@@ -10,6 +10,7 @@ import {
 	SessionGuard,
 } from "../src/compose/guards.ts";
 import {
+	composeIdentity,
 	createIdentityRoutes,
 	handleBeginGithubLogin,
 	handleGithubCallback,
@@ -31,6 +32,7 @@ import {
 	sessionGuardScenarios,
 	T0,
 } from "./support/session-guard-scenarios.ts";
+import { unusedIdentityPorts } from "./support/unused-ports.ts";
 
 const RAW = "A".repeat(43);
 
@@ -115,6 +117,56 @@ describe("identitySettings", () => {
 		expect(() =>
 			identitySettings({ ...base, SESSION_TTL_DAYS: 7 }),
 		).not.toThrow();
+	});
+
+	test("A5 GITHUB_REDIRECT_URI 의 오리진이 PUBLIC_ORIGIN 과 다르면 78 이고 같은 오리진은 통과한다", () => {
+		for (const redirect of [
+			"http://127.0.0.1:8080/api/auth/github/callback",
+			"http://localhost:3001/api/auth/github/callback",
+		]) {
+			let thrown: unknown;
+			try {
+				identitySettings({
+					...base,
+					SESSION_TTL_DAYS: 7,
+					GITHUB_REDIRECT_URI: redirect,
+				});
+			} catch (error) {
+				thrown = error;
+			}
+			expect(exitCodeOf(thrown)).toBe(EXIT_CODES.CONFIG);
+		}
+		expect(() =>
+			identitySettings({ ...base, SESSION_TTL_DAYS: 7 }),
+		).not.toThrow();
+	});
+
+	test("A6 프로필 멱등 장치는 조립에서 이름 identity.update_profile 을 실행기에 넘긴다", async () => {
+		const { env, uow } = makeFakeEnv();
+		const composed = composeIdentity({
+			settings: identitySettings({
+				...base,
+				SESSION_TTL_DAYS: 7,
+			}),
+			uow,
+			sessions: env.sessions,
+			...unusedIdentityPorts(),
+			// 선점 단계에서 거절해 본문 없이 실행기 호출만 일으킨다.
+			idempotency: {
+				claim: async () =>
+					Result.err(new RequestInProgressError({ message: "x" })),
+			} as unknown as Parameters<typeof composeIdentity>[0]["idempotency"],
+			clock: env.clock,
+			ids: env.ids,
+			log: { info: () => {}, warn: () => {} },
+		});
+		type Handle = typeof composed.routes.profile.handle;
+		await composed.routes.profile.handle(
+			{ actorKey: { value: "user:1" } } as unknown as Parameters<Handle>[0],
+			{ displayName: "새이름" },
+			{} as unknown as Parameters<Handle>[2],
+		);
+		expect(uow.names).toContain("identity.update_profile");
 	});
 });
 

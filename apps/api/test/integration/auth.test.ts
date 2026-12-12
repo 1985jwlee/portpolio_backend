@@ -141,7 +141,9 @@ describe("POST /api/auth/logout (Postgres)", () => {
 		}
 	});
 
-	test("A3 갱신 간격을 넘긴 세션을 로그아웃해도 띄워 둔 갱신이 만료를 되돌리지 못한다", async () => {
+	// 고정 시계라 갱신 now 와 만료 now 가 같다. 그래서 expireNow 의 last_seen_at = now 를 빼도 이 시험은 실패하지 않는다.
+	// last_seen_at 회귀 가드는 modules/identity/test/support/session-store-contract.ts:309(메모리·Pg 양쪽 계약 스위트)다.
+	test("A3 갱신 간격을 넘긴 세션을 로그아웃하면 띄운 갱신이 끝난 뒤에도 만료 상태다(종단 확인)", async () => {
 		const cookie = await seedLoggedIn(new Date(T0.getTime() - 2 * HOUR_MS));
 		const out = await send("POST", "/api/auth/logout", writeHeaders(cookie));
 		expect(out.status).toBe(200);

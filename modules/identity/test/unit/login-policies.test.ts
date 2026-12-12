@@ -19,6 +19,14 @@ describe("ReturnToSanitizer", () => {
 		[""],
 		[undefined],
 		["guestbook"],
+		["/.//evil.com"],
+		["/%2e//evil.com"],
+		["/%2E//evil.com"],
+		["/..//evil.com"],
+		["/.\\evil.com"],
+		["/a/../..//evil.com"],
+		[`/${"가".repeat(700)}`],
+		["/a b"],
 	])("안전하지 않은 값 %p 는 / 로 바뀐다", (raw) => {
 		expect(sanitizer.sanitize(raw)).toBe("/");
 	});
@@ -26,6 +34,22 @@ describe("ReturnToSanitizer", () => {
 	test("쿼리·해시가 있는 같은 출처 경로는 그대로 통과한다", () => {
 		expect(sanitizer.sanitize("/guestbook?x=1#a")).toBe("/guestbook?x=1#a");
 		expect(sanitizer.sanitize("/")).toBe("/");
+	});
+
+	test("정규화로 바뀌지 않는 값은 원문 그대로 통과하고 다시 풀어도 같다", () => {
+		const samples = [
+			"/",
+			"/guestbook?x=1#a",
+			"/a?x=1#h",
+			"/blog",
+			"/%EA%B0%80",
+			"/%2f%2fevil.com",
+		];
+		for (const raw of samples) {
+			expect(sanitizer.sanitize(raw)).toBe(raw);
+			const url = new URL(raw, "http://placeholder.invalid");
+			expect(`${url.pathname}${url.search}${url.hash}`).toBe(raw);
+		}
 	});
 
 	test("정확히 2048자는 통과한다", () => {

@@ -51,6 +51,7 @@ test(
 				audit: h.audit,
 				ids,
 				clock: h.clock,
+				githubDeadlineMs: 8_000,
 				cookieNames: { session: "pf_session", oauth: "pf_oauth" },
 			});
 		const input = {

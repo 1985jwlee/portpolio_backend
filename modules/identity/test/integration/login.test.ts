@@ -76,6 +76,7 @@ function login(github: FakeGithubOptions = {}) {
 		audit: h.audit,
 		ids: new FakeIdGenerator(1000),
 		clock: h.clock,
+		githubDeadlineMs: 8_000,
 		cookieNames: { session: "pf_session", oauth: "pf_oauth" },
 	});
 }

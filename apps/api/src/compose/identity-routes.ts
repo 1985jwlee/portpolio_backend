@@ -51,6 +51,11 @@ import {
 
 const HOST_PREFIX = "__Host-";
 
+// 콜백이 GitHub 호출에 쓰는 마감(ms). 출처: 설계 18 "api 요청 마감 8s(제안) — 핸들러 제한 10s 안쪽"
+// (docs/design/18-hot-cache-and-surge-control.md:553), 설계 17 "핸들러 제한 10초"(docs/design/features/17-ops-observability.md:1075),
+// 이 호스트 실측 "Bun.serve 기본 idle 10초(Bun 1.4.5)". 값은 리뷰·설계의 제안이지 사용자가 정한 수치가 아니다.
+const GITHUB_CALLBACK_DEADLINE_MS = 8_000;
+
 export type CookieAttributes = {
 	readonly secure: boolean;
 	readonly path: string;
@@ -124,6 +129,16 @@ export function identitySettings(
 		throw new ExitCodeError(
 			EXIT_CODES.CONFIG,
 			"설정 SESSION_COOKIE_NAME 이 __Host- 로 시작하면 COOKIE_SECURE 가 참이어야 한다",
+		);
+	}
+	// 상태 쿠키는 Path=/api/auth 로 브라우저가 오리진 단위로 보낸다 — 콜백 오리진이 다르면 쿠키가 콜백에 실리지 않는다.
+	if (
+		new URL(config.GITHUB_REDIRECT_URI).origin !==
+		new URL(config.PUBLIC_ORIGIN).origin
+	) {
+		throw new ExitCodeError(
+			EXIT_CODES.CONFIG,
+			"설정 GITHUB_REDIRECT_URI 의 오리진이 PUBLIC_ORIGIN 과 같아야 한다 — 다르면 상태 쿠키가 콜백에 실리지 않는다",
 		);
 	}
 	return {
@@ -222,9 +237,11 @@ export function composeIdentity(input: {
 				ids,
 				clock,
 				cookieNames: { session: cookieName, oauth: oauthCookieName },
+				githubDeadlineMs: GITHUB_CALLBACK_DEADLINE_MS,
 			}),
 			logout: new Logout({ uow, sessions, audit: input.audit, cookieName }),
 			profile: new Idempotent<TxContext, Actor, ProfileBody, MeView>({
+				name: "identity.update_profile",
 				runner: uow,
 				store: input.idempotency,
 				body: (tx, ctx, body) => updateProfile.executeIn(tx, ctx, body),
