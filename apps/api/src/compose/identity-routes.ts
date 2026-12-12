@@ -1,28 +1,50 @@
-// identity 조립과 라우트 처리기 — /api/me 는 S2-2 가 구현·연결했고 S2-3 처리기(03 의 경로 그대로)는 스켈레톤이다.
+// identity 조립과 라우트 처리기 — /api/me(S2-2)와 로그인·콜백·로그아웃·프로필(S2-3, 03 의 경로 그대로).
 // 조립 코드라 @pf/identity 를 임포트할 수 있다(B13).
-import type { UnitOfWork } from "@pf/db";
+import type { TxContext, UnitOfWork } from "@pf/db";
 import {
+	type Actor,
 	ActorFactory,
 	AdminPolicy,
 	AnonymousNamePolicy,
+	BeginGithubLogin,
+	CompleteGithubLogin,
 	type CookieSpec,
+	DisplayNamePolicy,
 	GetMe,
+	type GithubClient,
+	type IdentityIdempotencyStore,
 	IssueAnonymousSession,
+	Logout,
+	type MeView,
+	PkceService,
 	ResolveSession,
+	ReturnToSanitizer,
 	type SessionLookup,
 	SessionPolicy,
 	type SessionRepository,
 	TouchSession,
+	UpdateProfile,
+	type UserRepository,
 } from "@pf/identity";
 import { NodeTokenGenerator } from "@pf/identity/adapter/crypto/node-token-generator";
+import { HmacOAuthStateCodec } from "@pf/identity/adapter/crypto/oauth-state-codec";
 import { Sha256TokenHasher } from "@pf/identity/adapter/crypto/sha256-token-hasher";
 import { EXIT_CODES, ExitCodeError } from "@pf/infra";
-import type { Clock, IdGenerator } from "@pf/kernel";
-import { Elysia } from "elysia";
+import {
+	type AuditWriter,
+	type Clock,
+	Idempotent,
+	type IdGenerator,
+} from "@pf/kernel";
+import { Elysia, t } from "elysia";
 import type { ApiConfig } from "../config.ts";
 import {
+	GuardChain,
 	type GuardLog,
+	OriginGuard,
 	type RequestContext,
+	RequireLogin,
+	SchemaGuard,
 	SessionGuard,
 	type SessionGuardDeps,
 } from "./guards.ts";
@@ -38,12 +60,34 @@ export type IdentitySettings = {
 	readonly policy: SessionPolicy;
 	readonly cookieName: string;
 	readonly sessionCookie: CookieAttributes;
+	readonly oauthCookieName: string;
+	readonly oauthCookie: CookieAttributes;
+	readonly github: {
+		readonly clientId: string;
+		readonly redirectUri: string;
+	};
+	readonly oauthStateSecret: Uint8Array;
+	readonly publicOrigin: string;
 };
+
+type ProfileBody = { readonly displayName: string };
 
 export type IdentityRouteDeps = {
 	readonly getMe: GetMe;
 	readonly sessionGuard: SessionGuard;
 	readonly sessionCookie: CookieAttributes;
+	readonly oauthCookie: CookieAttributes;
+	readonly oauthCookieName: string;
+	readonly beginLogin: BeginGithubLogin;
+	readonly completeLogin: CompleteGithubLogin;
+	readonly logout: Logout;
+	readonly profile: Idempotent<TxContext, Actor, ProfileBody, MeView>;
+	/** 경로별 가드 체인 — 순서는 `order` 가 정한다. */
+	readonly chains: {
+		readonly callback: GuardChain;
+		readonly logout: GuardChain;
+		readonly profile: GuardChain;
+	};
 };
 
 export type IdentityComposition = {
@@ -55,7 +99,13 @@ export type IdentityComposition = {
 export function identitySettings(
 	config: Pick<
 		ApiConfig,
-		"SESSION_TTL_DAYS" | "SESSION_COOKIE_NAME" | "COOKIE_SECURE"
+		| "SESSION_TTL_DAYS"
+		| "SESSION_COOKIE_NAME"
+		| "COOKIE_SECURE"
+		| "PUBLIC_ORIGIN"
+		| "GITHUB_CLIENT_ID"
+		| "GITHUB_REDIRECT_URI"
+		| "OAUTH_STATE_SECRET"
 	>,
 ): IdentitySettings {
 	const policy = SessionPolicy.create(config.SESSION_TTL_DAYS);
@@ -80,6 +130,17 @@ export function identitySettings(
 		policy: policy.value,
 		cookieName: config.SESSION_COOKIE_NAME,
 		sessionCookie: { secure: config.COOKIE_SECURE, path: "/" },
+		// 단순화(S3): 접두는 Secure 여부만 따른다. 상태 쿠키는 인증 경로에만 실려 Path 를 좁힌다.
+		oauthCookieName: config.COOKIE_SECURE ? "__Secure-oauth" : "oauth",
+		oauthCookie: { secure: config.COOKIE_SECURE, path: "/api/auth" },
+		github: {
+			clientId: config.GITHUB_CLIENT_ID,
+			redirectUri: config.GITHUB_REDIRECT_URI,
+		},
+		oauthStateSecret: new TextEncoder().encode(
+			config.OAUTH_STATE_SECRET.reveal(),
+		),
+		publicOrigin: config.PUBLIC_ORIGIN,
 	};
 }
 
@@ -88,13 +149,21 @@ export function composeIdentity(input: {
 	readonly settings: IdentitySettings;
 	readonly uow: UnitOfWork;
 	readonly sessions: SessionRepository & SessionLookup;
+	readonly users: UserRepository;
+	readonly idempotency: IdentityIdempotencyStore;
+	readonly github: GithubClient;
+	readonly audit: AuditWriter<TxContext>;
 	readonly clock: Clock;
 	readonly ids: IdGenerator;
 	readonly log: GuardLog;
 }): IdentityComposition {
-	const { settings, uow, sessions, clock, ids, log } = input;
-	const { policy, cookieName } = settings;
+	const { settings, uow, sessions, users, clock, ids, log } = input;
+	const { policy, cookieName, oauthCookieName } = settings;
 	const tokenHasher = new Sha256TokenHasher();
+	const tokenGenerator = new NodeTokenGenerator();
+	const codec = new HmacOAuthStateCodec(settings.oauthStateSecret);
+	const sanitizer = new ReturnToSanitizer();
+	const updateProfile = new UpdateProfile({ users });
 	const guard: SessionGuardDeps = {
 		resolve: new ResolveSession({
 			lookup: sessions,
@@ -105,7 +174,7 @@ export function composeIdentity(input: {
 		issue: new IssueAnonymousSession({
 			uow,
 			repository: sessions,
-			tokenGenerator: new NodeTokenGenerator(),
+			tokenGenerator,
 			tokenHasher,
 			policy,
 			clock,
@@ -116,16 +185,69 @@ export function composeIdentity(input: {
 		cookieName,
 		cookieMaxAgeSeconds: policy.cookieMaxAgeSeconds,
 		actorFactory: new ActorFactory(),
-		// 로그인 경로(S2-3)가 없어 관리자 세션이 생길 수 없다 — 빈 집합이 fail-closed 다. S2-4 가 채운다.
+		// 관리자 지정(ADMIN_GITHUB_IDS)은 S2-4 가 채운다 — 빈 집합이 fail-closed 다.
 		admin: new AdminPolicy(new Set()),
 		log,
 	};
+	const origin = new OriginGuard(settings.publicOrigin);
 	return {
 		guard,
 		routes: {
 			getMe: new GetMe({ anonymousNames: new AnonymousNamePolicy() }),
 			sessionGuard: new SessionGuard(guard, "issue"),
 			sessionCookie: settings.sessionCookie,
+			oauthCookie: settings.oauthCookie,
+			oauthCookieName,
+			beginLogin: new BeginGithubLogin({
+				codec,
+				pkce: new PkceService(),
+				sanitizer,
+				tokens: tokenGenerator,
+				clock,
+				github: settings.github,
+				oauthCookieName,
+			}),
+			completeLogin: new CompleteGithubLogin({
+				uow,
+				codec,
+				github: input.github,
+				users,
+				sessions,
+				tokens: tokenGenerator,
+				hasher: tokenHasher,
+				policy,
+				displayNames: new DisplayNamePolicy(),
+				sanitizer,
+				audit: input.audit,
+				ids,
+				clock,
+				cookieNames: { session: cookieName, oauth: oauthCookieName },
+			}),
+			logout: new Logout({ uow, sessions, audit: input.audit, cookieName }),
+			profile: new Idempotent<TxContext, Actor, ProfileBody, MeView>({
+				runner: uow,
+				store: input.idempotency,
+				body: (tx, ctx, body) => updateProfile.executeIn(tx, ctx, body),
+				encode: (me) => ({
+					status: 200,
+					body: { me: { ...me, writeLocked: false } },
+				}),
+			}),
+			chains: {
+				// 콜백은 현재 세션(있으면)을 행위자로 넘겨 로그인 때 만료시키게 한다 — Origin 은 GET 이라 걸지 않는다.
+				callback: new GuardChain([new SessionGuard(guard, "optional")]),
+				logout: new GuardChain([
+					origin,
+					new SessionGuard(guard, "optional"),
+					new SchemaGuard(false),
+				]),
+				profile: new GuardChain([
+					origin,
+					new SessionGuard(guard, "required"),
+					new SchemaGuard(true),
+					new RequireLogin(),
+				]),
+			},
 		},
 	};
 }
@@ -177,36 +299,181 @@ export async function handleGetMe(
 	});
 }
 
-// GET /api/auth/github
+// 처리기 공통 — 체인에 넣을 빈 컨텍스트.
+function bareContext(
+	request: Request,
+	route: string,
+	traceId: string,
+): RequestContext {
+	return {
+		request,
+		route,
+		traceId,
+		actor: undefined,
+		idempotencyKey: undefined,
+		setCookie: undefined,
+	};
+}
+
+/** 체인을 돌려 통과한 컨텍스트를 돌려준다 — 거절이면 던진다(onError 가 응답으로 바꾼다). */
+async function passChain(
+	chain: GuardChain,
+	context: RequestContext,
+): Promise<RequestContext> {
+	const checked = await chain.run(context);
+	if (!checked.ok) {
+		throw checked.error;
+	}
+	return checked.value;
+}
+
+// GET /api/auth/github — 쿼리의 returnTo 는 정화기가 나쁜 값을 `/` 로 바꾸므로 스키마로 거절하지 않는다.
 export async function handleBeginGithubLogin(
-	_ctx: RequestContext,
-	_deps: IdentityRouteDeps,
+	ctx: RequestContext,
+	deps: IdentityRouteDeps,
 ): Promise<Response> {
-	throw new Error("not implemented: S2-3 handleBeginGithubLogin");
+	const returnTo =
+		new URL(ctx.request.url).searchParams.get("returnTo") ?? undefined;
+	const begun = await deps.beginLogin.execute(undefined, { returnTo });
+	if (!begun.ok) {
+		throw begun.error;
+	}
+	const headers = new Headers({
+		Location: begun.value.location,
+		"Cache-Control": "no-store",
+	});
+	headers.append(
+		"Set-Cookie",
+		setCookieHeader(begun.value.cookie, deps.oauthCookie),
+	);
+	return new Response(null, { status: 302, headers });
 }
 
-// GET /api/auth/github/callback
+// GET /api/auth/github/callback — 사용자 거부만 302 이고 나머지 실패는 던진다(400·502·503).
 export async function handleGithubCallback(
-	_ctx: RequestContext,
-	_deps: IdentityRouteDeps,
+	ctx: RequestContext,
+	deps: IdentityRouteDeps,
 ): Promise<Response> {
-	throw new Error("not implemented: S2-3 handleGithubCallback");
+	const query = new URL(ctx.request.url).searchParams;
+	const stateCookie = new Bun.CookieMap(
+		ctx.request.headers.get("cookie") ?? "",
+	).get(deps.oauthCookieName);
+	const done = await deps.completeLogin.execute(ctx.actor, {
+		code: query.get("code") ?? undefined,
+		state: query.get("state") ?? undefined,
+		error: query.get("error") ?? undefined,
+		stateCookie: stateCookie ?? undefined,
+		traceId: ctx.traceId,
+	});
+	if (!done.ok) {
+		throw done.error;
+	}
+	const result = done.value;
+	const headers = new Headers({
+		Location: result.redirectTo,
+		"Cache-Control": "no-store",
+	});
+	// 세션 쿠키는 이 응답이 스스로 정한다 — 가드의 갱신 쿠키(ctx.setCookie)는 싣지 않는다(같은 이름 두 줄 금지, RFC 6265 §4.1.1).
+	if (result.kind === "signed_in") {
+		headers.append(
+			"Set-Cookie",
+			setCookieHeader(result.sessionCookie, deps.sessionCookie),
+		);
+	}
+	headers.append(
+		"Set-Cookie",
+		setCookieHeader(result.clearOauthCookie, deps.oauthCookie),
+	);
+	return new Response(null, { status: 302, headers });
 }
 
-// POST /api/auth/logout
+// POST /api/auth/logout — 본문을 읽지 않는다.
 export async function handleLogout(
-	_ctx: RequestContext,
-	_deps: IdentityRouteDeps,
+	ctx: RequestContext,
+	deps: IdentityRouteDeps,
 ): Promise<Response> {
-	throw new Error("not implemented: S2-3 handleLogout");
+	const done = await deps.logout.execute(ctx.actor, { traceId: ctx.traceId });
+	if (!done.ok) {
+		throw done.error;
+	}
+	const headers = new Headers({
+		"Content-Type": "application/json",
+		"Cache-Control": "no-store",
+	});
+	// 세션 쿠키 이름의 줄은 이것 하나다 — 가드의 갱신 쿠키(ctx.setCookie)는 싣지 않는다.
+	headers.set(
+		"Set-Cookie",
+		setCookieHeader(done.value.clearCookie, deps.sessionCookie),
+	);
+	return new Response("{}", { status: 200, headers });
+}
+
+// 키를 재귀 정렬한 JSON — 같은 본문이면 키 순서와 무관하게 같은 문자열이다.
+function canonicalJson(value: unknown): string {
+	if (Array.isArray(value)) {
+		return `[${value.map(canonicalJson).join(",")}]`;
+	}
+	if (typeof value === "object" && value !== null) {
+		const entries = Object.entries(value)
+			.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+			.map(([key, item]) => `${JSON.stringify(key)}:${canonicalJson(item)}`);
+		return `{${entries.join(",")}}`;
+	}
+	return JSON.stringify(value);
+}
+
+function profileRequestHash(body: ProfileBody): string {
+	return Bun.CryptoHasher.hash(
+		"sha256",
+		`PUT /api/me/profile\n${canonicalJson(body)}`,
+		"hex",
+	);
 }
 
 // PUT /api/me/profile
 export async function handleUpdateProfile(
-	_ctx: RequestContext,
-	_deps: IdentityRouteDeps,
+	ctx: RequestContext,
+	deps: IdentityRouteDeps,
+	body: ProfileBody,
 ): Promise<Response> {
-	throw new Error("not implemented: S2-3 handleUpdateProfile");
+	// 체인이 required 세션과 Idempotency-Key 를 보장한다 — 비어 있으면 연결을 잘못한 프로그래머 오류다.
+	if (ctx.actor === undefined || ctx.idempotencyKey === undefined) {
+		throw new Error("/api/me/profile 에 행위자나 멱등 키 없이 도달했다");
+	}
+	const outcome = await deps.profile.handle(ctx.actor, body, {
+		actorKey: ctx.actor.actorKey.value,
+		key: ctx.idempotencyKey,
+		requestHash: profileRequestHash(body),
+	});
+	if (!outcome.ok) {
+		throw outcome.error;
+	}
+	const { response, replayed } = outcome.value;
+	const headers = new Headers({
+		"Content-Type": "application/json",
+		"Cache-Control": "no-store",
+	});
+	if (replayed) {
+		headers.set("Idempotency-Replayed", "true");
+	}
+	if (ctx.setCookie !== undefined) {
+		// 이 경로는 다른 세션 쿠키를 내지 않으므로 가드의 갱신 쿠키가 유일한 줄이다.
+		headers.set(
+			"Set-Cookie",
+			setCookieHeader(
+				{
+					name: ctx.setCookie.name,
+					value: ctx.setCookie.value.reveal(),
+					maxAgeSeconds: ctx.setCookie.maxAgeSeconds,
+				},
+				deps.sessionCookie,
+			),
+		);
+	}
+	return new Response(JSON.stringify(response.body), {
+		status: response.status,
+		headers,
+	});
 }
 
 /** 오류는 던진다 — AppError → HTTP 매핑은 createApiApp 의 onError 한 곳이 한다. */
@@ -214,19 +481,59 @@ export function createIdentityRoutes(
 	getDeps: () => IdentityRouteDeps,
 	traceId: () => string,
 ) {
-	return new Elysia().get("/api/me", async ({ request }) => {
-		const deps = getDeps();
-		const checked = await deps.sessionGuard.check({
-			request,
-			route: "/api/me",
-			traceId: traceId(),
-			actor: undefined,
-			idempotencyKey: undefined,
-			setCookie: undefined,
-		});
-		if (!checked.ok) {
-			throw checked.error;
-		}
-		return handleGetMe(checked.value, deps);
-	});
+	return (
+		new Elysia()
+			.get("/api/me", async ({ request }) => {
+				const deps = getDeps();
+				const checked = await deps.sessionGuard.check({
+					request,
+					route: "/api/me",
+					traceId: traceId(),
+					actor: undefined,
+					idempotencyKey: undefined,
+					setCookie: undefined,
+				});
+				if (!checked.ok) {
+					throw checked.error;
+				}
+				return handleGetMe(checked.value, deps);
+			})
+			.get("/api/auth/github", async ({ request }) =>
+				handleBeginGithubLogin(
+					bareContext(request, "/api/auth/github", traceId()),
+					getDeps(),
+				),
+			)
+			.get("/api/auth/github/callback", async ({ request }) => {
+				const deps = getDeps();
+				const route = "/api/auth/github/callback";
+				const ctx = await passChain(
+					deps.chains.callback,
+					bareContext(request, route, traceId()),
+				);
+				return handleGithubCallback(ctx, deps);
+			})
+			// 핸들러가 body 를 참조하지 않아야 Elysia 가 본문을 파싱하지 않는다 — 빈 본문도 통과한다.
+			.post("/api/auth/logout", async ({ request }) => {
+				const deps = getDeps();
+				const ctx = await passChain(
+					deps.chains.logout,
+					bareContext(request, "/api/auth/logout", traceId()),
+				);
+				return handleLogout(ctx, deps);
+			})
+			.put(
+				"/api/me/profile",
+				async ({ request, body }) => {
+					const deps = getDeps();
+					const ctx = await passChain(
+						deps.chains.profile,
+						bareContext(request, "/api/me/profile", traceId()),
+					);
+					return handleUpdateProfile(ctx, deps, body);
+				},
+				// 스키마 위반은 onError 가 400 으로 바꾼다.
+				{ body: t.Object({ displayName: t.String() }) },
+			)
+	);
 }

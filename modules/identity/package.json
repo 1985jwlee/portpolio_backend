@@ -5,6 +5,10 @@
 	"exports": {
 		".": "./src/index.ts",
 		"./adapter/postgres/session-repository": "./src/adapter/postgres/session-repository.ts",
+		"./adapter/postgres/user-repository": "./src/adapter/postgres/user-repository.ts",
+		"./adapter/postgres/idempotency-store": "./src/adapter/postgres/idempotency-store.ts",
+		"./adapter/crypto/oauth-state-codec": "./src/adapter/crypto/oauth-state-codec.ts",
+		"./adapter/github/github-client": "./src/adapter/github/github-client.ts",
 		"./adapter/crypto/sha256-token-hasher": "./src/adapter/crypto/sha256-token-hasher.ts",
 		"./adapter/crypto/node-token-generator": "./src/adapter/crypto/node-token-generator.ts"
 	},

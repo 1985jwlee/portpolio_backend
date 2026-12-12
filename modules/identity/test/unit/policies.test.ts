@@ -105,10 +105,6 @@ describe("identity service 정책", () => {
 	test.todo(
 		"S2-1 SessionPolicy 는 만료 시각을 계산하고 1시간 갱신 경계를 지킨다",
 	);
-	test.todo("S2-3 ReturnToSanitizer 는 오픈 리다이렉트를 막는다");
-	test.todo(
-		"S2-3 PkceService 는 RFC 7636 부록 B 벡터와 같은 challenge 를 낸다",
-	);
 	// AI 수정: 이 H 표기는 이유 칸이 비어 있었다(CLAUDE.md §3 은 한 줄 이유를 요구). 이 블록이 고정하는 규칙으로 채웠다(TD-13 13-2).
 	// AI 수정: 시험 하나에 섞여 있던 canEdit·AdminPolicy 판정·방어적 복사 세 주제를 시험 셋으로 나눴다(TD-13 13-8 ①). 실패했을 때 어느 규칙이 깨졌는지 제목으로 바로 보이게 하려는 것이고, 기존 단언은 하나도 지우지 않았다.
 	// 직접 작성(H): Actor.canEdit 소유권 규칙과 AdminPolicy 의 판정 및 방어적 복사를 시험으로 고정한다.

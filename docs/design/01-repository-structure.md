@@ -423,14 +423,13 @@ flowchart TD
 | `DRAIN_DELAY_MS` | int | `0` | 아니오 | 아니오 | 종료 신호 뒤 `readyz` 503 을 유지한 채 서버를 여는 시간(ms). api 만. F16 §9.5, DV-036 |
 | `GITHUB_CLIENT_ID` | string | — | **예** | 아니오 | |
 | `GITHUB_CLIENT_SECRET` | string | — | **예** | **예** | |
-| `GITHUB_REDIRECT_URI` | url | — | **예** | 아니오 | GitHub OAuth 앱에 등록한 콜백과 글자까지 같아야 한다. 개발: `http://localhost:8080/api/auth/github/callback` |
+| `GITHUB_REDIRECT_URI` | url | — | **예** | 아니오 | GitHub OAuth 앱에 등록한 콜백과 글자까지 같아야 한다. 개발: `http://localhost:8080/api/auth/github/callback`. **기본값이 없다** — 비어 있으면 api 가 종료 코드 78 로 기동하지 못한다. 오리진은 `PUBLIC_ORIGIN` 과 같아야 하지만 코드는 둘을 대조하지 않는다: OAuth 임시 쿠키는 `Domain` 없이 로그인을 시작한 호스트에 묶이므로 오리진이 다르면(`localhost` 와 `127.0.0.1` 등) 모든 콜백이 `400 oauth_state_invalid` 로 끝난다 |
 | `FIELD_KEYS` | 키링(JSON `{active, keys{id→32바이트 base64}}`) | — | **예** | **예**(api·worker) | 필드 암호화 키링 ([ADR-026](../adr/ADR-026-data-protection.md)). `FIELD_KEYS_FILE` 로 주입, 회전은 키 추가 후 `active` 변경 + 재암호화 잡 |
 | `PF_LOG_DIR` | 경로 | `/var/log/pf` | 아니오 | **운영 스크립트 전용(앱 아님)** | 아니오 | 로그 아카이브 디렉터리. `/etc/pf/pf.env` 로 주입하고 **systemd 유닛 템플릿의 `@PF_LOG_DIR@` 로 절대 경로 치환**(유닛이 `$VAR` 를 확장하지 않음, 실측). rootless Docker 면 `~/.local/state/pf/logs` (F17 §16.1.1) |
 | `STATUS_DIR` | 경로 | `/var/lib/pf/status` | 아니오 | W(읽기 전용 마운트) + 운영 스크립트 | 아니오 | `status/<job>/last_run.json` 위치. worker 의 `StatusFileCollector` 가 읽기 전용으로 읽는다 (F17 §16.2) |
 | `DISCORD_WEBHOOK_URL` | URL | — | 운영 경보 시 | **grafana 컨테이너 전용** | **예** | Grafana 알림 연락처(Discord). `DISCORD_WEBHOOK_URL_FILE` 로 주입(Grafana 쪽은 `$__file{/run/secrets/…}`), 앱·worker 에는 주지 않는다. **누락/빈 값이면 Grafana alerting 프로비저닝 전체가 실패** — 개발은 프로비저닝을 마운트하지 않고, 운영은 배포 전 점검 (F17 §16.3, ADR-027) |
 | `BACKUP_AGE_RECIPIENT` | string(`age1…` 공개키) | — | 백업 시 | 아니오 | 백업 암호화 수신자 공개키(**비밀 아님**). 개인키는 서버에 두지 않는다 (ADR-026, F17) |
-| `OAUTH_STATE_SECRET` | string(32바이트 이상) | — | **예** | **예** | OAuth 임시 쿠키(`state`·PKCE verifier) 서명 키 ([06](06-auth.md) §3, ID-05). 회전 시 진행 중 로그인만 무효 |
-| `GITHUB_REDIRECT_URI` | URL | `PUBLIC_ORIGIN` + `/api/auth/github/callback` | 아니오 | 아니오 | |
+| `OAUTH_STATE_SECRET` | string(32바이트 이상) | — | **예** | **예** | OAuth 임시 쿠키(`state`·PKCE verifier) 서명 키 ([06](06-auth.md) §3, ID-05). 회전 시 진행 중 로그인만 무효. api 의 로그인 필수 키는 `PUBLIC_ORIGIN`·`GITHUB_CLIENT_ID`·`GITHUB_CLIENT_SECRET`·`GITHUB_REDIRECT_URI`·`OAUTH_STATE_SECRET` 다섯이고, `.env.example` 은 `GITHUB_CLIENT_ID`·`GITHUB_CLIENT_SECRET`·`OAUTH_STATE_SECRET` 을 빈 값으로 두므로 채우지 않고 복사해 기동하면 종료 코드 78 로 멈춘다 |
 | `ADMIN_GITHUB_IDS` | 숫자 ID 쉼표 목록 | — | **예** | 아니오 | 로그인 이름이 아니라 **숫자 ID** (이름은 바뀔 수 있다) |
 | `RATE_LIMIT_POST_PER_MIN` · `RATE_LIMIT_REACT_PER_MIN` · `RATE_LIMIT_REPORT_PER_MIN` | int | 5 · 30 · 5 | 아니오 | 아니오 | 가정 A-011: **2026-11-14 확정**(글 5/분·30/시간, 반응 30/분, 신고 5/분·20/시간 — 정본은 design/03 §1.1) |
 

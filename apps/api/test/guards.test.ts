@@ -23,6 +23,7 @@ import {
 } from "../src/compose/guards.ts";
 import { ApiRoot } from "../src/compose/root.ts";
 import { InMemorySessions, InMemoryUow } from "./support/in-memory-sessions.ts";
+import { oauthTestConfig } from "./support/oauth-config.ts";
 import {
 	checkOk,
 	contextFor,
@@ -437,6 +438,7 @@ describe("가드 체인 종단", () => {
 				DATABASE_URL: new SecretString("postgres://u:pw@127.0.0.1:1/none"),
 				API_PORT: 0,
 				DRAIN_DELAY_MS: 0,
+				...oauthTestConfig,
 				SESSION_COOKIE_NAME: "sid",
 				COOKIE_SECURE: false,
 				SESSION_TTL_DAYS: 7,

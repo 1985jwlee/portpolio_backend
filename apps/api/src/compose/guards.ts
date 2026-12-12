@@ -1,11 +1,12 @@
 // 요청 가드 체인(S2-4·S2-5) — 03 §7.1 · F16 §3.2 · §4.2. 조립 코드라 모듈 구현(@pf/identity)을 임포트할 수 있다(B13).
-// Origin·Session·RateLimit·Schema 와 체인은 구현이고 Authorization 만 S2-4 스텁이다(name·order 만 값). /api/me 만 SessionGuard 를 직접 부른다.
+// Origin·Session·RateLimit·Schema·RequireLogin 과 체인은 구현이고 RequireAdmin 만 S2-4 스텁이다. /api/me 만 SessionGuard 를 직접 부른다.
 import {
 	type Actor,
 	type ActorFactory,
 	type AdminPolicy,
 	type IssueAnonymousSession,
 	type IssuedSession,
+	LoginRequiredError,
 	RawSessionToken,
 	type ResolveOutcome,
 	type ResolveSession,
@@ -359,14 +360,27 @@ export abstract class AuthorizationGuard implements RequestGuard {
 
 	protected abstract allows(actor: Actor): boolean;
 
-	async check(_ctx: RequestContext): Promise<Result<RequestContext, AppError>> {
-		throw new Error("not implemented: S2-4 AuthorizationGuard.check");
+	async check(ctx: RequestContext): Promise<Result<RequestContext, AppError>> {
+		// 행위자는 세션 가드가 채운다 — 없으면 체인 조립 오류다(RateLimitGuard 와 같은 처리).
+		if (ctx.actor === undefined) {
+			throw new Error("authorization 가드는 세션 가드 뒤에서만 쓴다");
+		}
+		if (this.allows(ctx.actor)) {
+			return Result.ok(ctx);
+		}
+		// 익명은 로그인하면 풀리는 거절(401)이고, 로그인한 사용자는 권한 부족(403)이다.
+		if (ctx.actor.kind === "anonymous") {
+			return Result.err(new LoginRequiredError());
+		}
+		return Result.err(
+			new ForbiddenError({ code: "forbidden", message: "권한이 없다" }),
+		);
 	}
 }
 
 export class RequireLogin extends AuthorizationGuard {
-	protected override allows(_actor: Actor): boolean {
-		throw new Error("not implemented: S2-4 RequireLogin.allows");
+	protected override allows(actor: Actor): boolean {
+		return actor.kind === "user";
 	}
 }
 

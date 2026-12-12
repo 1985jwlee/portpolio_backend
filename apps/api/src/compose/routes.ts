@@ -1,6 +1,11 @@
 // api 의 라우트 등록(조립 — B13: 앱의 비조립 코드는 모듈 구현을 임포트하지 않는다). 헬스 둘과 identity 라우트(/api/me)를 등록한다.
 import { STATUS_CODES } from "node:http";
-import { AppError, RateLimitedError, ValidationError } from "@pf/kernel";
+import {
+	AppError,
+	RateLimitedError,
+	RequestInProgressError,
+	ValidationError,
+} from "@pf/kernel";
 import type { HealthRegistry, RequestLogger } from "@pf/observability";
 import { type HealthReport, httpStatusOf } from "@pf/observability";
 import type { ErrorBody } from "@pf/protocol";
@@ -106,6 +111,10 @@ export function createApiApp(deps: ApiAppDeps) {
 					error.code,
 					STATUS_CODES[error.httpStatus] ?? "Error",
 					traceId(),
+					// 같은 키의 첫 요청이 아직 끝나지 않았다 — 클라이언트가 잠시 뒤 다시 보내게 한다(03 §3).
+					error instanceof RequestInProgressError
+						? { headers: { "Retry-After": "1" } }
+						: undefined,
 				);
 			}
 			// 라우터가 삼킨 처리되지 않은 오류 — 종료 로그가 err.* 를 싣도록 알리고 본문에는 내용을 싣지 않는다.

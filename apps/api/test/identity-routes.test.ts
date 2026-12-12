@@ -1,16 +1,27 @@
-// identity 라우트·가드 시험(L2) — S2-2 는 실제 시험이고 S2-4 는 이름만 표시한 todo 다(S2-5 가드 시험은 guards.test.ts). apps/*/test 는 @pf/identity 를 임포트하지 않는다(B13).
+// identity 라우트·가드 시험(L2) — S2-2·S2-3 은 실제 시험이고 RequireAdmin(S2-4)은 이름만 표시한 todo 다(S2-5 가드 시험은 guards.test.ts). apps/*/test 는 @pf/identity 를 임포트하지 않는다(B13).
 // 가드는 실물 usecase 를 인메모리 가짜 저장소 위에 올려 만든다. 같은 시나리오를 실제 Postgres 에 거는 쪽은 integration/me.test.ts 다.
 import { describe, expect, test } from "bun:test";
 import { EXIT_CODES, exitCodeOf } from "@pf/infra";
-import { TransientError } from "@pf/kernel";
+import { RequestInProgressError, Result, TransientError } from "@pf/kernel";
 import { FakeClock, FakeIdGenerator } from "@pf/testkit";
-import { SessionGuard } from "../src/compose/guards.ts";
+import {
+	GuardChain,
+	type RequestContext,
+	SessionGuard,
+} from "../src/compose/guards.ts";
 import {
 	createIdentityRoutes,
+	handleBeginGithubLogin,
+	handleGithubCallback,
+	handleLogout,
+	handleUpdateProfile,
+	type IdentityRouteDeps,
 	identitySettings,
 	setCookieHeader,
 } from "../src/compose/identity-routes.ts";
+import { createApiApp } from "../src/compose/routes.ts";
 import { InMemorySessions, InMemoryUow } from "./support/in-memory-sessions.ts";
+import { oauthTestConfig } from "./support/oauth-config.ts";
 import {
 	checkOk,
 	contextFor,
@@ -67,6 +78,7 @@ describe("Set-Cookie 직렬화", () => {
 
 describe("identitySettings", () => {
 	const base = {
+		...oauthTestConfig,
 		SESSION_COOKIE_NAME: "sid",
 		COOKIE_SECURE: false,
 	};
@@ -91,6 +103,7 @@ describe("identitySettings", () => {
 		let thrown: unknown;
 		try {
 			identitySettings({
+				...oauthTestConfig,
 				SESSION_COOKIE_NAME: "__Host-sid",
 				COOKIE_SECURE: false,
 				SESSION_TTL_DAYS: 7,
@@ -327,6 +340,423 @@ describe("GET /api/me 라우트", () => {
 });
 
 describe("identity 라우트 — 후속 행", () => {
-	test.todo("S2-4 로그인이 필요한 경로는 로그인 없이 401 이다");
 	test.todo("S2-4 RequireAdmin 은 관리자가 아니면 403 이다");
+});
+
+// ---- S2-3 — 로그인·콜백·로그아웃·프로필 처리기와 라우트 ----
+// usecase 는 이 영역의 시험 대상이 아니다(identity 모듈이 시험한다) — 여기서는 대역으로 바꾸고 HTTP 모양(상태·헤더·쿠키 줄 수)과 체인 연결만 본다.
+
+const ORIGIN = "http://localhost:8080";
+const KEY = "0192f3a4-7b1c-7def-8123-456789abcdef";
+const OAUTH_CLEAR = { name: "oauth", value: "", maxAgeSeconds: 0 };
+
+function authDeps(overrides: Record<string, unknown> = {}) {
+	const { env } = makeFakeEnv();
+	const { composed } = guardRig(env);
+	const deps = {
+		...composed.routes,
+		...overrides,
+	} as unknown as IdentityRouteDeps;
+	/** 같은 저장소에 익명 세션을 하나 발급하고 그 쿠키 헤더를 돌려준다. */
+	const issueCookie = async () => {
+		const first = await checkOk(composed.routes.sessionGuard, contextFor());
+		return `sid=${first.setCookie?.value.reveal()}`;
+	};
+	return { deps, issueCookie };
+}
+
+function handlerCtx(url: string, over: Partial<RequestContext> = {}) {
+	return {
+		request: new Request(url),
+		route: "r",
+		traceId: "trace",
+		actor: undefined,
+		idempotencyKey: undefined,
+		setCookie: undefined,
+		...over,
+	} as RequestContext;
+}
+
+// 가드가 갱신 대상 세션에 채우는 쿠키 — 응답이 이것을 싣지 않아야 하는 경로에서 쓴다.
+const RENEWED = {
+	name: "sid",
+	value: { reveal: () => RAW },
+	maxAgeSeconds: 604800,
+} as unknown as RequestContext["setCookie"];
+
+const linesNamed = (response: Response, name: string) =>
+	response.headers.getSetCookie().filter((line) => line.startsWith(`${name}=`));
+
+describe("identitySettings — OAuth 쿠키", () => {
+	const base = { ...oauthTestConfig, SESSION_TTL_DAYS: 7 };
+
+	test("S1 COOKIE_SECURE 거짓이면 oauth, 참이면 __Secure-oauth 이고 Path 는 /api/auth 다", () => {
+		const dev = identitySettings({
+			...base,
+			SESSION_COOKIE_NAME: "sid",
+			COOKIE_SECURE: false,
+		});
+		expect(dev.oauthCookieName).toBe("oauth");
+		expect(dev.oauthCookie).toEqual({ secure: false, path: "/api/auth" });
+		const prod = identitySettings({
+			...base,
+			SESSION_COOKIE_NAME: "__Host-sid",
+			COOKIE_SECURE: true,
+		});
+		expect(prod.oauthCookieName).toBe("__Secure-oauth");
+		expect(prod.oauthCookie).toEqual({ secure: true, path: "/api/auth" });
+		expect(prod.oauthStateSecret.byteLength).toBe(32);
+	});
+});
+
+describe("GET /api/auth/github 처리기", () => {
+	test("S2 302 와 Location 과 상태 쿠키 한 줄(Path=/api/auth·Max-Age=600), no-store 다", async () => {
+		const seen: unknown[] = [];
+		const { deps } = authDeps({
+			beginLogin: {
+				execute: async (_ctx: unknown, input: unknown) => {
+					seen.push(input);
+					return Result.ok({
+						location: "https://github.com/login/oauth/authorize?x=1",
+						cookie: { name: "oauth", value: "SEALED", maxAgeSeconds: 600 },
+					});
+				},
+			},
+		});
+		const response = await handleBeginGithubLogin(
+			handlerCtx("http://localhost/api/auth/github?returnTo=%2Fblog"),
+			deps,
+		);
+		expect(response.status).toBe(302);
+		expect(response.headers.get("location")).toBe(
+			"https://github.com/login/oauth/authorize?x=1",
+		);
+		expect(response.headers.get("cache-control")).toBe("no-store");
+		expect(response.headers.getSetCookie()).toEqual([
+			"oauth=SEALED; Path=/api/auth; Max-Age=600; HttpOnly; SameSite=Lax",
+		]);
+		expect(seen).toEqual([{ returnTo: "/blog" }]);
+	});
+
+	test("S3 returnTo 가 없으면 undefined 를 넘긴다", async () => {
+		const seen: unknown[] = [];
+		const { deps } = authDeps({
+			beginLogin: {
+				execute: async (_ctx: unknown, input: unknown) => {
+					seen.push(input);
+					return Result.ok({
+						location: "https://github.com/x",
+						cookie: OAUTH_CLEAR,
+					});
+				},
+			},
+		});
+		await handleBeginGithubLogin(
+			handlerCtx("http://localhost/api/auth/github"),
+			deps,
+		);
+		expect(seen).toEqual([{ returnTo: undefined }]);
+	});
+});
+
+describe("GET /api/auth/github/callback 처리기", () => {
+	const signedIn = {
+		kind: "signed_in",
+		redirectTo: "/blog",
+		sessionCookie: { name: "sid", value: "NEWTOKEN", maxAgeSeconds: 604800 },
+		clearOauthCookie: OAUTH_CLEAR,
+	};
+
+	test("S4 성공은 302 와 쿠키 두 줄이고 가드의 갱신 쿠키는 싣지 않는다", async () => {
+		const seen: unknown[] = [];
+		const { deps } = authDeps({
+			completeLogin: {
+				execute: async (_ctx: unknown, input: unknown) => {
+					seen.push(input);
+					return Result.ok(signedIn);
+				},
+			},
+		});
+		const response = await handleGithubCallback(
+			handlerCtx("http://localhost/api/auth/github/callback?code=C&state=S", {
+				setCookie: RENEWED,
+				request: new Request(
+					"http://localhost/api/auth/github/callback?code=C&state=S",
+					{ headers: { cookie: "oauth=SEALED" } },
+				),
+			}),
+			deps,
+		);
+		expect(response.status).toBe(302);
+		expect(response.headers.get("location")).toBe("/blog");
+		expect(response.headers.getSetCookie()).toHaveLength(2);
+		const session = linesNamed(response, "sid");
+		expect(session).toHaveLength(1);
+		expect(session[0]).toContain("sid=NEWTOKEN;");
+		expect(session[0]).not.toContain(RAW);
+		expect(linesNamed(response, "oauth")[0]).toContain("Max-Age=0");
+		expect(seen).toEqual([
+			{
+				code: "C",
+				state: "S",
+				error: undefined,
+				stateCookie: "SEALED",
+				traceId: "trace",
+			},
+		]);
+	});
+
+	test("S5 사용자 거부는 302 이고 상태 쿠키만 지운다", async () => {
+		const { deps } = authDeps({
+			completeLogin: {
+				execute: async () =>
+					Result.ok({
+						kind: "denied",
+						redirectTo: "/?loginError=user_denied",
+						clearOauthCookie: OAUTH_CLEAR,
+					}),
+			},
+		});
+		const response = await handleGithubCallback(
+			handlerCtx(
+				"http://localhost/api/auth/github/callback?error=access_denied",
+				{
+					setCookie: RENEWED,
+				},
+			),
+			deps,
+		);
+		expect(response.status).toBe(302);
+		expect(response.headers.get("location")).toBe("/?loginError=user_denied");
+		expect(response.headers.getSetCookie()).toHaveLength(1);
+		expect(linesNamed(response, "sid")).toHaveLength(0);
+	});
+
+	test("S6 usecase 오류는 던진다", async () => {
+		const failure = new TransientError({ message: "x" });
+		const { deps } = authDeps({
+			completeLogin: { execute: async () => Result.err(failure) },
+		});
+		await expect(
+			handleGithubCallback(handlerCtx("http://localhost/cb"), deps),
+		).rejects.toBe(failure);
+	});
+});
+
+describe("POST /api/auth/logout 처리기", () => {
+	test("S7 200 {} 와 세션 쿠키 한 줄(Max-Age=0)이고 갱신 쿠키는 싣지 않는다", async () => {
+		const { deps } = authDeps({
+			logout: {
+				execute: async () =>
+					Result.ok({
+						clearCookie: { name: "sid", value: "", maxAgeSeconds: 0 },
+					}),
+			},
+		});
+		const response = await handleLogout(
+			handlerCtx("http://localhost/api/auth/logout", { setCookie: RENEWED }),
+			deps,
+		);
+		expect(response.status).toBe(200);
+		expect(await response.text()).toBe("{}");
+		const lines = linesNamed(response, "sid");
+		expect(response.headers.getSetCookie()).toHaveLength(1);
+		expect(lines[0]).toBe("sid=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax");
+	});
+});
+
+describe("PUT /api/me/profile 처리기", () => {
+	const actor = { actorKey: { value: "user:1" } };
+	const me = { kind: "user", displayName: "새이름", isAdmin: false };
+
+	function profileStub(replayed: boolean, scopes: unknown[]) {
+		return {
+			handle: async (_actor: unknown, _body: unknown, scope: unknown) => {
+				scopes.push(scope);
+				return Result.ok({
+					replayed,
+					response: {
+						status: 200,
+						body: { me: { ...me, writeLocked: false } },
+					},
+				});
+			},
+		};
+	}
+	const ctxFor = () =>
+		handlerCtx("http://localhost/api/me/profile", {
+			actor: actor as unknown as RequestContext["actor"],
+			idempotencyKey: KEY,
+			setCookie: RENEWED,
+		});
+
+	test("S8 신선한 요청은 응답을 그대로 싣고 재생 헤더가 없다 — 범위는 행위자 키·키·요청 해시다", async () => {
+		const scopes: Record<string, string>[] = [];
+		const { deps } = authDeps({ profile: profileStub(false, scopes) });
+		const response = await handleUpdateProfile(ctxFor(), deps, {
+			displayName: "새이름",
+		});
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({
+			me: { ...me, writeLocked: false },
+		});
+		expect(response.headers.get("idempotency-replayed")).toBeNull();
+		expect(response.headers.get("cache-control")).toBe("no-store");
+		// 가드가 갱신 쿠키를 냈으면 이 경로는 그 한 줄을 싣는다.
+		expect(linesNamed(response, "sid")).toHaveLength(1);
+		expect(scopes[0]?.actorKey).toBe("user:1");
+		expect(scopes[0]?.key).toBe(KEY);
+		expect(scopes[0]?.requestHash).toMatch(/^[0-9a-f]{64}$/u);
+	});
+
+	test("S9 재생이면 Idempotency-Replayed 헤더가 붙고 같은 본문은 같은 해시, 다른 본문은 다른 해시다", async () => {
+		const scopes: Record<string, string>[] = [];
+		const { deps } = authDeps({ profile: profileStub(true, scopes) });
+		const replay = await handleUpdateProfile(ctxFor(), deps, {
+			displayName: "새이름",
+		});
+		expect(replay.headers.get("idempotency-replayed")).toBe("true");
+		await handleUpdateProfile(ctxFor(), deps, { displayName: "새이름" });
+		await handleUpdateProfile(ctxFor(), deps, { displayName: "다른" });
+		expect(scopes[0]?.requestHash).toBe(scopes[1]?.requestHash ?? "");
+		expect(scopes[2]?.requestHash).not.toBe(scopes[0]?.requestHash ?? "");
+	});
+});
+
+describe("인증 라우트 — 체인과 오류 응답", () => {
+	function makeApp(overrides: Record<string, unknown> = {}) {
+		const { deps, issueCookie } = authDeps(overrides);
+		const app = createApiApp({
+			health: {} as never,
+			requests: { recordFailure: () => undefined } as never,
+			traceId: () => "trace",
+			identity: () => deps,
+		});
+		const send = (
+			path: string,
+			init: { method: string; headers?: Record<string, string>; body?: string },
+		) => app.handle(new Request(`http://localhost${path}`, init));
+		return { send, issueCookie };
+	}
+	const logoutStub = {
+		logout: {
+			execute: async () =>
+				Result.ok({
+					clearCookie: { name: "sid", value: "", maxAgeSeconds: 0 },
+				}),
+		},
+	};
+	const codeOf = async (response: Response) =>
+		((await response.json()) as { error: { code: string } }).error.code;
+
+	test("S10 로그아웃은 빈 본문 JSON 요청도 받고 200 {} 를 낸다", async () => {
+		const { send } = makeApp(logoutStub);
+		const response = await send("/api/auth/logout", {
+			method: "POST",
+			headers: { origin: ORIGIN, "content-type": "application/json" },
+		});
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({});
+		expect(response.headers.getSetCookie()).toHaveLength(1);
+	});
+
+	test("S11 로그아웃은 JSON 이 아닌 Content-Type 과 헤더 없음을 400 으로 거절하고 Origin 이 다르면 403 이다", async () => {
+		const { send } = makeApp(logoutStub);
+		for (const headers of [
+			{ origin: ORIGIN, "content-type": "text/plain" },
+			{ origin: ORIGIN, "content-type": "application/x-www-form-urlencoded" },
+			{ origin: ORIGIN },
+		]) {
+			const response = await send("/api/auth/logout", {
+				method: "POST",
+				headers,
+			});
+			expect(response.status).toBe(400);
+		}
+		const cross = await send("/api/auth/logout", {
+			method: "POST",
+			headers: {
+				origin: "https://evil.example",
+				"content-type": "application/json",
+			},
+		});
+		expect(cross.status).toBe(403);
+	});
+
+	test("S12 익명 세션으로 프로필을 바꾸면 401 login_required 다", async () => {
+		const { send, issueCookie } = makeApp();
+		const response = await send("/api/me/profile", {
+			method: "PUT",
+			headers: {
+				origin: ORIGIN,
+				"content-type": "application/json",
+				"idempotency-key": KEY,
+				cookie: await issueCookie(),
+			},
+			body: JSON.stringify({ displayName: "새이름" }),
+		});
+		expect(response.status).toBe(401);
+		expect(await codeOf(response)).toBe("login_required");
+	});
+
+	test("S13 프로필은 Idempotency-Key 가 없으면 400 이고 본문이 스키마에 안 맞아도 400 이다", async () => {
+		const { send, issueCookie } = makeApp();
+		const cookie = await issueCookie();
+		const noKey = await send("/api/me/profile", {
+			method: "PUT",
+			headers: { origin: ORIGIN, "content-type": "application/json", cookie },
+			body: JSON.stringify({ displayName: "새이름" }),
+		});
+		expect(noKey.status).toBe(400);
+		const badBody = await send("/api/me/profile", {
+			method: "PUT",
+			headers: {
+				origin: ORIGIN,
+				"content-type": "application/json",
+				"idempotency-key": KEY,
+				cookie,
+			},
+			body: JSON.stringify({ displayName: 1 }),
+		});
+		expect(badBody.status).toBe(400);
+	});
+
+	test("S14 선점 중인 같은 키는 409 이고 Retry-After: 1 이 붙는다", async () => {
+		const passChain = new GuardChain([
+			{
+				name: "pass",
+				order: 1,
+				check: async (ctx) =>
+					Result.ok({
+						...ctx,
+						actor: { actorKey: { value: "user:1" } } as never,
+						idempotencyKey: KEY,
+					}),
+			},
+		]);
+		const { deps } = authDeps({
+			profile: {
+				handle: async () =>
+					Result.err(new RequestInProgressError({ message: "x" })),
+			},
+		});
+		const app = createApiApp({
+			health: {} as never,
+			requests: { recordFailure: () => undefined } as never,
+			traceId: () => "trace",
+			identity: () => ({
+				...deps,
+				chains: { ...deps.chains, profile: passChain },
+			}),
+		});
+		const response = await app.handle(
+			new Request("http://localhost/api/me/profile", {
+				method: "PUT",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ displayName: "새이름" }),
+			}),
+		);
+		expect(response.status).toBe(409);
+		expect(response.headers.get("retry-after")).toBe("1");
+	});
 });

@@ -1168,7 +1168,7 @@ sequenceDiagram
     A-->>M: kind user
     U->>M: 로그아웃
     M->>A: POST /api/auth/logout
-    A-->>M: 204 (세션 삭제, 쿠키 만료)
+    A-->>M: 200 {} (세션 즉시 만료, 쿠키 만료)
     M->>M: ['me'] 무효화 · ['entries'] 무효화(개인 필드 재계산)
     M->>A: GET /api/me (새 익명 세션 발급)
     A-->>M: kind anonymous

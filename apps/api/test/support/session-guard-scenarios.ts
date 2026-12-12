@@ -10,6 +10,8 @@ import {
 	composeIdentity,
 	identitySettings,
 } from "../../src/compose/identity-routes.ts";
+import { oauthTestConfig } from "./oauth-config.ts";
+import { unusedIdentityPorts } from "./unused-ports.ts";
 
 export const T0 = new Date("2026-01-01T00:00:00.000Z");
 export const HOUR_MS = 60 * 60 * 1000;
@@ -36,12 +38,14 @@ export function guardRig(env: GuardScenarioEnv) {
 	const warn: LogEntry[] = [];
 	const composed = composeIdentity({
 		settings: identitySettings({
+			...oauthTestConfig,
 			SESSION_COOKIE_NAME: "sid",
 			COOKIE_SECURE: false,
 			SESSION_TTL_DAYS: 7,
 		}),
 		uow: env.uow,
 		sessions: env.sessions,
+		...unusedIdentityPorts(),
 		clock: env.clock,
 		ids: env.ids,
 		log: {

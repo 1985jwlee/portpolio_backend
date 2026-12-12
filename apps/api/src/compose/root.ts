@@ -155,11 +155,20 @@ export class ApiRoot extends CompositionRoot {
 						ids,
 						faults,
 						log: this.log,
+						github: {
+							clientId: config.GITHUB_CLIENT_ID,
+							clientSecret: config.GITHUB_CLIENT_SECRET.reveal(),
+							redirectUri: config.GITHUB_REDIRECT_URI,
+						},
 					});
 					this.#identity = composeIdentity({
 						settings: this.#settings(),
 						uow: this.#ports.uow,
 						sessions: this.#ports.sessions,
+						users: this.#ports.users,
+						idempotency: this.#ports.idempotency,
+						github: this.#ports.github,
+						audit: this.#ports.audit,
 						clock,
 						ids,
 						log: this.log,
