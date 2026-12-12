@@ -44,3 +44,27 @@ regexes = [
 description = "RFC 6455 예시 Sec-WebSocket-Key"
 regexTarget = "secret"
 regexes = ['''^dGhlIHNhbXBsZSBub25jZQ==$''']
+
+# 시험 상수 — 실제 비밀이 아니다. 32자 16진수는 상태 봉인 비밀 자리표시자(routes.test.ts 의 주석, 같은 리터럴은 apps/api/test/support/oauth-config.ts 시험 지원 파일뿐)이고,
+# UUID 둘은 멱등 키 시험 상수다. 경로와 줄 전체가 함께 맞을 때만 숨긴다.
+# 이 예외가 필요한 이유: 커밋 a584906 이 PR 범위(origin/${BASE_REF}..HEAD)에 남으므로 파일 수정만으로는 해소되지 않는다(이력 재작성 안 함).
+[[allowlists]]
+description = "routes.test.ts 의 OAUTH_STATE_SECRET 시험 상수 줄"
+condition = "AND"
+paths = ['''^apps/api/test/routes\.test\.ts$''']
+regexTarget = "line"
+regexes = ['''^\s*OAUTH_STATE_SECRET: "0123456789abcdef0123456789abcdef",\s*$''']
+
+[[allowlists]]
+description = "integration/auth.test.ts 의 멱등 키 KEY 시험 상수 줄"
+condition = "AND"
+paths = ['''^apps/api/test/integration/auth\.test\.ts$''']
+regexTarget = "line"
+regexes = ['''^\s*const KEY = "0192f3a4-7b1c-7def-8123-456789abcdef";\s*$''']
+
+[[allowlists]]
+description = "identity-routes.test.ts 의 멱등 키 KEY 시험 상수 줄"
+condition = "AND"
+paths = ['''^apps/api/test/identity-routes\.test\.ts$''']
+regexTarget = "line"
+regexes = ['''^\s*const KEY = "0192f3a4-7b1c-7def-8123-456789abcdef";\s*$''']

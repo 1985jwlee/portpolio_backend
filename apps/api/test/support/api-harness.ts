@@ -5,6 +5,7 @@ import { SecretString } from "@pf/config";
 import { DbHarness } from "@pf/testkit";
 import { ApiRoot } from "../../src/compose/root.ts";
 import type { ApiConfig } from "../../src/config.ts";
+import { oauthTestConfig } from "./oauth-config.ts";
 
 // 하니스가 띄운 루트를 멈출 때 주는 기한 — 진행 중 요청이 없어 길 필요가 없다.
 const STOP_DEADLINE_MS = 5_000;
@@ -31,6 +32,7 @@ export class ApiHarness extends DbHarness {
 			// 0 이면 운영체제가 빈 포트를 고른다 — 병렬 시험과 충돌하지 않는다.
 			API_PORT: 0,
 			DRAIN_DELAY_MS: 0,
+			...oauthTestConfig,
 			// 운영 값 — 개발 값(sid·비Secure)은 단위 시험과 가드 스위트가 덮는다.
 			SESSION_COOKIE_NAME: "__Host-sid",
 			COOKIE_SECURE: true,

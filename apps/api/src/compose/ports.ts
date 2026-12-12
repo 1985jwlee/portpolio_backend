@@ -7,8 +7,17 @@ import {
 	type UnitOfWork,
 } from "@pf/db";
 import { PostgresAuditWriter } from "@pf/events/adapter/postgres/audit-writer";
-import type { SessionLookup, SessionRepository } from "@pf/identity";
+import type {
+	GithubClient,
+	IdentityIdempotencyStore,
+	SessionLookup,
+	SessionRepository,
+	UserRepository,
+} from "@pf/identity";
+import { HttpGithubClient } from "@pf/identity/adapter/github/github-client";
+import { PgIdempotencyStore } from "@pf/identity/adapter/postgres/idempotency-store";
 import { PgSessionRepository } from "@pf/identity/adapter/postgres/session-repository";
+import { PgUserRepository } from "@pf/identity/adapter/postgres/user-repository";
 import type { AuditWriter, Clock, Faults, IdGenerator } from "@pf/kernel";
 import type { Logger } from "@pf/observability";
 
@@ -19,6 +28,16 @@ export type ApiPorts = {
 	readonly uow: UnitOfWork;
 	readonly audit: AuditWriter<TxContext>;
 	readonly sessions: SessionRepository & SessionLookup;
+	readonly users: UserRepository;
+	readonly idempotency: IdentityIdempotencyStore;
+	readonly github: GithubClient;
+};
+
+/** GitHub 클라이언트 설정 — 비밀은 이미 벗긴 문자열이다(`reveal` 은 호출하는 쪽에서 한다). */
+export type GithubPortConfig = {
+	readonly clientId: string;
+	readonly clientSecret: string;
+	readonly redirectUri: string;
 };
 
 export function createApiPorts(deps: {
@@ -27,6 +46,7 @@ export function createApiPorts(deps: {
 	readonly ids: IdGenerator;
 	readonly faults: Faults;
 	readonly log: Logger;
+	readonly github: GithubPortConfig;
 }): ApiPorts {
 	return {
 		clock: deps.clock,
@@ -37,5 +57,8 @@ export function createApiPorts(deps: {
 		audit: new PostgresAuditWriter(deps.faults),
 		// pool.read 는 같은 주 DB 풀의 select 전용 래퍼다 — 쓰기는 UoW 가 넘긴 tx 를 탄다.
 		sessions: new PgSessionRepository(deps.pool.read),
+		users: new PgUserRepository(),
+		idempotency: new PgIdempotencyStore(),
+		github: new HttpGithubClient(deps.github),
 	};
 }

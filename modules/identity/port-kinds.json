@@ -15,6 +15,11 @@
 			"tables": ["identity.user_account"],
 			"adapters": ["src/adapter/postgres/user-repository.ts"]
 		},
+		"src/port/idempotency-store.ts": {
+			"kind": "write",
+			"tables": ["identity.request_key"],
+			"adapters": ["src/adapter/postgres/idempotency-store.ts"]
+		},
 		"src/port/token-generator.ts": {
 			"kind": "none",
 			"tables": [],

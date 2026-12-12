@@ -27,6 +27,8 @@ export {
 	VersionConflictError,
 	WriteLockedError,
 } from "./errors.ts";
+export type { IdempotentOutcome, TransactionRunner } from "./idempotent.ts";
+export { Idempotent } from "./idempotent.ts";
 export type {
 	AuditAction,
 	AuditActorRole,
@@ -45,6 +47,12 @@ export type {
 export type { Faults } from "./ports/faults.ts";
 export type { FieldCipher } from "./ports/field-cipher.ts";
 export type { IdGenerator } from "./ports/id-generator.ts";
+export type {
+	ClaimOutcome,
+	IdempotencyScope,
+	IdempotencyStore,
+	StoredResponse,
+} from "./ports/idempotency-store.ts";
 export type { KeyValueCache } from "./ports/key-value-cache.ts";
 export type { PresenceCounter } from "./ports/presence-counter.ts";
 export type {

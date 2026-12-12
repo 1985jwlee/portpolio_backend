@@ -2,7 +2,6 @@
 import { describe, test } from "bun:test";
 
 describe("identity domain", () => {
-	test.todo("S2-3 DisplayName 은 2~20자만 허용한다");
 	test.todo("S2-1 RawSessionToken.toString 은 원문을 마스킹한다");
 	test.todo("S2-1 TokenHash.equals 는 바이트 내용으로 비교한다");
 	test.todo("S2-1 Session.isExpired 는 expires_at 과 같은 시각을 만료로 본다");

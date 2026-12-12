@@ -25,4 +25,11 @@ export interface SessionRepository {
 		newExpiresAt: Instant,
 		intervalMs: number,
 	): Promise<boolean>;
+
+	/**
+	 * 살아 있는 세션(`expires_at > now`)만 즉시 만료시킨다 — `expires_at` 과 `last_seen_at` 을 `now` 로 쓴다(호출자의 tx 안).
+	 * `last_seen_at` 도 쓰는 것은 같은 세션의 늦은 `touchIfStale` 이 만료된 세션을 되살리지 못하게 막기 위해서다.
+	 * 행은 지우지 않는다. 만료시켰으면 true, 없거나 이미 만료면 false 다(오류가 아니다).
+	 */
+	expireNow(tx: TxContext, id: SessionId, now: Instant): Promise<boolean>;
 }

@@ -79,7 +79,7 @@ Postgres 스키마 설계. **M1 은 테이블 단위로 상세히, Phase 1~5 는
 | `token_hash` | bytea | UNIQUE NOT NULL. 쿠키 토큰의 해시 — 평문 저장 금지 |
 | `user_id` | uuid | NULL = 익명. 같은 스키마라 FK 허용 |
 | `created_at`, `last_seen_at` | timestamptz | |
-| `expires_at` | timestamptz | NOT NULL. **마지막 활동 후 7일(슬라이딩)** — `last_seen_at` 갱신(1시간에 한 번)과 함께 `now + 7d` 로 연장. 로그아웃·회전은 행을 지우지 않고 `now` 로 즉시 만료시킨다(design/06) |
+| `expires_at` | timestamptz | NOT NULL. **마지막 활동 후 7일(슬라이딩)** — `last_seen_at` 갱신(1시간에 한 번)과 함께 `now + 7d` 로 연장. 로그아웃·회전은 행을 지우지 않고 `expires_at` 과 `last_seen_at` 을 함께 `now` 로 써서 즉시 만료시킨다(design/06). `last_seen_at` 도 쓰는 것은 같은 세션에 떠 있던 늦은 갱신(`touchIfStale`)이 만료된 세션을 되살리지 못하게 하려는 것이다 — 그래서 만료된 세션의 `last_seen_at` 은 마지막 활동이 아니라 만료 시각이다 |
 
 ### 4-2. `guestbook` (쓰기)
 **`entry`** — 방명록 글(정본)
