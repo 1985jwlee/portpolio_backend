@@ -211,12 +211,11 @@ classDiagram
 
     class IdempotencyStore {
         <<interface>>
-        +claim(tx, actorKey, key, hash) ClaimResult
-        +complete(tx, actorKey, key, response) void
-        +purgeBefore(cutoff) int
+        +claim(tx, scope) Result~ClaimOutcome~
+        +complete(tx, scope, response) void
     }
-    class PostgresIdempotencyStore
-    IdempotencyStore <|.. PostgresIdempotencyStore
+    class PgIdempotencyStore
+    IdempotencyStore <|.. PgIdempotencyStore
     class Idempotent~C,R~ {
         +handle(ctx, input) Result~R,AppError~
     }
@@ -658,11 +657,17 @@ UPDATE guestbook.request_key
 - `response_body` 는 16KB 상한. 넘으면 본문 대신 "재조회 안내"만 저장하고 재생 시 `200` + 안내를 돌려준다(큰 응답을 내는 명령은 M1 에 없음).
 
 ### 5.4 클래스
-§3.2 `IdempotencyStore`(포트, `kernel`), `PostgresIdempotencyStore`(모듈 어댑터), `Idempotent`(`kernel` 데코레이터), `UnitOfWork`.
+§3.2 `IdempotencyStore`(포트, `kernel` — `claim`·`complete` 둘, `scope` = `{ actorKey, key, requestHash }`), `PgIdempotencyStore`(모듈 어댑터 — identity 는 `request_key` 표), `Idempotent`(`kernel` 데코레이터, `packages/kernel/src/idempotent.ts`), `UnitOfWork`.
+
+- `Idempotent` 는 트랜잭션을 구조 타입 `TransactionRunner<Tx>` 로 받는다 — kernel 은 아무것도 임포트하지 않으므로 `@pf/db` 의 `UnitOfWork` 를 이름으로 모른다. `run` 은 선택 인자 `opts.name` 을 받고, `Idempotent` 는 생성 시 받은 필수 `name` 을 이 자리로 넘긴다(`packages/kernel/src/idempotent.ts`).
+- **요청 해시는 `Idempotent` 가 계산하지 않는다.** 정규화한 요청에서 해시를 만드는 일은 호출자(api 조립)가 하고 `scope.requestHash` 로 넘긴다(HTTP 헤더도 마찬가지).
+- 포트에 `purgeBefore` 는 없다. 24시간이 지난 키의 정리는 11 plan 의 S6-6 행이 맡는다.
 
 ```ts
-// 조립 시 (개념) — 핸들러는 tx 를 받아 본문만 안다
-const postEntry = idempotent(uow, store, { name: 'PostEntry' })(postEntryBody);
+// 조립 시 — 본문은 tx 를 받고, encode 가 저장·재생할 응답을 정한다.
+// name 은 필수다(러너에 opts.name 으로 넘어가 tx 지표 레이블이 된다)
+const profile = new Idempotent({ runner: uow, store, body, encode, name: "identity.update_profile" });
+await profile.handle(actor, input, { actorKey, key, requestHash });
 ```
 
 ### 5.5 시퀀스
@@ -675,8 +680,8 @@ sequenceDiagram
     participant S as IdempotencyStore
     participant H as 명령 본문
     participant D as Postgres
-    R->>I: handle(ctx, input)
-    I->>I: hash = sha256(정규화 요청)
+    R->>R: hash = sha256(정규화 요청) — 조립이 계산
+    R->>I: handle(ctx, input, scope)
     I->>T: run(tx 시작, lock_timeout 2s)
     T->>S: claim(tx, actorKey, key, hash)
     S->>D: INSERT ... ON CONFLICT

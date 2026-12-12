@@ -14,7 +14,6 @@ export interface UserRepository {
 		newId: UserId,
 		defaultName: DisplayName,
 	): Promise<UserAccount>;
-	findById(tx: TxContext, id: UserId): Promise<UserAccount | null>;
 	updateDisplayName(
 		tx: TxContext,
 		id: UserId,

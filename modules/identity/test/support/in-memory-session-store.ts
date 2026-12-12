@@ -4,7 +4,7 @@
 import type { TxContext } from "@pf/db";
 import type { Instant } from "@pf/kernel";
 import { ConflictError } from "@pf/kernel";
-import type { Session } from "../../src/domain/session";
+import { Session } from "../../src/domain/session";
 import type { SessionId } from "../../src/domain/session-id";
 import type { TokenHash } from "../../src/domain/token-hash";
 import type { UserAccount } from "../../src/domain/user-account";
@@ -66,6 +66,31 @@ export class InMemorySessionStore implements SessionRepository, SessionLookup {
 		this.#sessions.set(
 			id.value,
 			stored.touch(now, newExpiresAt.getTime() - now.getTime()),
+		);
+		return true;
+	}
+
+	async expireNow(
+		_tx: TxContext,
+		id: SessionId,
+		now: Instant,
+	): Promise<boolean> {
+		this.#throwIfFaulted();
+		const stored = this.#sessions.get(id.value);
+		if (stored === undefined || stored.isExpired(now)) {
+			return false;
+		}
+		// 계약: expires_at = now 그리고 last_seen_at = now
+		this.#sessions.set(
+			id.value,
+			Session.of({
+				id: stored.id,
+				tokenHash: stored.tokenHash,
+				userId: stored.userId,
+				createdAt: stored.createdAt,
+				lastSeenAt: now,
+				expiresAt: now,
+			}),
 		);
 		return true;
 	}

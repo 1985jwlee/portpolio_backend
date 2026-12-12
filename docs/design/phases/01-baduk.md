@@ -554,7 +554,7 @@ stateDiagram-v2
 | `GET /api/games/{id}` | 열람 권한(공개/참가자/토큰) | — | — | `200 { state, position, moves, clock, players, seq, boardVersion, engineVersion, pendingUndo, scoring }` (`moves` = 유효 수열, `scoring` = 양측 최신 표시·`scoreHash`·시한) | `404`·`403` |
 | `GET /api/games/{id}/events?after=&limit=` | 열람 권한 | — | — | `200 { events[], head }` (최대 200건) | 같음 |
 
-- **플레이어 명령 전부(위 표와 `POST /api/challenges`·`…/join`)는 GitHub 로그인 사용자만** 쓸 수 있다. 익명 세션이 호출하면 가드 `RequireUser` 가 `403 login_required` 로 거절한다(U21). 열람(`GET`)과 관전 구독은 익명도 가능하다.
+- **플레이어 명령 전부(위 표와 `POST /api/challenges`·`…/join`)는 GitHub 로그인 사용자만** 쓸 수 있다. 익명 세션이 호출하면 가드 `RequireLogin` 이 `401 login_required` 로 거절한다(U21). 로그인했지만 권한이 부족한 경우만 `403 forbidden` 이다. 열람(`GET`)과 관전 구독은 익명도 가능하다.
 - 공통 오류 코드는 M1 00 §4.3 과 같다: `rate_limited`(429, `Retry-After`), `request_in_progress`(409), `idempotency_key_reuse`(422), `validation_failed`(400), `unauthenticated`(401).
 - 성공 응답에 **생성된 이벤트 자체**(`event`)가 들어간다 → 요청자는 즉시 화면에 반영(읽기-내-쓰기)하고, 뒤따르는 push 의 같은 `seq` 는 `SeqTracker` 가 중복으로 버린다.
 - 도전 개설·수락·로비는 §5.7, 기보 내보내기는 BD-13 이다.

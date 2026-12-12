@@ -43,3 +43,36 @@ export class GithubRejectedError extends GithubUpstreamError {
 		super({ ...options, code: "github_rejected" });
 	}
 }
+
+/** GitHub 가 돌려준 오류 코드 중 감사 `detail.providerError` 로 남겨도 되는 고정 열거. 이 밖은 `other` 다. */
+export type GithubProviderError =
+	| "access_denied"
+	| "redirect_uri_mismatch"
+	| "application_suspended"
+	| "incorrect_client_credentials"
+	| "bad_verification_code"
+	| "unverified_user_email"
+	| "other";
+
+const KNOWN_PROVIDER_ERRORS: ReadonlySet<string> = new Set<GithubProviderError>(
+	[
+		"access_denied",
+		"redirect_uri_mismatch",
+		"application_suspended",
+		"incorrect_client_credentials",
+		"bad_verification_code",
+		"unverified_user_email",
+	],
+);
+
+/**
+ * GitHub 오류 문자열(콜백 쿼리 `error`, 토큰 교환 응답의 `error`)을 고정 열거로 바꾼다.
+ * 입력은 공격자가 콜백 URL 에 넣을 수 있는 자리라 대소문자·공백을 고치지 않고 정확히 같은 문자열만 받는다.
+ */
+export function githubProviderErrorOf(raw: unknown): GithubProviderError {
+	if (typeof raw === "string" && KNOWN_PROVIDER_ERRORS.has(raw)) {
+		// SAFETY: 위 집합은 GithubProviderError 의 값(other 제외)만 담는다.
+		return raw as GithubProviderError;
+	}
+	return "other";
+}

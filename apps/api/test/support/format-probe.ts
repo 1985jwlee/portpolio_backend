@@ -3,6 +3,7 @@
 import { SecretString } from "@pf/config";
 import { t } from "elysia";
 import { ApiRoot } from "../../src/compose/root.ts";
+import { oauthTestConfig } from "./oauth-config.ts";
 
 const root = new ApiRoot({
 	config: {
@@ -11,6 +12,7 @@ const root = new ApiRoot({
 		DATABASE_URL: new SecretString("postgres://u:pw@127.0.0.1:1/none"),
 		API_PORT: 0,
 		DRAIN_DELAY_MS: 0,
+		...oauthTestConfig,
 		SESSION_COOKIE_NAME: "sid",
 		COOKIE_SECURE: false,
 		SESSION_TTL_DAYS: 7,

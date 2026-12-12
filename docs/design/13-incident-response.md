@@ -321,7 +321,7 @@ flowchart TD
 | 탈취 기간에 관리자가 무엇을 했나 | `worker audit:list --category admin --since <t0> --json` 또는 `SELECT at, action, target_type, target_id, outcome FROM events.audit_log WHERE category='admin' AND at >= :t0 ORDER BY at;` |
 | 신고 메모를 열람한 건 | `... WHERE action='report_note_read' AND at >= :t0` → `target_id`(신고 id) 목록 |
 | 숨김/해제된 글 | `SELECT target_id, at FROM events.audit_log WHERE action IN ('entry_hidden','entry_unhidden') AND at >= :t0;` (본문은 조회하지 않아도 된다) |
-| 로그인 이상 | `SELECT date_trunc('hour', at) h, reason_code, count(*) FROM events.audit_log WHERE action='login_failed' AND at >= :t0 GROUP BY 1,2;` |
+| 로그인 이상 | `SELECT date_trunc('hour', at) h, reason_code, count(*) FROM events.audit_log WHERE action='login_failed' AND at >= :t0 GROUP BY 1,2;` — `github_rejected` 가 몰리면 `detail->>'providerError'` 로 한 번 더 묶어 설정 오류(`redirect_uri_mismatch`·`incorrect_client_credentials` 등)와 사용자 쪽 원인을 가른다 |
 | 영향받은 세션 수 | `SELECT count(*) FROM identity.session WHERE expires_at > now();` |
 | 쓰기 잠금 변경 이력 | `... WHERE action='write_lock_changed'` |
 | 유출된 신고 메모 수 | `SELECT count(*) FROM guestbook.report WHERE note_enc IS NOT NULL AND created_at BETWEEN :a AND :b;` (쓰기 스키마 읽기 — 사고 조사 한정 예외, 결과는 개수만 기록) |

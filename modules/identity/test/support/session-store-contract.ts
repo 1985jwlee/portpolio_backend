@@ -245,5 +245,85 @@ export function sessionStoreContract(
 				expect(await touch(sessionOf().id)).toBe(false);
 			});
 		});
+
+		describe("expireNow — expires_at > now 인 행만 expires_at·last_seen_at 을 now 로", () => {
+			const NOW = at(10 * HOUR_MS);
+
+			const seed = async (over: { lastSeenAt: Date; expiresAt: Date }) => {
+				const session = sessionOf({ tokenHash: tokenHashOf(1), ...over });
+				await write(subject, (tx) => subject.repository.add(tx, session));
+				return session;
+			};
+			const expire = (id: SessionId, now: Date): Promise<boolean> =>
+				write(subject, (tx) => subject.repository.expireNow(tx, id, now));
+			const reload = async () => {
+				const found = await subject.lookup.findWithUserByTokenHash(
+					tokenHashOf(1),
+				);
+				if (found === null) throw new Error("세션이 있어야 한다");
+				return found.session;
+			};
+
+			test("살아 있는 세션은 true 이고 만료·마지막 사용이 now 이며 행은 남는다", async () => {
+				const session = await seed({
+					lastSeenAt: at(HOUR_MS),
+					expiresAt: at(7 * DAY_MS),
+				});
+				expect(await expire(session.id, NOW)).toBe(true);
+				const after = await reload();
+				expect(after.expiresAt.getTime()).toBe(NOW.getTime());
+				expect(after.lastSeenAt.getTime()).toBe(NOW.getTime());
+				expect(after.isExpired(NOW)).toBe(true);
+			});
+
+			test("이미 만료된 세션은 false 이고 값이 그대로다", async () => {
+				const session = await seed({
+					lastSeenAt: at(HOUR_MS),
+					expiresAt: at(2 * HOUR_MS),
+				});
+				expect(await expire(session.id, NOW)).toBe(false);
+				const after = await reload();
+				expect(after.expiresAt.getTime()).toBe(at(2 * HOUR_MS).getTime());
+				expect(after.lastSeenAt.getTime()).toBe(at(HOUR_MS).getTime());
+			});
+
+			test("만료 시각이 now 와 같으면 이미 만료라 false", async () => {
+				const session = await seed({ lastSeenAt: at(0), expiresAt: NOW });
+				expect(await expire(session.id, NOW)).toBe(false);
+			});
+
+			test("없는 세션은 오류가 아니라 false", async () => {
+				expect(await expire(sessionOf().id, NOW)).toBe(false);
+			});
+
+			test("두 번 불러도 둘째는 false 이고 값은 첫째 그대로다", async () => {
+				const session = await seed({
+					lastSeenAt: at(HOUR_MS),
+					expiresAt: at(7 * DAY_MS),
+				});
+				expect(await expire(session.id, NOW)).toBe(true);
+				expect(await expire(session.id, at(11 * HOUR_MS))).toBe(false);
+				expect((await reload()).expiresAt.getTime()).toBe(NOW.getTime());
+			});
+
+			test("갱신 경합 — 만료시킨 뒤 더 이른 now 의 touchIfStale 은 세션을 되살리지 못한다", async () => {
+				const session = await seed({
+					lastSeenAt: at(0),
+					expiresAt: at(7 * DAY_MS),
+				});
+				expect(await expire(session.id, NOW)).toBe(true);
+				const touched = await write(subject, (tx) =>
+					subject.repository.touchIfStale(
+						tx,
+						session.id,
+						new Date(NOW.getTime() - 1),
+						at(10 * HOUR_MS + 7 * DAY_MS),
+						HOUR_MS,
+					),
+				);
+				expect(touched).toBe(false);
+				expect((await reload()).expiresAt.getTime()).toBe(NOW.getTime());
+			});
+		});
 	});
 }

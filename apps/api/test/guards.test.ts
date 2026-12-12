@@ -11,6 +11,7 @@ import {
 } from "@pf/kernel";
 import { FakeClock, FakeIdGenerator, FakeRateLimiter } from "@pf/testkit";
 import {
+	AuthorizationGuard,
 	GuardChain,
 	OriginGuard,
 	RateLimitGuard,
@@ -23,6 +24,7 @@ import {
 } from "../src/compose/guards.ts";
 import { ApiRoot } from "../src/compose/root.ts";
 import { InMemorySessions, InMemoryUow } from "./support/in-memory-sessions.ts";
+import { oauthTestConfig } from "./support/oauth-config.ts";
 import {
 	checkOk,
 	contextFor,
@@ -437,6 +439,7 @@ describe("가드 체인 종단", () => {
 				DATABASE_URL: new SecretString("postgres://u:pw@127.0.0.1:1/none"),
 				API_PORT: 0,
 				DRAIN_DELAY_MS: 0,
+				...oauthTestConfig,
 				SESSION_COOKIE_NAME: "sid",
 				COOKIE_SECURE: false,
 				SESSION_TTL_DAYS: 7,
@@ -550,5 +553,43 @@ describe("가드 체인 종단", () => {
 		expect(
 			((await response.json()) as { error: { code: string } }).error.code,
 		).toBe("validation_failed");
+	});
+});
+
+describe("AuthorizationGuard", () => {
+	// allows 가 항상 거짓인 하위 클래스 — 거절 분기 셋(익명·사용자·행위자 없음)을 한 곳에서 본다.
+	class DenyAll extends AuthorizationGuard {
+		protected override allows(): boolean {
+			return false;
+		}
+	}
+	type Actor = NonNullable<RequestContext["actor"]>;
+	const withActor = (kind: "anonymous" | "user"): RequestContext => ({
+		...contextFor(),
+		actor: { kind } as unknown as Actor,
+	});
+
+	test("Z1 로그인한 사용자가 거절되면 403 forbidden 이다", async () => {
+		const result = await new DenyAll().check(withActor("user"));
+		expect(result.ok).toBe(false);
+		if (!result.ok) {
+			expect(result.error.httpStatus).toBe(403);
+			expect(result.error.code).toBe("forbidden");
+		}
+	});
+
+	test("Z2 익명이 거절되면 401 login_required 다", async () => {
+		const result = await new DenyAll().check(withActor("anonymous"));
+		expect(result.ok).toBe(false);
+		if (!result.ok) {
+			expect(result.error.httpStatus).toBe(401);
+			expect(result.error.code).toBe("login_required");
+		}
+	});
+
+	test("Z3 행위자가 없으면 체인 조립 오류라 던진다", async () => {
+		await expect(new DenyAll().check(contextFor())).rejects.toThrow(
+			"세션 가드 뒤에서만",
+		);
 	});
 });

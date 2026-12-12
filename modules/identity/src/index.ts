@@ -4,6 +4,7 @@
 export { Actor } from "./domain/actor";
 export { ActorKey } from "./domain/actor-key";
 export { DisplayName } from "./domain/display-name";
+export { LoginRequiredError } from "./domain/errors";
 export { GithubId } from "./domain/github-id";
 export { RawSessionToken } from "./domain/raw-session-token";
 export type { RevokeScope } from "./domain/session";
@@ -12,6 +13,8 @@ export { SessionId } from "./domain/session-id";
 export { TokenHash } from "./domain/token-hash";
 export { UserAccount } from "./domain/user-account";
 export { UserId } from "./domain/user-id";
+export type { GithubClient } from "./port/github-client";
+export type { IdentityIdempotencyStore } from "./port/idempotency-store";
 export type {
 	SessionLookup,
 	SessionWithUser,
@@ -19,9 +22,13 @@ export type {
 export type { SessionRepository } from "./port/session-repository";
 export type { TokenGenerator } from "./port/token-generator";
 export type { TokenHasher } from "./port/token-hasher";
+export type { UserRepository } from "./port/user-repository";
 export { ActorFactory } from "./service/actor-factory";
 export { AdminPolicy } from "./service/admin-policy";
 export { AnonymousNamePolicy } from "./service/anonymous-name-policy";
+export { DisplayNamePolicy } from "./service/display-name-policy";
+export { PkceService } from "./service/pkce-service";
+export { ReturnToSanitizer } from "./service/return-to-sanitizer";
 export { SessionPolicy } from "./service/session-policy";
 export { BeginGithubLogin } from "./usecase/command/begin-github-login";
 export { CompleteGithubLogin } from "./usecase/command/complete-github-login";

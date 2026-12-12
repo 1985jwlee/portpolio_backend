@@ -27,7 +27,7 @@ M1 에서 만들 **모든 기능을 ID 로 분해**한 정본 목록이다. 상�
 | ID-04 | 내 정보 조회 | `GET /api/me` | `GetMe` | `session`·`user_account` R | FR-010,011 | S2-2 |
 | ID-05 | GitHub 로그인 시작 | `GET /api/auth/github` | `BeginGithubLogin`, `OAuthStateCodec` | — (서명 쿠키) | FR-011 | S2-3 |
 | ID-06 | GitHub 로그인 완료 | `GET /api/auth/github/callback` | `CompleteGithubLogin`, `GithubClient` | `user_account` W, `session` W/D | FR-011 | S2-3 · 감사: `auth.login_succeeded`/`login_failed` |
-| ID-07 | 로그아웃 | `POST /api/auth/logout` | `Logout` | `session` D | FR-011 | S2-3 · 감사: `auth.logout` |
+| ID-07 | 로그아웃 | `POST /api/auth/logout` | `Logout` | `session` W (`expires_at = now`, 행 유지) | FR-011 | S2-3 · 감사: `auth.logout` |
 | ID-08 | 표시 이름 변경 | `PUT /api/me/profile` | `UpdateProfile` | `user_account` W | FR-011 | S2-3 |
 | ID-09 | 관리자 판정 | ID-04/가드 | `AdminPolicy` | — (설정) | FR-012 | S2-4 |
 | ID-10 | 만료 세션 정리·익명화 | worker 잡 | `PurgeExpiredSessions` — **worker 잡이 두 모듈의 공개 usecase 를 차례로 호출**: `identity.ListExpiredSessionIds` → `guestbook.AnonymizeSessionData`(GB-12) → `identity.DeleteSessions` | `session` D, (GB-12 경유) `entry`·`reaction` W | FR-080, AC-011 | S6-6 |
