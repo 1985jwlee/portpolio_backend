@@ -171,8 +171,17 @@ export function sessionGuardScenarios(
 			await env.settleTouch(sessionIdOf(first), touchedAt);
 			// 발급 만료(T0+7일)는 지났고 갱신 만료(T0+1시간+7일)는 아직이다.
 			env.clock.set(new Date(T0.getTime() + 7 * DAY_MS + 30 * 60 * 1000));
+
+			// 직접 작성(H): later 시각을 상수로 두고 시계를 맞춘다 (TD-14 14-1)
+			// 발급 만료(T0+7일)는 지났고 갱신 만료(T0+1시간+7일)는 아직이다.
+			const laterAt = new Date(T0.getTime() + 7 * DAY_MS + 30 * 60 * 1000);
+			env.clock.set(laterAt);
+			// 직접 작성 끝
 			const later = await checkOk(guard, contextFor(cookie));
 			expect(sessionIdOf(later)).toBe(sessionIdOf(first));
+			// 직접 작성(H): later 요청이 띄운 갱신도 기다려 시험 끝에 갱신이 떠 있지 않게 한다 (TD-14 14-1)
+			await env.settleTouch(sessionIdOf(first), laterAt);
+			// 직접 작성 끝
 		});
 
 		test("C6 갱신 간격 전에는 쿠키를 내리지 않고 만료도 옮겨지지 않는다", async () => {
