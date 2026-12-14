@@ -81,6 +81,23 @@ export class InMemorySessions implements Sessions {
 		return true;
 	}
 
+	async expireNow(
+		_tx: TxContext,
+		id: Parameters<Sessions["expireNow"]>[1],
+		now: Date,
+	): Promise<boolean> {
+		const found = [...this.#byHash.entries()].find(
+			([, session]) => session.id.value === id.value,
+		);
+		// 없거나 이미 만료면 오류가 아니라 거짓이다(실물과 같다).
+		if (found === undefined || found[1].isExpired(now)) {
+			return false;
+		}
+		// 실물은 expires_at·last_seen_at 을 함께 now 로 쓴다(갱신 경합을 닫는 조건) — touch(now, 0) 이 그 두 값을 만든다.
+		this.#byHash.set(found[0], found[1].touch(now, 0));
+		return true;
+	}
+
 	/** 갱신을 풀어 줄 때까지 붙잡는다. 돌려준 함수를 부르면 풀린다. */
 	holdTouch(): () => void {
 		let release: () => void = () => undefined;
@@ -106,10 +123,14 @@ export class InMemorySessions implements Sessions {
 export class InMemoryUow implements UnitOfWork {
 	/** 값이 있으면 `run` 자체가 그 오류로 거절한다(연결 획득 실패 같은 경우). */
 	runError: Error | undefined;
+	/** `run` 이 받은 `opts.name` 을 호출 순서대로 쌓는다(지표 레이블 조립 시험용). */
+	readonly names: (string | undefined)[] = [];
 
 	async run<T, E extends AppError>(
 		fn: (tx: TxContext) => Promise<Result<T, E>>,
+		opts?: { readonly name?: string },
 	) {
+		this.names.push(opts?.name);
 		if (this.runError !== undefined) {
 			throw this.runError;
 		}

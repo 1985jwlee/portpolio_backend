@@ -177,7 +177,6 @@ classDiagram
         +sanitize(raw) string
     }
     class PkceService {
-        +newVerifier(bytes) string
         +challengeOf(verifier) Promise~string~
     }
     class AdminPolicy {
@@ -237,7 +236,6 @@ classDiagram
     class UserRepository {
         <<interface>>
         +upsertByGithubId(tx, profile, now, newId, defaultName) UserAccount
-        +findById(tx, id) UserAccount
         +updateDisplayName(tx, id, name) UserAccount
     }
     class TokenGenerator {
@@ -256,8 +254,8 @@ classDiagram
     }
     class OAuthStateCodec {
         <<interface>>
-        +seal(payload) string
-        +open(cookieValue, now) Result~OAuthStatePayload,OAuthStateError~
+        +seal(payload) Promise~string~
+        +open(cookieValue, expectedState, now) Promise~Result~
     }
     class PgSessionRepository
     class PgUserRepository
@@ -476,6 +474,7 @@ stateDiagram-v2
 
 - `expiring` 은 **별도 컬럼이 아니라** `expires_at <= now` 로 판정되는 상태다(ID-02 는 만료 세션을 부재로 취급).
 - **폐기 = 즉시 만료**: 로그아웃·로그인 회전은 행을 지우지 않고 `expires_at = now` 로 만든다. 그러면 삭제와 익명화가 항상 ID-10 한 경로를 지나므로 "세션이 사라졌는데 글의 `author_session_id` 가 남는" 틈이 없다. 06 §2·§8 의 "행 삭제" 표현과 다르므로 수정 요청 대상이다(§16).
+- **즉시 만료는 `last_seen_at` 도 `now` 로 쓴다**(`expireNow`). 같은 세션에 떠 있던 늦은 `touchIfStale` 은 조건(`last_seen_at` 이 간격 이상 이전)이 거짓이 돼 만료된 세션을 되살리지 못한다. 만료된 행의 `last_seen_at` 은 마지막 활동이 아니라 만료 시각이므로, 정리·익명화(ID-10, S6-6)가 이 열을 읽게 되면 그 뜻으로 읽어야 한다 — 보관 판정이 `expires_at` 기준이면 영향이 없다. 확인 필요: S6-6 의 판정 열.
 
 ### 3.4 접근 테이블 요약
 
@@ -860,8 +859,9 @@ sequenceDiagram
     B->>U: GET /api/auth/github?returnTo=/guestbook
     U->>S: sanitize(returnTo)
     S-->>U: 안전한 상대 경로 (아니면 "/")
-    U->>U: state = newOpaque(16B)
-    U->>P: newVerifier(32B) → challengeOf (S256)
+    U->>U: state = TokenGenerator.newOpaque(16B)
+    U->>U: verifier = TokenGenerator.newOpaque(32B)
+    U->>P: challengeOf(verifier) (S256)
     U->>C: seal({ state, verifier, returnTo, exp: now+600 })
     C-->>U: 서명된 쿠키 값
     U-->>B: 302 Location=github.com/login/oauth/authorize?client_id&redirect_uri&state&code_challenge&code_challenge_method=S256
@@ -888,7 +888,7 @@ flowchart TD
 | 형식 | `base64url(payloadJson) + "." + base64url(HMAC-SHA256(secret, payloadBytes))` |
 | 페이로드 | `{ "s": state, "v": verifier, "r": returnTo, "e": expiresAtEpochSeconds }` (키 이름은 쿠키 길이를 줄이려 한 글자) |
 | 키 | `OAUTH_STATE_SECRET`(32 바이트 이상 권장, 비밀). **01 의 환경변수 표에 없다 — 추가 필요**(§16) |
-| 검증(`open`) | ① 점(.) 으로 분리 ② MAC 재계산 후 `timingSafeEqual` ③ JSON 파싱 ④ `e > now` 아니면 `OAuthStateExpiredError` ⑤ 서명 불일치·형식 오류는 `OAuthStateInvalidError` |
+| 검증(`open`) | `seal`·`open` 은 Web Crypto HMAC 이라 둘 다 비동기다. ① 점(.) 으로 분리 ② MAC 재계산 후 상수 시간 비교 ③ JSON 파싱 ④ `e > now` 아니면 `OAuthStateExpiredError`(서명이 맞는 값에서만 판정한다) ⑤ 봉인된 `state` 와 콜백 쿼리의 `state`(`expectedState`)를 상수 시간으로 비교 — 호출자가 아니라 코덱이 한다 ⑥ 쿠키 없음·서명 불일치·형식 오류·`state` 불일치(`expectedState` 가 없는 경우 포함)는 `OAuthStateInvalidError` |
 | 비밀성 | 페이로드는 암호화하지 않는다(서명만). `verifier` 는 쿠키(HttpOnly, 같은 사이트)에 있어 스크립트가 못 읽는다. 쿠키 자체가 노출되는 위협 모델(로컬 악성 소프트웨어)은 범위 밖 |
 | PKCE | `challenge = base64url(SHA-256(verifier))`, 방식 `S256`. **GitHub OAuth App 의 PKCE S256 지원은 공식 문서로 확인됨(2026-11-05; `plain` 미지원, 토큰 교환에 `code_verifier` 필요)** |
 
@@ -896,13 +896,13 @@ flowchart TD
 classDiagram
     class OAuthStateCodec {
         <<interface>>
-        +seal(payload) string
-        +open(value, now) Result
+        +seal(payload) Promise~string~
+        +open(value, expectedState, now) Promise~Result~
     }
     class HmacOAuthStateCodec {
         -secret bytes
-        +seal(payload) string
-        +open(value, now) Result
+        +seal(payload) Promise~string~
+        +open(value, expectedState, now) Promise~Result~
         -mac(bytes) bytes
     }
     class OAuthStatePayload {
@@ -975,31 +975,26 @@ sequenceDiagram
     participant T as UnitOfWork
     participant DB as Postgres
     B->>U: GET callback (code, state, 쿠키)
-    U->>C: open(쿠키, now)
-    alt 쿠키 없음·변조·만료
+    U->>C: open(쿠키, state, now)
+    alt 쿠키 없음·변조·state 불일치·만료
         C-->>U: OAuthStateInvalid/Expired
         U-->>B: 400 로그인 실패 화면
     else 정상
-        U->>U: state 일치 비교 (timingSafeEqual)
-        alt 불일치
-            U-->>B: 400 로그인 실패 화면
-        else 일치
-            U->>GH: POST /login/oauth/access_token (code, verifier, client_secret)
-            alt 오류·시간 초과
-                GH-->>U: 실패
-                U-->>B: 502 재시도 안내
-            else 성공
-                GH-->>U: access_token
-                U->>GH: GET /user (Bearer)
-                GH-->>U: id, login, avatar_url
-                Note over U: access_token 즉시 폐기 (저장 안 함)
-                U->>T: run(tx)
-                T->>DB: upsert user_account (github_id 유일) → 행
-                T->>DB: insert 새 session (user_id 설정)
-                T->>DB: 이전 세션 expireNow
-                T-->>U: 커밋
-                U-->>B: 302 returnTo + Set-Cookie 새 세션 + 임시 쿠키 삭제
-            end
+        U->>GH: POST /login/oauth/access_token (code, verifier, client_secret)
+        alt 오류·시간 초과
+            GH-->>U: 실패
+            U-->>B: 502 재시도 안내
+        else 성공
+            GH-->>U: access_token
+            U->>GH: GET /user (Bearer)
+            GH-->>U: id, login, avatar_url
+            Note over U: access_token 즉시 폐기 (저장 안 함)
+            U->>T: run(tx)
+            T->>DB: upsert user_account (github_id 유일) → 행
+            T->>DB: insert 새 session (user_id 설정)
+            T->>DB: 이전 세션 expireNow
+            T-->>U: 커밋
+            U-->>B: 302 returnTo + Set-Cookie 새 세션 + 임시 쿠키 삭제
         end
     end
 ```
@@ -1007,12 +1002,12 @@ sequenceDiagram
 ```mermaid
 flowchart TD
     A["callback"] --> E{"error 파라미터?"}
-    E -- "있음" --> X1["302 returnTo (또는 /) + 안내 플래그, 로그인 안 됨"]
-    E -- "없음" --> S{"쿠키 open 성공?"}
+    E -- "있음" --> P{"access_denied?"}
+    P -- "예 (사용자 거부)" --> X1["302 returnTo (또는 /) + loginError=user_denied, 로그인 안 됨"]
+    P -- "아니오 (그 밖의 코드)" --> X4
+    E -- "없음" --> S{"쿠키 open 성공?<br/>(state 일치 포함)"}
     S -- "아니오" --> X2["400 OAuthStateInvalid / Expired"]
-    S -- "예" --> M{"state 일치?"}
-    M -- "아니오" --> X2
-    M -- "예" --> T{"토큰 교환 성공?"}
+    S -- "예" --> T{"토큰 교환 성공?"}
     T -- "일시 오류" --> X3["502 GithubUnavailable"]
     T -- "거절 (잘못된 코드)" --> X4["502 GithubRejected"]
     T -- "성공" --> U{"GET /user 성공?"}
@@ -1038,12 +1033,13 @@ flowchart TD
 | GitHub 가 코드를 거절 | `GithubRejectedError` | 502 | `github_rejected` |
 | DB 일시 장애 | `TransientError` | 503 | `unavailable` |
 
-사용자 거부(`error=access_denied`)는 오류가 아니라 정상 분기(리다이렉트 + 안내)다.
+사용자 거부(`error=access_denied`)는 오류가 아니라 정상 분기(리다이렉트 + 안내)다. `returnTo` 에 쿼리 `loginError=user_denied` 를 붙인 상대 경로로 `302` 한다. 콜백 `error` 가 `access_denied` 가 아닌 다른 값이면 설정·앱 상태 오류(예: `redirect_uri_mismatch`)라 거부로 접지 않고 `502 github_rejected` 로 처리한다 — 위 표의 "GitHub 가 코드를 거절" 과 같은 코드다.
 
 **감사 기록 (ADR-027, EV-14)**
 - 성공: 사용자·세션 쓰기와 **같은 tx** 에서 `AuditWriter.record(category=auth, action=login_succeeded, actor_role=user, actor_key=user:<id>, outcome=success)`. 로그인 사용자 이름·`github_id` 는 `detail` 에 넣지 않는다.
 - 실패: 세션이 만들어지지 않는 경로이므로 **별도 짧은 tx** 로 `action=login_failed, outcome=failed|denied, actor_role=anonymous` 를 기록한다. `reason_code` 는 `state_invalid` · `state_expired` · `github_rejected` · `github_unavailable`(위 오류 표와 1:1). 사용자 거부(`access_denied`)는 `outcome=denied, reason_code=user_denied`.
 - 실패 기록의 `actor_key` 는 이전 익명 세션 키(있으면), IP·`code`·`state` 는 남기지 않는다.
+- `reason_code` 는 위 다섯 값에서 늘리지 않는다(지표 레이블이 되기 때문). GitHub 가 돌려준 오류 코드는 `detail.providerError` 로만 남기고, 고정 열거(`access_denied`·`redirect_uri_mismatch`·`application_suspended`·`incorrect_client_credentials`·`bad_verification_code`·`unverified_user_email`) 밖의 값은 `other` 로 접는다. 콜백 쿼리는 공격자가 채울 수 있는 자리라 임의 문자열을 그대로 싣지 않는다.
 지표: `identity_login_total{result="success|denied|state_invalid|state_expired|github_error|db_error"}`, `identity_github_call_duration_seconds{call="token|user"}`. 로그: `outcome`, 오류 코드(GitHub 응답 본문·토큰·login 은 남기지 않는다).
 시험: 단위 L2(분기 전부 — 06 §3.2 순서도 표), 통합 L3(`GithubClient` 대역으로 성공·거절·시간 초과, 동시 첫 로그인 두 요청 → `user_account` 1건, 회전 후 이전 세션이 `ID-02` 에서 부재), L4(실제 GitHub 로그인은 릴리스 후 수동).
 
@@ -1062,7 +1058,7 @@ flowchart TD
 ```mermaid
 classDiagram
     class Logout {
-        +execute(ctx, input) Result~LogoutDone,AppError~
+        +execute(ctx Actor?, input) Result~LogoutDone,AppError~
     }
     class LogoutDone {
         +clearCookie CookieSpec
@@ -1081,7 +1077,7 @@ sequenceDiagram
     B->>G: POST /api/auth/logout (Origin, 쿠키)
     G->>G: OriginGuard (불일치면 403)
     G->>G: ResolveSession
-    G->>L: execute({ sessionId? })
+    G->>L: execute(actor?, { traceId })
     alt 세션 있음
         L->>R: expireNow(id, now)
         R-->>L: true | false (이미 만료)
@@ -1125,7 +1121,7 @@ flowchart TD
 ```mermaid
 classDiagram
     class UpdateProfile {
-        +execute(ctx, input) Result~MeView,AppError~
+        +executeIn(tx, ctx, input) Result~MeView,AppError~
     }
     class UpdateProfileInput {
         +displayName string
@@ -1133,8 +1129,9 @@ classDiagram
     UpdateProfile --> UpdateProfileInput
     UpdateProfile ..> DisplayName
     UpdateProfile ..> UserRepository
-    UpdateProfile ..> UnitOfWork
 ```
+
+`UpdateProfile` 은 자기 트랜잭션을 열지 않는다. 키 선점·본문·완료 기록이 한 트랜잭션이어야 하므로 kernel `Idempotent` 가 트랜잭션을 열고, 본문(`executeIn`)은 그 `tx` 를 받아 `updateDisplayName` 을 부른다.
 
 ```mermaid
 sequenceDiagram
@@ -1149,7 +1146,7 @@ sequenceDiagram
     alt 같은 키 완료됨
         I-->>B: 저장된 응답 재생
     else 신규
-        I->>U: execute(actor, { displayName })
+        I->>U: executeIn(tx, actor, { displayName })
         U->>U: DisplayName.create (NFC · 2~20자 · 제어문자 거부)
         alt 형식 오류
             U-->>B: 400 InvalidDisplayName

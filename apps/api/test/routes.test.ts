@@ -13,6 +13,7 @@ import { ConfigError, RateLimitedError, TransientError } from "@pf/kernel";
 import { t } from "elysia";
 import { ApiRoot } from "../src/compose/root.ts";
 import { apiSchema } from "../src/config.ts";
+import { oauthTestConfig } from "./support/oauth-config.ts";
 
 const URL_WITH_SECRET = "postgres://u:SENTINEL-PW@127.0.0.1:1/none";
 
@@ -26,6 +27,7 @@ function makeRoot(sessionTtlDays = 7) {
 			DATABASE_URL: new SecretString(URL_WITH_SECRET),
 			API_PORT: 0,
 			DRAIN_DELAY_MS: 0,
+			...oauthTestConfig,
 			SESSION_COOKIE_NAME: "sid",
 			COOKIE_SECURE: false,
 			SESSION_TTL_DAYS: sessionTtlDays,
@@ -197,11 +199,19 @@ describe("오류 응답", () => {
 
 describe("설정", () => {
 	const env = (values: Record<string, string>) => new MapEnvSource(values);
+	// GitHub·OAuth 필수 키(S2-3) — 값은 자리표시자다.
+	const OAUTH_ENV = {
+		PUBLIC_ORIGIN: "http://localhost:8080",
+		GITHUB_CLIENT_ID: "id",
+		GITHUB_CLIENT_SECRET: "SENTINEL-GH-SECRET",
+		GITHUB_REDIRECT_URI: "http://localhost:8080/api/auth/github/callback",
+		OAUTH_STATE_SECRET: "0123456789abcdef0123456789abcdef",
+	};
 
 	test("API_PORT 기본값은 3001 이고 DATABASE_URL 은 비밀 문자열이다", () => {
 		const loaded = loadConfig(
 			apiSchema,
-			env({ DATABASE_URL: "postgres://u:p@h:5432/db" }),
+			env({ ...OAUTH_ENV, DATABASE_URL: "postgres://u:p@h:5432/db" }),
 		);
 		expect(loaded.ok).toBe(true);
 		if (loaded.ok) {
@@ -211,8 +221,28 @@ describe("설정", () => {
 		}
 	});
 
+	test("GitHub·OAuth 키가 없으면 키 이름만 담은 ConfigError 이고 값은 새지 않는다", () => {
+		const loaded = loadConfig(
+			apiSchema,
+			env({ DATABASE_URL: "postgres://u:p@h:5432/db" }),
+		);
+		expect(loaded.ok).toBe(false);
+		if (!loaded.ok) {
+			expect(loaded.error.details).toMatchObject({
+				missing: [
+					"PUBLIC_ORIGIN",
+					"GITHUB_CLIENT_ID",
+					"GITHUB_CLIENT_SECRET",
+					"GITHUB_REDIRECT_URI",
+					"OAUTH_STATE_SECRET",
+				],
+			});
+			expect(exitCodeFor(loaded.error)).toBe(EXIT_CODES.CONFIG);
+		}
+	});
+
 	test("DATABASE_URL 이 없으면 이름만 담은 ConfigError 이고 종료 코드는 78 이다", () => {
-		const loaded = loadConfig(apiSchema, env({}));
+		const loaded = loadConfig(apiSchema, env(OAUTH_ENV));
 		expect(loaded.ok).toBe(false);
 		if (!loaded.ok) {
 			expect(loaded.error).toBeInstanceOf(ConfigError);
@@ -225,6 +255,7 @@ describe("설정", () => {
 		const loaded = loadConfig(
 			apiSchema,
 			env({
+				...OAUTH_ENV,
 				DATABASE_URL: "postgres://u:p@h:5432/db",
 				APP_ENV: "production",
 				SESSION_COOKIE_NAME: "sid",
@@ -245,6 +276,7 @@ describe("설정", () => {
 		const loaded = loadConfig(
 			apiSchema,
 			env({
+				...OAUTH_ENV,
 				DATABASE_URL: "postgres://u:p@h:5432/db",
 				APP_ENV: "development",
 				SESSION_COOKIE_NAME: "sid",
@@ -258,6 +290,7 @@ describe("설정", () => {
 		const loaded = loadConfig(
 			apiSchema,
 			env({
+				...OAUTH_ENV,
 				DATABASE_URL: "postgres://u:p@h:5432/db",
 				APP_ENV: "production",
 				SESSION_COOKIE_NAME: "__Host-sid",
@@ -271,6 +304,7 @@ describe("설정", () => {
 		const loaded = loadConfig(
 			apiSchema,
 			env({
+				...OAUTH_ENV,
 				DATABASE_URL: "postgres://u:p@h:5432/db",
 				APP_ENV: "production",
 				SESSION_COOKIE_NAME: "sid",
@@ -289,6 +323,7 @@ describe("설정", () => {
 		const loaded = loadConfig(
 			apiSchema,
 			env({
+				...OAUTH_ENV,
 				DATABASE_URL: "postgres://u:p@h:5432/db",
 				APP_ENV: "production",
 				SESSION_COOKIE_NAME: "__Host-sid",

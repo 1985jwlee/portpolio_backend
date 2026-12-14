@@ -58,7 +58,7 @@ function toAppError(error: unknown): AppError {
 }
 
 /** 질의 하나를 실행하고, 드라이버가 던진 것을 비밀이 실리지 않은 AppError 로 바꿔 던진다. */
-async function guarded<T>(query: () => Promise<T>): Promise<T> {
+export async function guarded<T>(query: () => Promise<T>): Promise<T> {
 	try {
 		return await query();
 	} catch (error) {
@@ -91,7 +91,7 @@ function toSession(row: SessionRow): Session {
 	});
 }
 
-function toUser(row: UserRow): UserAccount {
+export function toUser(row: UserRow): UserAccount {
 	const githubId = GithubId.from(row.githubId);
 	const displayName = DisplayName.create(row.displayName);
 	if (!githubId.ok || !displayName.ok) {
@@ -155,11 +155,19 @@ export class PgSessionRepository implements SessionRepository, SessionLookup {
 	}
 
 	async expireNow(
-		_tx: TxContext,
-		_id: SessionId,
-		_now: Instant,
+		tx: TxContext,
+		id: SessionId,
+		now: Instant,
 	): Promise<boolean> {
-		throw new Error("not implemented: S2-3 PgSessionRepository.expireNow");
+		// 조건 판정과 갱신이 한 문장이다. last_seen_at 도 now 로 써서, 같은 세션의 늦은 touchIfStale(조건: last_seen_at <= now - 간격)이 거짓이 되게 한다.
+		const expired = await guarded(() =>
+			tx.db
+				.update(session)
+				.set({ expiresAt: now, lastSeenAt: now })
+				.where(and(eq(session.id, id.value), gt(session.expiresAt, now)))
+				.returning({ id: session.id }),
+		);
+		return expired.length === 1;
 	}
 
 	async expireWhere(
