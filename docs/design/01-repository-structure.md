@@ -430,7 +430,7 @@ flowchart TD
 | `DISCORD_WEBHOOK_URL` | URL | — | 운영 경보 시 | **grafana 컨테이너 전용** | **예** | Grafana 알림 연락처(Discord). `DISCORD_WEBHOOK_URL_FILE` 로 주입(Grafana 쪽은 `$__file{/run/secrets/…}`), 앱·worker 에는 주지 않는다. **누락/빈 값이면 Grafana alerting 프로비저닝 전체가 실패** — 개발은 프로비저닝을 마운트하지 않고, 운영은 배포 전 점검 (F17 §16.3, ADR-027) |
 | `BACKUP_AGE_RECIPIENT` | string(`age1…` 공개키) | — | 백업 시 | 아니오 | 백업 암호화 수신자 공개키(**비밀 아님**). 개인키는 서버에 두지 않는다 (ADR-026, F17) |
 | `OAUTH_STATE_SECRET` | string(32바이트 이상) | — | **예** | **예** | OAuth 임시 쿠키(`state`·PKCE verifier) 서명 키 ([06](06-auth.md) §3, ID-05). 회전 시 진행 중 로그인만 무효. api 의 로그인 필수 키는 `PUBLIC_ORIGIN`·`GITHUB_CLIENT_ID`·`GITHUB_CLIENT_SECRET`·`GITHUB_REDIRECT_URI`·`OAUTH_STATE_SECRET` 다섯이고, `.env.example` 은 `GITHUB_CLIENT_ID`·`GITHUB_CLIENT_SECRET`·`OAUTH_STATE_SECRET` 을 빈 값으로 두므로 채우지 않고 복사해 기동하면 종료 코드 78 로 멈춘다 |
-| `ADMIN_GITHUB_IDS` | 숫자 ID 쉼표 목록 | — | **예** | 아니오 | 로그인 이름이 아니라 **숫자 ID** (이름은 바뀔 수 있다) |
+| `ADMIN_GITHUB_IDS` | 숫자 ID 쉼표 목록 | — | **예** | 아니오 | 로그인 이름이 아니라 **숫자 ID** (이름은 바뀔 수 있다). **기본값이 없다** — 비어 있거나 0·음수·안전 정수가 아닌 값이 있으면 api 가 종료 코드 78 로 기동하지 못한다(`apps/api/src/compose/identity-routes.ts` 의 `identitySettings`, DV-063). 요청마다 이 목록으로 `AdminPolicy` 가 관리자를 판정한다 |
 | `RATE_LIMIT_POST_PER_MIN` · `RATE_LIMIT_REACT_PER_MIN` · `RATE_LIMIT_REPORT_PER_MIN` | int | 5 · 30 · 5 | 아니오 | 아니오 | 가정 A-011: **2026-11-14 확정**(글 5/분·30/시간, 반응 30/분, 신고 5/분·20/시간 — 정본은 design/03 §1.1) |
 
 ### 8.3 ws-gateway

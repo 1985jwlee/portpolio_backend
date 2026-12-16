@@ -12,6 +12,7 @@ import {
 	DisplayNamePolicy,
 	GetMe,
 	type GithubClient,
+	GithubId,
 	type IdentityIdempotencyStore,
 	IssueAnonymousSession,
 	Logout,
@@ -63,6 +64,7 @@ export type CookieAttributes = {
 
 export type IdentitySettings = {
 	readonly policy: SessionPolicy;
+	readonly admin: AdminPolicy;
 	readonly cookieName: string;
 	readonly sessionCookie: CookieAttributes;
 	readonly oauthCookieName: string;
@@ -100,6 +102,31 @@ export type IdentityComposition = {
 	readonly routes: IdentityRouteDeps;
 };
 
+/** 관리자 허용목록(숫자 GitHub ID)을 AdminPolicy 로 바꾼다 — 비었거나 양의 정수가 아닌 값이 있으면 78. 메시지에 값은 싣지 않는다. */
+function adminPolicyOf(ids: readonly number[]): AdminPolicy {
+	const message =
+		"설정 ADMIN_GITHUB_IDS 는 양의 정수(GitHub 숫자 ID)만 담고 비어 있으면 안 된다";
+	if (ids.length === 0) {
+		throw new ExitCodeError(EXIT_CODES.CONFIG, message);
+	}
+	const values = new Set<bigint>();
+	for (const id of ids) {
+		// BigInt 는 소수·비안전 정수에서 RangeError 를 던지므로 먼저 걸러 종료 코드를 78 로 지킨다.
+		if (!Number.isSafeInteger(id)) {
+			throw new ExitCodeError(EXIT_CODES.CONFIG, message);
+		}
+		const githubId = GithubId.from(BigInt(id));
+		if (!githubId.ok) {
+			throw new ExitCodeError(EXIT_CODES.CONFIG, message, {
+				cause: githubId.error,
+			});
+		}
+		// AdminPolicy.isAdmin 은 githubId.value(bigint)로 조회한다.
+		values.add(githubId.value.value);
+	}
+	return new AdminPolicy(values);
+}
+
 /** 설정을 검증한다 — 잘못이면 종료 코드 78 로 기동을 멈춘다(DB 보다 먼저라 DB 없이 시험된다). 메시지에는 키 이름만 싣고 값은 싣지 않는다. */
 export function identitySettings(
 	config: Pick<
@@ -111,6 +138,7 @@ export function identitySettings(
 		| "GITHUB_CLIENT_ID"
 		| "GITHUB_REDIRECT_URI"
 		| "OAUTH_STATE_SECRET"
+		| "ADMIN_GITHUB_IDS"
 	>,
 ): IdentitySettings {
 	const policy = SessionPolicy.create(config.SESSION_TTL_DAYS);
@@ -141,8 +169,10 @@ export function identitySettings(
 			"설정 GITHUB_REDIRECT_URI 의 오리진이 PUBLIC_ORIGIN 과 같아야 한다 — 다르면 상태 쿠키가 콜백에 실리지 않는다",
 		);
 	}
+	const admin = adminPolicyOf(config.ADMIN_GITHUB_IDS);
 	return {
 		policy: policy.value,
+		admin,
 		cookieName: config.SESSION_COOKIE_NAME,
 		sessionCookie: { secure: config.COOKIE_SECURE, path: "/" },
 		// 단순화(S3): 접두는 Secure 여부만 따른다. 상태 쿠키는 인증 경로에만 실려 Path 를 좁힌다.
@@ -200,8 +230,7 @@ export function composeIdentity(input: {
 		cookieName,
 		cookieMaxAgeSeconds: policy.cookieMaxAgeSeconds,
 		actorFactory: new ActorFactory(),
-		// 관리자 지정(ADMIN_GITHUB_IDS)은 S2-4 가 채운다 — 빈 집합이 fail-closed 다.
-		admin: new AdminPolicy(new Set()),
+		admin: settings.admin,
 		log,
 	};
 	const origin = new OriginGuard(settings.publicOrigin);

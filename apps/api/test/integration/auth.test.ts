@@ -11,6 +11,7 @@ import {
 } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { ApiHarness } from "../support/api-harness.ts";
+import { oauthTestConfig } from "../support/oauth-config.ts";
 import { HOUR_MS, T0 } from "../support/session-guard-scenarios.ts";
 import { adminUrl, ensureManagedRoles } from "./support.ts";
 
@@ -101,10 +102,13 @@ function expiresOf(rows: readonly Record<string, unknown>[]): number {
 }
 
 /** 로그인 사용자와 그 세션 행을 직접 심는다(GitHub 왕복 없이). `lastSeenAt` 으로 갱신 대상 여부를 정한다. */
-async function seedLoggedIn(lastSeenAt: Date = T0): Promise<string> {
+async function seedLoggedIn(
+	lastSeenAt: Date = T0,
+	githubId: number = 4242,
+): Promise<string> {
 	const hash = new Bun.CryptoHasher("sha256").update(RAW).digest();
 	await sql`insert into identity.user_account (id, github_id, login, display_name, created_at, last_login_at)
-		values (${USER_ID}, 4242, 'octo', '기존이름', ${T0}, ${T0})`;
+		values (${USER_ID}, ${githubId}, 'octo', '기존이름', ${T0}, ${T0})`;
 	await sql`insert into identity.session (id, token_hash, user_id, created_at, last_seen_at, expires_at)
 		values (${SESSION_ID}, ${hash}, ${USER_ID}, ${T0}, ${lastSeenAt}, ${new Date(T0.getTime() + 7 * 24 * HOUR_MS)})`;
 	return `${COOKIE_NAME}=${RAW}`;
@@ -244,5 +248,15 @@ describe("PUT /api/me/profile (Postgres)", () => {
 				)
 			).status,
 		).toBe(200);
+	});
+});
+
+describe("GET /api/me — 관리자 허용목록 (Postgres)", () => {
+	test("C1 허용목록 숫자 ID 의 사용자 행으로 로그인하면 GET /api/me 가 isAdmin true 다(Postgres)", async () => {
+		const adminId = oauthTestConfig.ADMIN_GITHUB_IDS[0];
+		const cookie = await seedLoggedIn(T0, adminId);
+		const me = await send("GET", "/api/me", { cookie });
+		expect(me.status).toBe(200);
+		expect(((await me.json()) as { isAdmin: boolean }).isAdmin).toBe(true);
 	});
 });

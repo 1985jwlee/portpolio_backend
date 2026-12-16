@@ -372,7 +372,7 @@ classDiagram
     class SchemaGuard
     class AuthorizationGuard {
         <<abstract>>
-        #allows(actor, resource) bool
+        #allows(actor) bool
     }
     class RequireLogin
     class RequireAdmin

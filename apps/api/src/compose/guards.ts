@@ -1,5 +1,5 @@
 // 요청 가드 체인(S2-4·S2-5) — 03 §7.1 · F16 §3.2 · §4.2. 조립 코드라 모듈 구현(@pf/identity)을 임포트할 수 있다(B13).
-// Origin·Session·RateLimit·Schema·RequireLogin 과 체인은 구현이고 RequireAdmin 만 S2-4 스텁이다. /api/me 만 SessionGuard 를 직접 부른다.
+// Origin·Session·RateLimit·Schema·RequireLogin·RequireAdmin 과 체인은 모두 구현이다. /api/me 만 SessionGuard 를 직접 부른다.
 import {
 	type Actor,
 	type ActorFactory,
@@ -385,7 +385,7 @@ export class RequireLogin extends AuthorizationGuard {
 }
 
 export class RequireAdmin extends AuthorizationGuard {
-	protected override allows(_actor: Actor): boolean {
-		throw new Error("not implemented: S2-4 RequireAdmin.allows");
+	protected override allows(actor: Actor): boolean {
+		return actor.isAdmin;
 	}
 }
