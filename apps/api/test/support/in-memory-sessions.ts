@@ -9,12 +9,32 @@ type Sessions = Parameters<typeof composeIdentity>[0]["sessions"];
 type Session = Parameters<Sessions["add"]>[1];
 type TokenHash = Parameters<Sessions["findWithUserByTokenHash"]>[0];
 type UserId = NonNullable<Session["userId"]>;
+type User = NonNullable<
+	Awaited<ReturnType<Sessions["findWithUserByTokenHash"]>>
+>["user"] &
+	object;
+
+/** 구조적 사용자 대역 — ActorFactory·GetMe·AdminPolicy 가 읽는 필드만 갖춘다(@pf/identity 를 임포트할 수 없다, B13). */
+export function fakeUser(input: {
+	readonly id: string;
+	readonly githubId: bigint;
+	readonly login: string;
+	readonly displayName: string;
+}): User {
+	return {
+		id: { value: input.id },
+		githubId: { value: input.githubId },
+		login: input.login,
+		displayName: { value: input.displayName },
+	} as unknown as User;
+}
 
 const hashKey = (hash: TokenHash): string =>
 	Buffer.from(hash.toBytes()).toString("hex");
 
 export class InMemorySessions implements Sessions {
 	readonly #byHash = new Map<string, Session>();
+	readonly #users = new Map<string, User>();
 	#gate: Promise<void> | undefined;
 
 	/** 값이 있으면 조회·갱신·저장이 그 오류를 던진다. */
@@ -47,7 +67,9 @@ export class InMemorySessions implements Sessions {
 			throw this.lookupError;
 		}
 		const session = this.#byHash.get(hashKey(hash));
-		return session === undefined ? null : { session, user: null };
+		return session === undefined
+			? null
+			: { session, user: this.#users.get(hashKey(hash)) ?? null };
 	}
 
 	async touchIfStale(
@@ -105,6 +127,17 @@ export class InMemorySessions implements Sessions {
 			release = resolve;
 		});
 		return release;
+	}
+
+	/** 지금 저장된 세션을 전부 `user` 의 로그인 세션으로 바꾼다 — 조회가 그 사용자를 돌려준다. */
+	loginAll(user: User): void {
+		for (const [key, session] of this.#byHash) {
+			const loggedIn: Session = Object.create(session, {
+				userId: { value: user.id },
+			});
+			this.#byHash.set(key, loggedIn);
+			this.#users.set(key, user);
+		}
 	}
 
 	/** 지금 저장된 세션을 전부 "사용자 행이 없는 로그인 세션" 으로 바꾼다(orphan). */

@@ -206,6 +206,7 @@ describe("설정", () => {
 		GITHUB_CLIENT_SECRET: "SENTINEL-GH-SECRET",
 		GITHUB_REDIRECT_URI: "http://localhost:8080/api/auth/github/callback",
 		OAUTH_STATE_SECRET: "0123456789abcdef0123456789abcdef",
+		ADMIN_GITHUB_IDS: "90001",
 	};
 
 	test("API_PORT 기본값은 3001 이고 DATABASE_URL 은 비밀 문자열이다", () => {
@@ -235,6 +236,7 @@ describe("설정", () => {
 					"GITHUB_CLIENT_SECRET",
 					"GITHUB_REDIRECT_URI",
 					"OAUTH_STATE_SECRET",
+					"ADMIN_GITHUB_IDS",
 				],
 			});
 			expect(exitCodeFor(loaded.error)).toBe(EXIT_CODES.CONFIG);

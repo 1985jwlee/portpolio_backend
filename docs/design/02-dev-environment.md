@@ -193,6 +193,7 @@ GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
 GITHUB_REDIRECT_URI=http://localhost:8080/api/auth/github/callback
 OAUTH_STATE_SECRET=
+# 본인 GitHub 숫자 ID(쉼표 목록). 비워 두면 api 기동이 종료 코드 78 로 멈춘다.
 ADMIN_GITHUB_IDS=
 SESSION_COOKIE_NAME=sid
 SESSION_TTL_DAYS=7
