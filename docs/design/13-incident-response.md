@@ -114,7 +114,7 @@ worker retention:pause --reason "$(basename "$INC")"
 |---|---|---|---|---|---|
 | 1 | **쓰기 잠금** | `worker admin write-lock on --reason "<공지 문구>"` 또는 `POST /api/admin/write-lock` | 글 작성·수정·반응 추가·신고가 `503 write_locked`. 읽기·삭제·반응 취소·로그인은 유지. **`reason` 이 사용자에게 공지로 보인다**(§8) | `... off` | 감사 `admin.write_lock_changed` |
 | 2 | **세션 전체 폐기** | `worker admin revoke-sessions --all` | 로그인 사용자는 재로그인, 익명은 새 익명 세션(본인 글 표시 상실, 익명 글은 원래 수정 불가). private 연결 `4401` | **되돌릴 수 없음**(폐기된 세션은 복원 안 함) | 감사 `admin.sessions_revoked`(대상 수) |
-| 3 | **관리자 권한 회수** | `ADMIN_GITHUB_IDS` 에서 해당 id 제거 → 재배포 | 해당 계정의 숨김·신고 처리·메모 열람·쓰기 잠금 불가(전원 제거 시 관리 기능 전체 중단) | id 복구 후 재배포 | 설정 변경이라 앱 감사 아님 → **타임라인에 수동 기록**(커밋 id) |
+| 3 | **관리자 권한 회수** | `ADMIN_GITHUB_IDS` 에서 해당 id 제거 → 재배포 | 해당 계정의 숨김·신고 처리·메모 열람·쓰기 잠금 불가(목록이 비면 api 가 기동하지 않는다 — 종료 코드 78, DV-063. 관리자가 한 명이면 사실상 4단계와 같다) | id 복구 후 재배포 | 설정 변경이라 앱 감사 아님 → **타임라인에 수동 기록**(커밋 id) |
 | 4 | **정적 폴백 전환** | `docker compose stop web api ws-gateway` | 데모·로그인 중단, 소개·아키텍처는 nginx 정적 페이지로 유지(FR-070) | `docker compose start ...` | 앱 중단이라 기록 없음 → 타임라인 |
 | 5 | **Funnel 중지** | 호스트에서 `tailscale funnel` 설정 해제(예: `tailscale funnel reset` — 명령 형식은 구현 시 확인, 미검증) | **사이트 전체 오프라인**(앱 주소는 연결 오류. 별도 주소의 대체 페이지는 사람이 갱신해야 한다 — [16](16-outage-fallback-page.md) §4.1) | Funnel 재설정(포트·로컬 대상 기록을 런북에 둔다) | 타임라인 |
 
@@ -246,7 +246,7 @@ flowchart TD
 |---|---|
 | 영향 | 숨김·해제, 신고 처리, **신고 메모 열람**, 쓰기 잠금 변경이 가능. DB·서버 접근은 아님 |
 | 탐지 | 감사 `admin.*` 의 낯선 시각·패턴, 이상한 로그인 알림(GitHub) |
-| 즉시 | 격리 3단계: `ADMIN_GITHUB_IDS` 에서 제거 → 재배포. 그 전에 쓰기 잠금과 `revoke-sessions --user <id>` |
+| 즉시 | 격리 3단계: `ADMIN_GITHUB_IDS` 에서 제거 → 재배포(목록이 비면 api 가 기동하지 않는다 — 종료 코드 78, 관리자가 한 명이면 4단계와 같다). 그 전에 쓰기 잠금과 `revoke-sessions --user <id>` |
 | 피해 범위 | §7 쿼리: 탈취 기간의 `admin.*` 조치 목록, `report_note_read` 대상 신고 id |
 | 회전·복구 | GitHub: 비밀번호 변경, 2FA 확인, 인가된 OAuth 앱·PAT·SSH 키 폐기. 이 계정이 OAuth 앱 소유자면 §6.3(client secret) 도 회전. 부당하게 **숨김된 글은 `unhide`**, 해제된 글은 재숨김은 사건 후 판단 |
 | 검증 | 해당 id 로 로그인해도 `isAdmin=false`, 감사에 새 `admin.*` 없음 |

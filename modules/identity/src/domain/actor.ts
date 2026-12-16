@@ -57,19 +57,27 @@ export class AnonymousActor extends Actor {
 	// 직접 작성 끝
 }
 
-export class UserActor extends Actor {
+// 로그인 행위자의 공통 기반 — kind 와 세 필드의 선언·대입을 한 곳에 둔다(TD 13-4).
+// isAdmin 은 여기서 정하지 않고 하위 클래스(UserActor·AdminActor)가 기반 생성자에 넘긴다.
+export abstract class LoggedInActor extends Actor {
 	readonly kind = "user";
 	readonly userId: UserId;
 	readonly githubId: GithubId;
 	readonly displayName: DisplayName;
 
+	protected constructor(props: ActorProps & UserActorFields, isAdmin: boolean) {
+		super(props, isAdmin);
+		this.userId = props.userId;
+		this.githubId = props.githubId;
+		this.displayName = props.displayName;
+	}
+}
+
+export class UserActor extends LoggedInActor {
 	constructor(props: ActorProps & UserActorFields) {
 		// 직접 작성(H): UserActor 는 항상 isAdmin=false 로 만든다.
 		super(props, false);
 		// 직접 작성 끝
-		this.userId = props.userId;
-		this.githubId = props.githubId;
-		this.displayName = props.displayName;
 	}
 
 	// 직접 작성(H): 익명은 항상 false, 관리자는 숨김(AC 006)만 하고 수정은 못함. 수정은 일반 유저가 본인 계정일때만.
@@ -86,16 +94,11 @@ export class UserActor extends Actor {
 }
 
 // 직접 작성(H): AdminActor 가 UserActor 가 아니라 Actor 를 직접 상속하고 isAdmin=true 로 만든다.
-export class AdminActor extends Actor {
-	readonly kind = "user";
-	readonly userId: UserId;
-	readonly githubId: GithubId;
-	readonly displayName: DisplayName;
+// AI 수정: 이제 LoggedInActor(Actor 의 추상 하위)를 거쳐 상속한다 — 여전히 UserActor 의 하위가 아니다(DV-044 취지 유지, TD 13-4).
+export class AdminActor extends LoggedInActor {
+	// AI 수정: kind·userId·githubId·displayName 선언과 세 필드 대입을 지웠다 — LoggedInActor 생성자로 옮겼다(TD 13-4).
 	constructor(props: ActorProps & UserActorFields) {
 		super(props, true);
-		this.userId = props.userId;
-		this.githubId = props.githubId;
-		this.displayName = props.displayName;
 	}
 }
 // 직접 작성 끝

@@ -1,4 +1,4 @@
-// identity 라우트·가드 시험(L2) — S2-2·S2-3 은 실제 시험이고 RequireAdmin(S2-4)은 이름만 표시한 todo 다(S2-5 가드 시험은 guards.test.ts). apps/*/test 는 @pf/identity 를 임포트하지 않는다(B13).
+// identity 라우트·가드 시험(L2) — S2-2·S2-3 은 실제 시험이고 RequireAdmin(S2-4)의 변환·판정 시험(M1~M7)을 포함한다(S2-5 가드 시험은 guards.test.ts). apps/*/test 는 @pf/identity 를 임포트하지 않는다(B13).
 // 가드는 실물 usecase 를 인메모리 가짜 저장소 위에 올려 만든다. 같은 시나리오를 실제 Postgres 에 거는 쪽은 integration/me.test.ts 다.
 import { describe, expect, test } from "bun:test";
 import { EXIT_CODES, exitCodeOf } from "@pf/infra";
@@ -7,6 +7,7 @@ import { FakeClock, FakeIdGenerator } from "@pf/testkit";
 import {
 	GuardChain,
 	type RequestContext,
+	RequireAdmin,
 	SessionGuard,
 } from "../src/compose/guards.ts";
 import {
@@ -21,7 +22,11 @@ import {
 	setCookieHeader,
 } from "../src/compose/identity-routes.ts";
 import { createApiApp } from "../src/compose/routes.ts";
-import { InMemorySessions, InMemoryUow } from "./support/in-memory-sessions.ts";
+import {
+	fakeUser,
+	InMemorySessions,
+	InMemoryUow,
+} from "./support/in-memory-sessions.ts";
 import { oauthTestConfig } from "./support/oauth-config.ts";
 import {
 	checkOk,
@@ -139,6 +144,39 @@ describe("identitySettings", () => {
 		expect(() =>
 			identitySettings({ ...base, SESSION_TTL_DAYS: 7 }),
 		).not.toThrow();
+	});
+
+	test("M1 ADMIN_GITHUB_IDS 에 0·음수·정수가 아닌 값이 있으면 종료 코드 78 이다", () => {
+		for (const ids of [[0], [-5], [42, 0], [1.5]]) {
+			let thrown: unknown;
+			try {
+				identitySettings({
+					...base,
+					SESSION_TTL_DAYS: 7,
+					ADMIN_GITHUB_IDS: ids,
+				});
+			} catch (error) {
+				thrown = error;
+			}
+			expect(exitCodeOf(thrown)).toBe(EXIT_CODES.CONFIG);
+		}
+		expect(() =>
+			identitySettings({
+				...base,
+				SESSION_TTL_DAYS: 7,
+				ADMIN_GITHUB_IDS: [42],
+			}),
+		).not.toThrow();
+	});
+
+	test("M2 ADMIN_GITHUB_IDS 가 비어 있으면 종료 코드 78 이다", () => {
+		let thrown: unknown;
+		try {
+			identitySettings({ ...base, SESSION_TTL_DAYS: 7, ADMIN_GITHUB_IDS: [] });
+		} catch (error) {
+			thrown = error;
+		}
+		expect(exitCodeOf(thrown)).toBe(EXIT_CODES.CONFIG);
 	});
 
 	test("A6 프로필 멱등 장치는 조립에서 이름 identity.update_profile 을 실행기에 넘긴다", async () => {
@@ -391,8 +429,116 @@ describe("GET /api/me 라우트", () => {
 	});
 });
 
-describe("identity 라우트 — 후속 행", () => {
-	test.todo("S2-4 RequireAdmin 은 관리자가 아니면 403 이다");
+describe("RequireAdmin — 허용목록 판정(S2-4)", () => {
+	/** 허용목록 [42] 로 조립한 체인과, 익명 쿠키를 발급해 그 세션을 지정한 사용자로 로그인시키는 도우미. */
+	function adminRig() {
+		const { env, store } = makeFakeEnv();
+		env.clock.set(T0);
+		const composed = composeIdentity({
+			settings: identitySettings({
+				...oauthTestConfig,
+				SESSION_COOKIE_NAME: "sid",
+				COOKIE_SECURE: false,
+				SESSION_TTL_DAYS: 7,
+				ADMIN_GITHUB_IDS: [42],
+			}),
+			uow: env.uow,
+			sessions: env.sessions,
+			...unusedIdentityPorts(),
+			clock: env.clock,
+			ids: env.ids,
+			log: { info: () => {}, warn: () => {} },
+		});
+		const chain = new GuardChain([
+			new SessionGuard(composed.guard, "optional"),
+			new RequireAdmin(),
+		]);
+		/** 새 익명 세션을 발급하고 `user`(없으면 익명 그대로)로 로그인시킨 쿠키를 돌려준다. */
+		const cookieFor = async (user?: ReturnType<typeof fakeUser>) => {
+			const issued = await checkOk(composed.routes.sessionGuard, contextFor());
+			const cookie = `sid=${issued.setCookie?.value.reveal()}`;
+			if (user !== undefined) {
+				store.loginAll(user);
+			}
+			return cookie;
+		};
+		return { composed, chain, cookieFor };
+	}
+	const admin = fakeUser({
+		id: "u-42",
+		githubId: 42n,
+		login: "octo",
+		displayName: "관리자",
+	});
+	const other = fakeUser({
+		id: "u-43",
+		githubId: 43n,
+		login: "octo",
+		displayName: "일반",
+	});
+
+	test("M3 허용목록의 숫자 ID 로 로그인한 사용자는 RequireAdmin 을 통과하고 행위자가 관리자다", async () => {
+		const { chain, cookieFor } = adminRig();
+		const result = await chain.run(contextFor(await cookieFor(admin)));
+		expect(result.ok).toBe(true);
+		if (result.ok) {
+			expect(result.value.actor?.isAdmin).toBe(true);
+			expect(result.value.actor?.kind).toBe("user");
+		}
+	});
+
+	test("S2-4 RequireAdmin 은 관리자가 아니면 403 이다", async () => {
+		const { chain, cookieFor } = adminRig();
+		const result = await chain.run(contextFor(await cookieFor(other)));
+		expect(result.ok).toBe(false);
+		if (!result.ok) {
+			expect(result.error.code).toBe("forbidden");
+			expect(result.error.httpStatus).toBe(403);
+		}
+	});
+
+	test("M5 로그인 이름이 같아도 숫자 ID 가 다르면 RequireAdmin 이 403 이다", async () => {
+		const first = adminRig();
+		expect(
+			(await first.chain.run(contextFor(await first.cookieFor(admin)))).ok,
+		).toBe(true);
+		const second = adminRig();
+		const denied = await second.chain.run(
+			contextFor(await second.cookieFor(other)),
+		);
+		expect(denied.ok).toBe(false);
+		if (!denied.ok) {
+			expect(denied.error.code).toBe("forbidden");
+		}
+	});
+
+	test("M6 익명은 RequireAdmin 에서 401 login_required 다", async () => {
+		const { chain, cookieFor } = adminRig();
+		const result = await chain.run(contextFor(await cookieFor()));
+		expect(result.ok).toBe(false);
+		if (!result.ok) {
+			expect(result.error.code).toBe("login_required");
+			expect(result.error.httpStatus).toBe(401);
+		}
+	});
+
+	test("M7 GET /api/me 는 허용목록 사용자에게 isAdmin true, 아닌 사용자에게 false 를 돌려준다", async () => {
+		const results: boolean[] = [];
+		for (const user of [admin, other]) {
+			const { composed, cookieFor } = adminRig();
+			const app = createIdentityRoutes(
+				() => composed.routes,
+				() => "trace",
+			);
+			const cookie = await cookieFor(user);
+			const response = await app.handle(
+				new Request("http://localhost/api/me", { headers: { cookie } }),
+			);
+			expect(response.status).toBe(200);
+			results.push(((await response.json()) as { isAdmin: boolean }).isAdmin);
+		}
+		expect(results).toEqual([true, false]);
+	});
 });
 
 // ---- S2-3 — 로그인·콜백·로그아웃·프로필 처리기와 라우트 ----
