@@ -9,7 +9,9 @@
 			"test/**",
 			"*.json",
 			"!scripts/fixtures",
-			"!packages/protocol/schema"
+			"!packages/protocol/schema",
+			"!apps/web/.next",
+			"!apps/web/next-env.d.ts"
 		]
 	}
 }

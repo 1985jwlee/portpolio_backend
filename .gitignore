@@ -34,3 +34,7 @@ dist/
 
 # tsc -b 증분 정보 (S1-1)
 *.tsbuildinfo
+
+# Next 빌드 산출물과 자동 생성 타입 선언 (apps/web)
+apps/web/.next/
+apps/web/next-env.d.ts

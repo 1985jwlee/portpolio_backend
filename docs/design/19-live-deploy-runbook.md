@@ -1,0 +1,122 @@
+# 19. 운영 배포 런북 — 로그인 가능한 최소 공개 사이트 (수동 pull)
+
+집 서버 한 대에 api·worker·web·postgres·nginx 를 compose 로 올리고 Tailscale Funnel 로 공개하는 절차다. 이미지는 CI(`.github/workflows/build.yml`)가 main 에서 GHCR 에 올리고, 서버는 사람이 pull 한다. **자동 배포 루프(릴리스 게이트·systemd 타이머)는 아직 없다** — [TD-17](../domains/tech-debt.md) 17-2. 이 문서의 명령은 작성 시점의 파일 구성(`infra/compose/compose.live.yaml`·`infra/nginx/`·`infra/docker/`)을 기준으로 하며, **서버에서 한 번도 실행되지 않았다.** 실제 동작을 봐야 아는 것은 [리스크](../domains/risks.md) R-1~R-11 에 있다. 첫 기동에서 막히면 그 항목부터 본다.
+
+공개 주소는 `https://qd.tail91f132.ts.net`, GHCR 패키지는 `ghcr.io/1985jwlee/pf-server`·`pf-web` 이다. `<SHA>` 는 배포할 **main** 커밋의 40자 SHA 이고 이미지 태그는 그 앞 7자인 `sha-<7자>` 다. GHCR 의 `sha-` 태그는 main 에서만 생긴다.
+
+## 1. OAuth App 배정과 비밀
+
+| 용도 | App | 콜백 | 값을 두는 곳 |
+|---|---|---|---|
+| 운영 | **지금까지 쓰던 GitHub OAuth App** | `https://qd.tail91f132.ts.net/api/auth/github/callback` | 서버 `~/pf/.env` 만 |
+| 개발 | **새로 만드는 App** | `http://localhost:8080/api/auth/github/callback` | 개발 PC `.env.dev` 만 |
+
+`OAUTH_STATE_SECRET` 은 운영과 개발이 **같은 값**을 쓴다(사용자 결정, ANSWERS A5). 개발 PC 의 값이 새면 운영 state 쿠키를 위조할 수 있고, 이 위험은 알고 감수했다. 회전할 때는 두 곳을 함께 바꾼다(6절 비밀 회전).
+
+## 2. 환경파일 규약
+
+1. 운영 `.env` 는 **서버 `~/pf/.env` 에만** 둔다. 개발 PC 에서 만들 때는 저장소 밖 임시 파일로 만들어 `scp` 로 올리고 지운다. git·이미지에 넣지 않는다(`.gitignore` 의 `.env.*`, `.dockerignore`). 서버에서 `chmod 600`.
+2. 운영 `.env` 에서 기존 값을 그대로 쓰는 것은 셋뿐이다 — `GITHUB_CLIENT_ID`·`GITHUB_CLIENT_SECRET`(지금까지 쓰던 App)·`OAUTH_STATE_SECRET`. 나머지(`PUBLIC_ORIGIN`·`GITHUB_REDIRECT_URI`·`COOKIE_SECURE=true`·`APP_ENV=production`·`SESSION_COOKIE_NAME=__Host-sid`·DB 비밀번호와 접속 주소 셋·`ADMIN_GITHUB_IDS`·`PF_IMAGE_TAG`)는 운영 값으로 새로 채운다. 견본은 `infra/compose/live.env.example` 이다.
+3. 개발은 **`.env.dev` 만** 읽는다. 저장소 루트는 `bunfig.toml` 의 `env = false` 로 `.env` 를 자동으로 읽지 않고, 개발 스크립트(`db:migrate`·`db:seed`·`dev:api`·`dev:worker`·`worker`·`compose:up`·`compose:down`)는 `--env-file=.env.dev` 를 명시한다(`package.json`). 운영 비밀이 개발 PC 에 남지 않게 U4b 에서 루트 `.env` 를 지운다. `.env.dev` 는 `.env.*` 규칙으로 git 이 무시한다.
+4. 사람 작업 순서는 **개발용 새 App 생성·`.env.dev` 구성 → 기존 App 콜백 변경**이다. 거꾸로 하면 콜백을 바꾼 순간부터 로컬 로그인이 막힌다.
+
+## 3. 순서 한눈에
+
+```
+[PR 머지 전]   U0 호스트 점검 → U1 개발용 새 App 생성 → U1b .env.dev 구성 → U1d 운영이 될 기존 App 식별
+[PR 머지 후]   U1c 로컬 로그인 확인(.env.dev) → (main push 로 이미지 푸시) → U2 GHCR 가시성
+[서버]         U3 전제 확인 → U4 파일 반입·운영 .env → U4b 개발 PC .env 정리 → U5 기동
+               → U1e 기존 App 콜백을 운영 주소로 → U6 Funnel
+[확인]         U7 L4 확인 → U8 기록
+[되돌리기]     U9
+```
+
+U1e(콜백 변경)는 U1c 로 개발 로그인이 새 App 으로 확인된 **뒤**, U7 에서 운영 로그인을 처음 시험하기 **전** 어느 때나 된다.
+
+## 4. 작업 목록
+
+| # | 언제 | 무엇을 | 완료 판정 |
+|---|---|---|---|
+| U0 | 배포 전 | **호스트 무결성·위생 점검** — `11-implementation-plan.md` 의 "S8 배포 전 필수"(사용자 직접): 무허가 프로세스·cron·systemd·컨테이너·자격증명, `0.0.0.0` 으로 열린 포트, 침해 컨테이너 정리 여부 | 점검 결과를 11-plan S0 잔여 표의 해당 행에 날짜와 함께 기록 |
+| U1 | 언제든(먼저) | **개발용 새 OAuth App 생성**(만들었으면 확인만) — Homepage `http://localhost:8080`, callback `http://localhost:8080/api/auth/github/callback`(`.env.example` 의 개발 `GITHUB_REDIRECT_URI` 와 글자까지 같게, `02-dev-environment.md` 의 App 등록 표) | 새 App 의 Client ID·Secret 확보 |
+| U1b | U1 뒤 | **`.env.dev` 구성** — 개발 PC 저장소 루트에서 `cp .env.example .env.dev`(있으면 확인) 뒤 개발 값, U1 의 Client ID·Secret, `OAUTH_STATE_SECRET`(지금 `.env` 의 값과 같게), `ADMIN_GITHUB_IDS` 를 채운다. `git check-ignore -v .env.dev` 가 `.gitignore` 의 `.env.*` 를 보이는지 확인 | 위 명령 출력, `git status` 에 `.env.dev` 가 안 보임 |
+| U1d | U1b 뒤 | **운영이 될 기존 App 식별** — 지금 `.env` 의 `GITHUB_CLIENT_ID` 가 GitHub Developer settings 의 어느 App 인지 확인한다(그 App 이 운영이 된다). 이 단계에서는 콜백을 바꾸지 않는다 | App 이름 메모(ID·시크릿은 적지 않는다) |
+| U1c | **PR 머지 후** | **로컬 로그인 확인(`.env.dev`)** — `bun run compose:up` → `bun run db:migrate` → `bun run dev` → `http://localhost:8080` 또는 api 직접 경로로 로그인 → `/api/me` 가 `kind: "user"`. 머지 전에 확인하려면 `bun --env-file=.env.dev …` 를 직접 준다 | `/api/me` 응답 확인 |
+| U2 | 첫 main 이미지 푸시 뒤 | GHCR 패키지 `pf-server`·`pf-web` 의 가시성을 **Public** 으로(패키지 설정). 비공개로 두려면 서버에서 `read:packages` 권한 토큰으로 `docker login ghcr.io`. **두 패키지 모두에 그 태그가 있는지 본다**(build 실행의 server·web 두 갈래가 모두 초록인 SHA 만 쓴다 — 한쪽만 푸시된 SHA 가 생길 수 있다, TD-17 17-6) | 서버에서 `docker pull ghcr.io/1985jwlee/pf-web:sha-<7자>` 와 `pf-server` 둘 다 성공 |
+| U3 | 서버 | **전제 확인** — pf 전용 rootless Docker 데몬 응답(`docker info` 의 rootless 표시, ADR-054 결정 3 의 uidmap·linger·AppArmor) · `docker info` 의 `Cgroup Driver: systemd`·`Cgroup Version: 2` · `cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers` 에 `memory pids`(자원 상한이 실제로 걸리는 조건) · rootlesskit 포트 드라이버(`systemctl --user show docker -p Environment`) · `docker compose version` · `ss -ltn` 에 28080 없음 · `tailscale funnel status` 로 443 사용 현황 · `df -h` 로 루트 디스크 여유 | 항목별 출력 확인. cgroup 조건이 안 맞으면 Docker rootless 문서의 위임 설정을 먼저 하거나 상한 없이 가는 사실을 위험으로 기록(R-9) |
+| U4 | 서버 | **파일 반입** — `~/pf` 에 저장소와 같은 상대 경로로 7개: `infra/compose/compose.yaml`, `infra/compose/compose.live.yaml`, `infra/compose/init/01-roles.sh`, `packages/db/roles.json`, `infra/nginx/nginx.conf`, `infra/nginx/conf.d/pf.conf`, `infra/compose/live.env.example`. 각각 `curl -fsSL --create-dirs -o <경로> https://raw.githubusercontent.com/1985jwlee/portpolio_backend/<SHA>/<경로>`. **운영 `.env`** 는 (가) 서버에서 `cp infra/compose/live.env.example .env` 후 편집기로 채우거나 (나) 개발 PC 의 **저장소 밖**(예: 홈 디렉토리 `pf-live.env`)에서 견본을 채워 `scp pf-live.env <서버>:~/pf/.env` 하고 로컬 파일을 지운다. 어느 쪽이든 서버에서 `chmod 600 ~/pf/.env`. 값: 기존 셋(U1d 의 App, `.env.dev` 와 같은 `OAUTH_STATE_SECRET`) + 새 값(DB 비밀번호 `openssl rand -hex 24`, DB 주소 셋은 같은 비밀번호로, `PF_IMAGE_TAG=sha-<7자>`, `ADMIN_GITHUB_IDS` = 본인 숫자 ID(`https://api.github.com/users/<이름>` 의 `id`), 나머지는 견본의 운영값 그대로) | `ls -R ~/pf` 가 목록과 같고, `stat -c %a ~/pf/.env` 가 `600`, `pfc config -q` 종료 0(필수 값 누락 없음) |
+| U4b | U4 확인 뒤 | **개발 PC 의 루트 `.env` 정리** — 운영 값이 서버에 들어간 것을 확인했으므로 루트 `.env` 를 지운다(비우지 않고 지운다). (나) 를 썼으면 저장소 밖 임시 파일도 지운다. 그 뒤 `bun run dev` 가 `.env.dev` 로 뜨는지 본다. **순서를 지킨다** — 서버에서 확인하기 전에 지우면 운영 값을 다시 만들 수 없다(GitHub 시크릿은 재발급만 된다) | `ls -a` 에 `.env` 없음, `.env.dev`·`.env.example` 만 남음, U1c 와 같은 로컬 로그인 성공 |
+| U5 | 서버 | 기동(5절). 순서: `pull` → `up -d postgres`(healthy 대기) → `run --rm migrate` → `up -d` | `ps` 에서 postgres·api·worker·web·proxy 전부 healthy, `curl -s http://127.0.0.1:28080/nginx-health` 200 |
+| U1e | U5 뒤 · U7 전 | **지금까지 쓰던 OAuth App 을 운영용으로 전환** — U1d 의 App 에서 Homepage `https://qd.tail91f132.ts.net`, Authorization callback `https://qd.tail91f132.ts.net/api/auth/github/callback`(서버 `GITHUB_REDIRECT_URI` 와 글자까지 같게) | App 화면의 콜백이 운영 주소. `git grep` 으로 Client ID 문자열이 저장소에 0건 |
+| U6 | 서버 | Funnel: `tailscale funnel --bg --https=443 http://127.0.0.1:28080`(ADR-033). `tailscale funnel status` 로 확인 | 외부(휴대폰 셀룰러)에서 `https://qd.tail91f132.ts.net` 이 열린다 |
+| U7 | 개발 PC·서버·브라우저 | 아래 7절 L4-1~L4-12 | 각 항목 결과를 8절 형식으로 |
+| U8 | 확인 뒤 | 8절 형식으로 기록: G3 결과 파일과 ADR-022 G3 행, TD 16-6 닫힘, 머지 후 비밀 스캔(L4-9), README 운영 확인 날짜, 11-plan S0 잔여 G7 "Funnel 실경유"(L4-6 결과) | 문서 커밋(사람이 쓴 기록이면 `Authorship: H`) |
+| U9 | 필요 시 | 되돌리기(5절 끝) | — |
+| (선택) | 언제든 | `build.yml` 의 `config-check`·`image` 를 브랜치 보호 필수 검사에 올릴지 결정(저장소 설정 — TD-17 17-6) | 저장소 설정 |
+
+## 5. 명령
+
+모든 compose 명령은 `~/pf` 에서 아래 접두(이하 `pfc`)로 실행한다. 셸 별칭으로 둔다.
+
+```
+docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.live.yaml
+```
+
+- **최초 기동**: `pfc pull` → `pfc up -d postgres` → `pfc ps` 로 healthy 확인 → `pfc run --rm migrate`(출력 `db:migrate: 적용 events, identity`) → `pfc up -d` → `pfc ps`.
+- **업데이트(새 이미지)**: 새 `<SHA>` 는 **main 커밋**이어야 한다(그 밖의 태그는 GHCR 에 없다). U4 반입을 새 `<SHA>` 로 다시 한다(설정이 바뀌었을 수 있다) → `.env` 의 `PF_IMAGE_TAG` 교체 → `pfc pull` → `pfc run --rm migrate` → `pfc up -d`. proxy 는 다시 만들 필요가 없다 — nginx 가 상류 이름을 10초 주기로 다시 푼다(`infra/nginx/conf.d/pf.conf` 의 `resolve`, 최초 기동 때 L4-10 으로 확인). 그래도 업데이트 직후 502·503 이 계속되면 `pfc restart proxy` 를 한 번 하고 그 사실을 기록한다(재해석 실패 신호, R-2). nginx 설정 파일이 바뀐 업데이트면 마운트 내용 변경을 compose 가 감지하지 못하므로 `pfc restart proxy` 를 붙인다.
+- **마이그레이션 정책**: 마이그레이션은 앞으로만 호환이라는 정책이 있으나 강제 장치가 없다(`docs/design/09-ci-cd.md:138`, TD-17 17-2). 직전 백업도 아직 없다(17-10). 첫 배포는 빈 DB 라 영향이 없고, 두 번째 마이그레이션을 올리기 전에 이 장치를 정한다.
+- **되돌리기(U9)**: `.env` 의 `PF_IMAGE_TAG` 를 직전 값으로 → 반입 파일도 직전 `<SHA>` 로 → `pfc up -d`(설정이 바뀌었으면 `pfc restart proxy`). 마이그레이션은 되돌리지 않는다.
+- **G3 실패 시**: ADR-022 — `Dockerfile.web` 실행 단계를 Node 22 로 바꾸는 PR 을 내고 새 이미지로 업데이트한다.
+- **Funnel 끄기**: `tailscale funnel --https=443 off`. 사이트 전체가 닫히고 대체 페이지는 아직 없다(TD-17 17-3).
+- **로그**: `pfc logs -f api web proxy`. nginx 접근 로그는 쿼리·IP 를 남기지 않는다. 컨테이너 로그는 `json-file` 20MB × 10개로 회전한다(compose 설정이라 데몬 설정과 무관). 일 단위 아카이브는 아직 없다(TD-17 17-2).
+- **자원 상한**: 서비스별 메모리·pids 상한이 `compose.live.yaml` 에 있다. `docker inspect` 의 `OOMKilled` 가 참이거나 재시작이 반복되면 해당 값을 올리는 PR 을 낸다. 상한은 cgroup v2 + systemd 에서만 적용된다(U3, R-9).
+- **재부팅 후**: rootless 데몬(linger)·`restart: unless-stopped`·`funnel --bg` 로 자동 복귀하는지 첫 재부팅 때 관찰한다(S0 잔여 G14 재부팅 항목과 같은 관찰).
+
+## 6. 비밀 회전(최소)
+
+운영 OAuth 시크릿 유출이 의심되면 운영 App 에서 시크릿을 재발급하고 서버 `.env` 를 교체한 뒤 `pfc up -d api` 를 한다. `OAUTH_STATE_SECRET` 은 개발과 공유하므로 회전하면 `.env.dev` 도 같은 값으로 바꾼다. 전체 절차는 [13-incident-response.md](13-incident-response.md) 이고 리허설은 아직 하지 않았다(S8-8, TD-17 17-2).
+
+## 7. L4 확인 항목
+
+| # | 확인 | 방법 |
+|---|---|---|
+| L4-1 | 컨테이너 전부 healthy | 서버 `pfc ps` |
+| L4-2 | 같은 출처 라우팅·쿠키·nonce·SSR | 개발 PC 에서 `bun run live:check https://qd.tail91f132.ts.net` 3회 — 전 항목 통과, 결과 JSON 3개 보관 |
+| L4-3 | 로그인 → 표시 이름 → 로그아웃 | 브라우저: [GitHub로 로그인] → 운영 App 승인 → 화면에 표시 이름(+관리자) → [로그아웃] → 손님 이름으로 돌아옴. 개발자 도구 Network 의 `/api/me` 응답 `kind`·`isAdmin` 확인 |
+| L4-4 | 하이드레이션·CSP 위반 0 | 위 과정 중 콘솔에 `Content Security Policy` 위반 0, 메뉴가 "확인하는 중"에서 바뀜(R-13) |
+| L4-5 | 보안 헤더·내부 경로 차단 | L4-2 결과의 해당 항목 |
+| L4-6 | realip 동작 | 개발 PC 에서 `/api/auth/github` 를 20회 연속 요청해 429 를 받은 직후 휴대폰(셀룰러)에서 같은 주소를 열어 302(GitHub 로 이동)면 통과. 휴대폰도 429 면 realip 실패(R-7·R-8). rootlesskit 포트 드라이버 값(`systemctl --user show docker -p Environment` 의 `DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER`, 없으면 기본값)을 함께 적는다 |
+| L4-7 | 우아한 종료 | `time docker compose … stop web` 이 15초 안, `docker inspect` 종료 코드 0 또는 143(R-6) |
+| L4-8 | stderr 예외 없음 | `pfc logs web` 에 `Error`·`unhandledRejection` 없음 |
+| L4-9 | 비밀 스캔(머지 후) | main push 의 `ci` 실행에서 `secret-scan` "전체 이력" 단계 성공, 로그의 `commits scanned`·`no leaks found`(R-10) |
+| L4-10 | 상류 재해석 연습 | L4-2 1회 통과 뒤 `pfc up -d --force-recreate api web` → healthy 대기 → **proxy 를 건드리지 않고** 20초 뒤 `bun run live:check …` 1회 통과(502·503 없음)(R-2) |
+| L4-11 | 자원 상한이 실제로 걸림 | ① `docker info` 의 `Cgroup Driver: systemd`·`Cgroup Version: 2` ② `cgroup.controllers` 에 `memory pids` ③ `docker inspect -f '{{.Name}} {{.HostConfig.Memory}} {{.HostConfig.PidsLimit}}'` 가 다섯 컨테이너 모두 0 이 아님 ④ L4-2 직후 `docker stats --no-stream` 의 메모리 사용량 기록(상한 대비)(R-9) |
+| L4-12 | 로그 회전이 실제로 걸림 | `docker inspect -f '{{.Name}} {{.HostConfig.LogConfig}}'` 가 다섯 컨테이너 모두 `json-file` + `max-size:20m max-file:10` |
+
+**첫 기동에서 먼저 볼 것**: api 가 healthy 인데 사이트의 `/api/*` 가 502 면 R-1(api 의 바인드 주소)을 의심한다. `pfc exec proxy wget -qO- http://api:3001/readyz` 로 proxy 컨테이너에서 api 에 직접 닿는지 본다.
+
+## 8. 기록 형식
+
+### 8-1. TD 16-6 닫힘
+
+[tech-debt.md](../domains/tech-debt.md) 의 16-6 은 사람이 L4 로 실제 로그인한 뒤에만 닫는다. 확인하면 닫힌 항목 표에 한 행을 더한다.
+
+| ID | 요약 | 상태 | 닫은 날짜 | 커밋 |
+|---|---|---|---|---|
+| TD-16 16-6 | 운영 L4 확인 — 주소 `https://qd.tail91f132.ts.net`, OAuth App 은 지금까지 쓰던 App(콜백을 운영 주소로 변경, ANSWERS A5), 이미지 `sha-<7자>`(main 커밋). GitHub 로그인 → `GET /api/me` 가 `{"kind":"user", "isAdmin":true}`(허용목록의 본인 숫자 ID) → 로그아웃 뒤 `kind:"anonymous"`. 확인 방법: 개발자 도구 Network(또는 화면의 "관리자" 표시). 확인자: 사람 | 닫힘 | YYYY-MM-DD | 기록 커밋 SHA |
+
+숫자 ID·Client ID·쿠키 값은 적지 않는다. 확인이 실패하면 닫지 않고 16-6 행에 실패 현상(어느 단계에서 무슨 응답)을 적는다.
+
+### 8-2. G3 재측정
+
+- 원시 결과: `spikes/g3-next-on-bun/results/host-live-<UTC 시각>.json` — `bun run live:check https://qd.tail91f132.ts.net` 출력 그대로, 3회면 3파일.
+- 메모: 같은 폴더 `host-live-<UTC>.md` — 이미지 태그, 호스트 부하(`uptime`), 기준별 PASS/FAIL/해당 없음, L4-7 의 초·종료 코드, L4-4 의 콘솔 위반 수, stderr 판정, L4-10 재해석 결과, L4-11 ④ 의 컨테이너별 메모리 사용량(상한 대비). 기준 1 은 "CI 러너(ubuntu-24.04) 빌드"라고 적는다.
+- `spikes/g3-next-on-bun/results/INDEX.md` 에 행을 더하고 ADR-022 G3 행에 결과 한 줄을 적는다.
+
+### 8-3. 공개 전 비밀 스캔
+
+`docs/design/11-implementation-plan.md` §7.1 "A층 공개 게이트 선행 항목" 표의 FR-110 행에 전체 이력 스캔 기록을 남긴다. 2026-12-16 main `7cfca87` 실행 `49827820825` 에서 138 commits, no leaks(gitleaks 8.30.1)였다는 기록이 계획에 있다. 배포 커밋 `<SHA>` 의 main 실행 `<run id>` 결과는 머지 후 사람이 채운다. 저장소는 이 시점 이전부터 공개 상태였다. `.env.dev` 는 `.gitignore` 의 `.env.*` 로 추적되지 않아 스캔 대상이 아니다.
+
+## 9. 알려진 한계
+
+이 런북으로 올린 사이트는 로그인·로그아웃 메뉴만 있는 최소판이다. 방명록·실시간·관측·백업, 정적 대체 페이지, 자동 배포는 없다([TD-17](../domains/tech-debt.md)). `audit`·Trivy 가 웹 의존(`next`·`react`)의 취약점 공지로 막히면 `next` 패치 업데이트 PR 을 먼저 머지한다(TD-17 17-9).

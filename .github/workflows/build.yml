@@ -1,0 +1,209 @@
+# 이미지 빌드·스모크·스캔(모든 트리거)과 GHCR 푸시(main 에서만). 배포(서버 교체)는 하지 않는다.
+# 보안 규칙은 ci.yml 과 같다(정본 docs/design/09-ci-cd.md §1): 액션은 40자 SHA 고정 · 셸 명령 안에 식을 넣지 않고 env 로 받는다 ·
+# checkout 은 자격증명을 남기지 않는다 · 비밀 컨텍스트·대상 브랜치 컨텍스트 트리거를 쓰지 않는다.
+# 권한: 최상단은 읽기만이고, 쓰기(packages)는 image 잡에만 준다. GHCR 의 sha- 태그는 전부 main 커밋이라는 불변식을 지키려고
+# 푸시 스텝을 main 의 push·workflow_dispatch 로만 연다(브랜치에서 수동 실행해도 푸시하지 않는다).
+# 잡 id 는 필수 상태 검사에 올리지 않는다.
+name: build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # nginx 이미지 — infra/compose/compose.live.yaml 의 proxy 와 같은 digest 다(조회 2026-12-17). 바꾸면 함께 바꾼다.
+  NGINX_IMAGE: nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+  # Trivy CLI 릴리스 바이너리 — 서드파티 액션을 쓰지 않는다. 체크섬은 GitHub 릴리스 자산 digest(linux 64bit tar.gz), 조회 2026-12-17.
+  TRIVY_VERSION: 0.77.0
+  TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+
+jobs:
+  config-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: compose 설정 검사(더미 값)
+        env:
+          PF_IMAGE_TAG: sha-0000000
+          PF_DEV_DB_PASSWORD: ci-dummy-value
+          DATABASE_URL_API: postgres://pf_api_rw:ci-dummy-value@postgres:5432/pf
+          DATABASE_URL_WORKER: postgres://pf_worker_rw:ci-dummy-value@postgres:5432/pf
+          DATABASE_URL_MIGRATOR: postgres://pf_migrator:ci-dummy-value@postgres:5432/pf
+          PUBLIC_ORIGIN: https://example.test
+          GITHUB_CLIENT_ID: ci-dummy-id
+          GITHUB_CLIENT_SECRET: ci-dummy-value
+          GITHUB_REDIRECT_URI: https://example.test/api/auth/github/callback
+          OAUTH_STATE_SECRET: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+          ADMIN_GITHUB_IDS: "90001"
+        run: |
+          set -euo pipefail
+          compose=(docker compose --profile tools -f infra/compose/compose.yaml -f infra/compose/compose.live.yaml)
+          "${compose[@]}" config -q
+          "${compose[@]}" config --format json > "$RUNNER_TEMP/compose.json"
+          # 호스트 보호 상한과 로그 회전이 다섯 서비스(+migrate)에 실제로 걸렸는지 본다.
+          for svc in postgres api worker web proxy migrate; do
+            jq -e --arg s "$svc" '.services[$s] | (.mem_limit != null) and (.pids_limit != null) and (.logging.driver == "json-file") and (.logging.options["max-size"] == "20m") and (.logging.options["max-file"] == "10")' "$RUNNER_TEMP/compose.json" > /dev/null \
+              || { echo "::error::$svc 에 mem_limit·pids_limit·logging 이 없다"; exit 1; }
+          done
+      - name: nginx 설정 문법(nginx -t)
+        run: |
+          docker run --rm --add-host api:127.0.0.1 --add-host web:127.0.0.1 \
+            -v "$PWD/infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
+            -v "$PWD/infra/nginx/conf.d:/etc/nginx/conf.d:ro" \
+            "$NGINX_IMAGE" nginx -t
+      - name: 상류 재해석 시험(재생성된 상류의 새 IP 를 proxy 재시작 없이 따라가는가)
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/fake"
+          mkdir -p "$dir"
+          # 가짜 상류 — 3001·3000 에서 아무 응답이나 준다. 옛 IP 점유자는 연결을 끊는다.
+          printf 'server { listen 3001; listen 3000; return 200 "ok"; }\n' > "$dir/ok.conf"
+          printf 'server { listen 3001; listen 3000; return 444; }\n' > "$dir/drop.conf"
+          docker network create --subnet 172.30.0.0/24 pfnet
+          start_fake() { # 이름 설정 [IP]
+            local ip=()
+            if [ -n "${3:-}" ]; then ip=(--ip "$3"); fi
+            docker run -d --name "$1" --network pfnet "${ip[@]}" -v "$dir/$2:/etc/nginx/conf.d/default.conf:ro" "$NGINX_IMAGE" > /dev/null
+          }
+          status() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:18080$1"; }
+          fail() { echo "::error::$1"; docker logs proxy || true; exit 1; }
+          start_fake api ok.conf
+          start_fake web ok.conf
+          docker run -d --name proxy --network pfnet -p 18080:8080 \
+            -v "$PWD/infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
+            -v "$PWD/infra/nginx/conf.d:/etc/nginx/conf.d:ro" "$NGINX_IMAGE" > /dev/null
+          for _ in $(seq 1 15); do
+            [ "$(status /nginx-health)" = 200 ] && break
+            sleep 1
+          done
+          [ "$(status /api/me)" = 200 ] || fail "기동 직후 /api/me 가 200 이 아니다"
+          [ "$(status /)" = 200 ] || fail "기동 직후 / 가 200 이 아니다"
+          # 옛 IP 를 다른 컨테이너가 차지하게 한 뒤 같은 이름으로 다시 띄운다 — 옛 주소를 붙들고 있으면 연결이 끊겨 5xx 가 난다.
+          old_ip="$(docker inspect -f '{{(index .NetworkSettings.Networks "pfnet").IPAddress}}' api)"
+          docker rm -f api > /dev/null
+          start_fake squatter drop.conf "$old_ip"
+          start_fake api ok.conf
+          new_ip="$(docker inspect -f '{{(index .NetworkSettings.Networks "pfnet").IPAddress}}' api)"
+          [ "$new_ip" != "$old_ip" ] || fail "새 api 가 옛 IP 를 받았다 — 시험이 무력하다"
+          sleep 15
+          code="$(status /api/me)"
+          [ "$code" = 200 ] || fail "proxy 재시작 없이 /api/me 가 $code (재해석 실패)"
+      - name: 시험 컨테이너 정리
+        if: always()
+        run: |
+          docker rm -f proxy api web squatter > /dev/null 2>&1 || true
+          docker network rm pfnet > /dev/null 2>&1 || true
+      - name: Trivy 설치(체크섬 검증)
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/trivy.tar.gz" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tar.gz" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/trivy-bin"
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/trivy-bin" trivy
+          echo "$RUNNER_TEMP/trivy-bin" >> "$GITHUB_PATH"
+      - name: 고정 nginx 이미지 스캔(높음 이상 · 수정판 있는 것)
+        timeout-minutes: 10
+        run: trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$NGINX_IMAGE"
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    # 푸시용 쓰기 권한은 이 잡에만 준다. 로그인·푸시 스텝은 main 조건 뒤에 있다.
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [server, web]
+    env:
+      IMAGE: ghcr.io/1985jwlee/pf-${{ matrix.name }}
+      LOCAL_TAG: pf-${{ matrix.name }}:ci
+      DOCKERFILE: infra/docker/Dockerfile.${{ matrix.name }}
+      PUSH_ALLOWED: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: 빌드(로컬 load)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ env.DOCKERFILE }}
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: ${{ env.LOCAL_TAG }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+      - name: 스모크(server — 설정 없이 세 진입점이 종료 코드 78)
+        if: matrix.name == 'server'
+        run: |
+          set -u
+          for cmd in "apps/api/src/main.ts" "apps/worker/src/main.ts" "scripts/db-migrate.ts"; do
+            set +e
+            docker run --rm --read-only --tmpfs /tmp --cap-drop ALL "$LOCAL_TAG" bun "$cmd" > /dev/null 2>&1
+            code=$?
+            set -e
+            echo "$cmd -> $code"
+            [ "$code" = 78 ] || { echo "::error::$cmd 종료 코드 $code (78 아님 — 의존 누락 가능)"; exit 1; }
+          done
+      - name: 스모크(web — healthz·CSP nonce·우아한 종료)
+        if: matrix.name == 'web'
+        run: |
+          set -euo pipefail
+          docker run -d --name web --read-only --tmpfs /tmp --tmpfs /app/apps/web/.next/cache --cap-drop ALL \
+            --security-opt no-new-privileges:true -p 3000:3000 "$LOCAL_TAG" > /dev/null
+          ready=no
+          for _ in $(seq 1 30); do
+            if [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:3000/healthz || true)" = 200 ]; then ready=yes; break; fi
+            sleep 1
+          done
+          [ "$ready" = yes ] || { docker logs web; echo "::error::/healthz 가 30초 안에 200 이 되지 않았다"; exit 1; }
+          headers="$(curl -s -D - -o /dev/null --max-time 10 http://127.0.0.1:3000/)"
+          echo "$headers" | grep -iE '^content-security-policy:.*nonce-' > /dev/null || { echo "::error::/ 응답 CSP 에 nonce 가 없다"; exit 1; }
+          [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:3000/)" = 200 ] || { echo "::error::/ 가 200 이 아니다"; exit 1; }
+          start="$(date +%s)"
+          docker stop -t 15 web > /dev/null
+          elapsed=$(( $(date +%s) - start ))
+          code="$(docker inspect -f '{{.State.ExitCode}}' web)"
+          echo "docker stop 소요 ${elapsed}s · 종료 코드 ${code}"
+          [ "$elapsed" -lt 15 ] || { echo "::error::15초 안에 종료하지 않았다"; exit 1; }
+          { [ "$code" = 0 ] || [ "$code" = 143 ]; } || { echo "::error::종료 코드 $code (0 또는 143 아님)"; exit 1; }
+      - name: Trivy 설치(체크섬 검증)
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/trivy.tar.gz" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tar.gz" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/trivy-bin"
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/trivy-bin" trivy
+          echo "$RUNNER_TEMP/trivy-bin" >> "$GITHUB_PATH"
+      - name: 이미지 스캔(높음 이상 · 수정판 있는 것 — OS 패키지와 언어 패키지)
+        timeout-minutes: 10
+        run: trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$LOCAL_TAG"
+      - name: GHCR 로그인(main 에서만)
+        if: env.PUSH_ALLOWED == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: 푸시(main 에서만 — 스모크·스캔을 통과한 로컬 이미지를 다시 빌드하지 않고 태그만 달아 올린다)
+        if: env.PUSH_ALLOWED == 'true'
+        run: |
+          set -euo pipefail
+          for tag in "sha-${GITHUB_SHA::7}" main; do
+            docker tag "$LOCAL_TAG" "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
+          done
