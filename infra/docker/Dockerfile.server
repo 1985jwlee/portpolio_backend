@@ -4,10 +4,18 @@
 # digest 조회: 2026-12-17 Docker Hub 태그 API. 갱신하면 태그 표시와 이 날짜를 함께 바꾼다.
 FROM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d
 
+# 베이스에 아직 반영되지 않은 OS 보안 수정(Debian 패치 릴리스)을 빌드 시점에 적용한다 — Trivy 스캔이 수정판 있는 HIGH 를 잡는다(2026-12-19 CI 첫 실행).
+# 이미지 내용이 빌드 날짜에 따라 달라지므로 재현성은 digest 가 아니라 CI 스캔이 보증한다.
+USER root
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 COPY . .
 # web 의존(next·react)은 이 이미지에 필요 없다 — 워크스페이스 필터로 뺀다.
-RUN bun install --frozen-lockfile --production --filter '!@pf/web'
+RUN bun install --frozen-lockfile --production --filter '!@pf/web' \
+    # 루트 devDependencies 의 typescript 가 --production 설치에도 따라 들어온다. 그 네이티브 컴파일러(Go 바이너리 tsc)는 런타임에 쓰이지 않고
+    # Go 표준 라이브러리 HIGH 취약점(Trivy 20건)만 싣는다 — 설치된 바이너리 패키지와 bun 설치 캐시의 복사본을 지운다(typescript 래퍼는 남는다).
+    && rm -rf node_modules/.bun/@typescript+typescript-linux-x64@* /root/.bun/install/cache
 
 # 루트 bunfig.toml 의 env = false 가 이미지 안에서도 .env 자동 로드를 끈다 — 환경은 compose 가 넘긴다.
 USER bun
