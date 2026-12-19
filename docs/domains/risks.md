@@ -18,25 +18,25 @@
 
 | ID | 의심 | 확인 방법 | 상태 |
 |---|---|---|---|
-| R-1 | API 가 컨테이너 밖에서 닿는 주소로 열리는가(바인드 주소) | L4 서버 기동 | 미확인 |
+| R-1 | API 가 컨테이너 밖에서 닿는 주소로 열리는가(바인드 주소) | L4 서버 기동 | 확인됨(문제 없음, 2026-12-19 — 운영 L4) |
 | R-2 | nginx 가 기동 시점에 상류 이름을 못 풀면 어떻게 되는가 | L3 CI | 확인됨(문제 없음 — CI `config-check`·운영 기동·`web`/`api` 재생성 뒤 약 2초 복구, IP 가 바뀌는 경우는 CI `squatter` 시험) |
-| R-3 | compose `<<: [*a, *b]` 병합이 `docker compose` 에서 풀리는가 | L3 CI | 미확인 |
+| R-3 | compose `<<: [*a, *b]` 병합이 `docker compose` 에서 풀리는가 | L3 CI | 확인됨(문제 없음, 2026-12-19 — CI `config-check`·운영 기동) |
 | R-4 | `bun install --filter '!@pf/web'` 가 Docker 빌드 안에서 같게 동작하는가 | L3 CI | 확인됨(문제 없음 — 로컬 L3, CI 재확인 남음) |
 | R-5 | Next standalone 이 Bun isolated 링커 모노레포에서 완결되는가 | L3 CI | 확인됨(문제 없음 — 로컬 L3, 정적 자산은 L4 남음) |
 | R-6 | web 이미지가 `docker stop` 15초 안에 종료 코드 0·143 으로 끝나는가 | L3 CI | 확인됨(문제 없음 — 운영 rootless 에서 0.15초·143, 2026-12-19) |
 | R-7 | rootless Docker 경로에서 nginx 가 클라이언트 IP 를 받는가 | L4 서버 | 확인됨(문제 없음, 2026-12-19 — 런북 8-5절 L4-6) |
 | R-8 | Funnel 의 `X-Forwarded-For` 다중값·IPv6 처리 | L4 서버 | 확인됨(문제 없음, 2026-12-19 — 위조·다중값 우회 불가, 둘째 클라이언트 구분 확인. IPv6 는 이 PC 에서 연결되지 않아 미확인) |
 | R-9 | 자원 상한·로그 회전이 rootless 데몬에서 실제로 걸리는가 | L4 서버 | 확인됨(문제 없음, 2026-12-19) |
-| R-10 | gitleaks·Trivy 가 첫 실행에서 무엇을 보고하는가 | L3 CI | 미확인 |
-| R-11 | `load: true` 로 실린 로컬 이미지를 `docker tag`·`push` 할 수 있는가 | L3 CI(main) | 미확인 |
+| R-10 | gitleaks·Trivy 가 첫 실행에서 무엇을 보고하는가 | L3 CI | 확인됨(문제 없음 — 첫 실행의 실패는 고쳤다, 2026-12-19) |
+| R-11 | `load: true` 로 실린 로컬 이미지를 `docker tag`·`push` 할 수 있는가 | L3 CI(main) | 확인됨(문제 없음, 2026-12-19 — main 푸시 통과) |
 | R-12 | proxy matcher 가 `/apiary` 같은 접두 일치 경로를 CSP 에서 빼는가 | 라우트 추가 시 | 확인됨(결함 → TD-18 18-13) |
 | R-13 | Next 가 내는 인라인 `<style>`·`<script>` 에 nonce 가 붙는가 | L4 브라우저 | 확인됨(문제 없음 — 로컬 브라우저, 운영 L4-4 남음) |
 | R-14 | `scripts/live-check.test.ts` 13건이 실제로 통과하는가 | L2 실행 | 확인됨(문제 없음) |
-| R-15 | 로그아웃 요청 배선(`auth-menu.tsx`)이 인라인 fetch 로 되돌아가도 시험이 잡는가 | 시험 구조 판단 | 미확인 |
-| R-16 | `arch`·`check-cqrs`·`check-purity` 가 이 호스트에서 swc 로딩에 실패하는 원인 | L2 호스트 조사 | 미확인(우회 변수 유무로 갈리는 것은 재현, 원인 미확정) |
-| R-17 | `?loginError=`(빈 값)이 실패 안내를 띄우는 동작이 의도인가 | 판단·L4 | 미확인 |
+| R-15 | 로그아웃 요청 배선(`auth-menu.tsx`)이 인라인 fetch 로 되돌아가도 시험이 잡는가 | 시험 구조 판단 | 미확인(운영 로그아웃은 동작 — 시험 구조 보강은 미룸) |
+| R-16 | `arch`·`check-cqrs`·`check-purity` 가 이 호스트에서 swc 로딩에 실패하는 원인 | L2 호스트 조사 | 미확인(이 PC 환경 — CI `arch` 는 통과, 2026-12-19) |
+| R-17 | `?loginError=`(빈 값)이 실패 안내를 띄우는 동작이 의도인가 | 판단·L4 | 미확인(의도 미결 — 빈 값 처리는 정하지 않음) |
 | R-18 | 로그인 거절 복귀 경로가 `/.//evil.com` 을 `//evil.com` 으로 만들 수 있는가 | L2 시험 | 확인됨(문제 없음) |
-| R-19 | 로컬 Bun 1.4.5 로 만든 `bun.lock` 을 CI Bun 1.4.4 가 받는가 | L3 CI | 미확인(버전 차이만 기록됨) |
+| R-19 | 로컬 Bun 1.4.5 로 만든 `bun.lock` 을 CI Bun 1.4.4 가 받는가 | L3 CI | 확인됨(문제 없음, 2026-12-19 — CI `bun install --frozen-lockfile`) |
 | R-20 | `bun.lock` 의 루트 `@types/node` 해석 변경(26.6.11 → 22.20.8)의 영향 | L1 타입 검사·영향 조사 | 확인됨(문제 없음 — 로컬 typecheck, CI `check` 남음) |
 | R-21 | rootless 에서 읽기 전용 bind mount 한 디렉터리의 호스트 권한 | L4 서버 | **결함 확인 후 해소**(2026-12-19, 런북 U4 에 반영) |
 
@@ -51,7 +51,7 @@
 | **왜 아직 확인이 안 됐나** | Bun 기본값은 저장소 코드나 문서에 적혀 있지 않다. 헬스체크가 컨테이너 안에서 도는 탓에 헬스체크가 통과해도 proxy 의 연결은 보증되지 않는다. 확인하려면 컨테이너를 띄워야 하고 리뷰 환경에는 Docker 가 없었다 |
 | **확인 방법** | L4 서버 첫 기동 직후 `pfc ps` 의 api healthy 와 별개로 proxy 컨테이너에서 `api:3001` 에 요청해 본다(런북 U7 의 L4-2 `live-check` 통과가 간접 증거). 로컬이면 `docker run` 한 api 컨테이너에 다른 컨테이너에서 `curl api:3001/readyz` |
 | **틀렸을 때 영향** | api 가 healthy 로 보이는데 사이트의 `/api/*` 가 전부 502·503 이다. 수정은 `HttpServerComponent` 에 `hostname: "0.0.0.0"` 을 주는 한 줄이지만 packages/infra 변경이라 시험이 따른다 |
-| **상태** | 미확인 — (2026-12-19) 로컬 단계에서 확인하지 않았다. api 를 컨테이너망에서 DB·설정까지 갖춰 띄워야 하고 고치려면 보호 경로(`apps/api/src/compose/root.ts`·`packages/infra`)를 건드리게 된다(ANSWERS A9). 운영 첫 기동(런북 L4-2 간접 증거) 또는 PR CI 를 기다린다. 로컬 `verify:local` 의 api 는 컨테이너가 아니라 호스트 프로세스라 이 의심의 증거가 아니다 |
+| **상태** | **확인됨(문제 없음)** (2026-12-19, 운영). `proxy` 컨테이너가 `api:3001` 로 상류에 닿는다 — 공개 주소의 `/api/me` 가 손님 응답을 돌려주고(`kind:"anonymous"`), 로그인·로그아웃이 끝까지 동작하며, `live:check` 6/6 이 통과했다. api 가 루프백에만 열렸다면 이 경로가 성립하지 않는다. `Bun.serve` 의 기본 `hostname` 이 모든 인터페이스라는 것을 이 동작이 보인다. 코드에서 `hostname` 을 명시하는 일은 하지 않았다 |
 
 ## R-2 — nginx `resolve` 상류가 기동 시점에 이름을 못 풀 때
 
@@ -73,7 +73,7 @@
 | **왜 아직 확인이 안 됐나** | Bun 의 YAML 파서로는 병합이 풀렸지만 `docker compose config` 는 이 호스트에서 돌리지 못했다. 병합 키 처리는 구현체마다 다를 수 있다 |
 | **확인 방법** | L3 — `build` 워크플로 `config-check` 잡이 `docker compose ... config` 출력을 `jq` 로 보고 여섯 서비스 모두에 `mem_limit`·`pids_limit`·`json-file` 20m×10 이 있는지 검사한다. 이 잡의 첫 결과가 판정이다 |
 | **틀렸을 때 영향** | 병합이 풀리지 않으면 자원 상한·로그 회전·`cap_drop`·`read_only` 가 해당 서비스에서 빠진다. CI 검사가 상한과 로그 회전은 잡지만 `cap_drop`·`read_only` 는 jq 검사 대상이 아니면 조용히 빠질 수 있다(`확인 필요` — jq 조건식의 대상 키를 이 문서 작성 중 확인하지 않았다) |
-| **상태** | 미확인 — (2026-12-19) `verify:local --images` 가 WSL docker 에서 `docker compose -f infra/compose/compose.live.yaml config` 를 환경 파일 없이 돌려 원 종료 코드 1 을 관측용으로 기록했다. 필수 환경 변수가 없어 실패했을 가능성이 크지만 출력 본문은 보고서에 남지 않아 병합이 풀렸는지는 판정하지 못했다. 판정은 `config-check` 첫 실행이다 |
+| **상태** | **확인됨(문제 없음)** (2026-12-19). `main`(`08c2695`) 의 `build` `config-check` 잡에서 `compose 설정 검사(더미 값)`·`nginx -t`·상류 재해석 시험이 모두 통과했다. 운영 서버에서는 같은 파일로 `pfc config -q` 가 종료 0 이었고 다섯 컨테이너의 `mem_limit`·`pids_limit`·`json-file 20m × 10` 이 `docker inspect` 로 확인됐다(런북 8-5절 L4-11·L4-12) |
 
 ## R-4 — Docker 빌드 안의 `bun install --filter '!@pf/web'`
 
@@ -150,7 +150,7 @@
 | **왜 아직 확인이 안 됐나** | gitleaks·Trivy·Docker 가 리뷰 호스트에 없었다. 엔트로피 판정은 규칙마다 달라 손으로 판정하지 못한다 |
 | **확인 방법** | L3 — PR 의 `ci`(`secret-scan` PR 범위 단계)와 `build`(**`nginx-scan` 잡**의 nginx 이미지 스캔, `image` 잡의 앱 이미지 Trivy 단계) 첫 결과. nginx 스캔은 2026-12-19 이후 `config-check` 가 아니라 `nginx-scan` 잡에 있다. nginx CVE 가 나오면 `config-check` 는 초록이고 `nginx-scan` 만 빨강이며 푸시만 막힌다(`PUSH_ALLOWED`, `:145`). 머지 후 main 의 `secret-scan` 전체 이력 단계는 런북 L4-9 |
 | **틀렸을 때 영향** | gitleaks 가 걸리면 `ci` 가 빨강이라 머지가 막히고, 고치는 커밋을 더해도 이력에 남은 커밋 때문에 허용 목록이 다시 필요하다. Trivy 가 걸리면 main 푸시가 막혀 이미지가 생기지 않는다(계획 K16 — 베이스 digest 를 올리는 PR 이 해법) |
-| **상태** | 미확인 |
+| **상태** | **확인됨** (2026-12-19). ① gitleaks: PR #28 과 `main`(`08c2695`) 의 `secret-scan` 이 "140 commits scanned, no leaks found" 로 통과했다. ② Trivy: PR 첫 `build` 에서 **실제로 걸렸다** — nginx(busybox 3건)·`oven/bun`(Debian 14건)·server 이미지의 Go `tsc`(20건). `apt-get upgrade`·`tsc` 제거·만료일 있는 `.trivyignore` 로 고쳤고 이후 `build` 가 통과했다([TD-18](tech-debt.md) 18-14). `nginx-scan` 분리는 의도대로 동작했다(nginx 가 실패해도 앱 이미지는 빌드·스모크·스캔됨) |
 
 ## R-11 — `load: true` 이미지의 `docker tag`·`push`
 
@@ -161,7 +161,7 @@
 | **왜 아직 확인이 안 됐나** | 푸시는 main 에서만 실행되고 `nginx-scan` 이 성공했을 때만 열린다(`PUSH_ALLOWED`, `:145`). 머지 전에는 검증할 수단이 없는 구조다 |
 | **확인 방법** | L3 — main 머지 직후 `build` 실행의 푸시 단계. GHCR 에 `sha-<7자>`·`main` 태그가 두 패키지(`pf-server`·`pf-web`) 모두에 생겼는지 |
 | **틀렸을 때 영향** | 이미지가 생기지 않는다. 서버는 이전 태그로 남고 실패가 CI 에서 시끄럽게 드러나 국소적이다. 고치는 방법은 fix-forward PR |
-| **상태** | 미확인 |
+| **상태** | **확인됨(문제 없음)** (2026-12-19). `main`(`08c2695`) 의 `build` 푸시 단계가 `sha-08c2695`·`main` 태그를 두 이미지 모두에 올렸다(`image (server)` 로그의 `digest: sha256:9e28e1e6…`). 서버는 같은 태그를 공개 GHCR 에서 로그인 없이 받아 기동했다. 이미지는 스모크·Trivy 를 거친 바로 그 로컬 이미지를 태그만 달아 올린 것이다 |
 
 ## R-12 — proxy matcher 의 접두 일치 (사이클 2 M-1)
 
@@ -205,7 +205,7 @@
 | **왜 아직 확인이 안 됐나** | 컴포넌트 시험은 렌더 도구가 필요해 이번 범위에서 뺐다. 이것이 결함인지 설계상 감수인지는 시험 구조 판단이다 |
 | **확인 방법** | L4 — 런북 L4-3 의 로그아웃 클릭 경로(`/api/me` 가 `anonymous` 로 돌아옴). 구조적으로 닫으려면 `fetch` 주입이 가능한 얇은 함수로 떼어 시험하거나 렌더 시험 도구를 들인다 |
 | **틀렸을 때 영향** | 운영에서 로그아웃이 400 으로 실패한다(사이클 1 에서 실제로 난 결함과 같은 모양). 배선 회귀가 사람의 L4 로만 드러난다 |
-| **상태** | 미확인 — (2026-12-19) 시험 구조는 그대로다. 배선은 코드로 확인했다(`auth-menu.tsx:49` 가 `logoutInit()` 을 쓴다). `verify:local` live 단계가 쿠키 없는 `POST /api/auth/logout` 이 200 임을 확인하고 200 이 아니면 단계를 실패로 접는다(A18) — 이는 api 처리기 확인이고 웹의 클릭 경로는 아니다. 클릭 회귀 시험은 보호 경로라 추가하지 않았다. 판정은 L4-3 의 로그아웃 클릭 |
+| **상태** | **미확인** — 운영에서 로그아웃 클릭이 실제로 동작함은 확인했다(2026-12-19, 로그인 → 로그아웃 반복). 그러나 이 의심의 본질은 *누가 인라인 `fetch` 로 되돌려도 시험이 잡는가* 이고, 그 구조 시험(`fetch` 주입 또는 렌더 시험 도구)은 추가하지 않았다. 닫으려면 [TD-17](tech-debt.md) 의 웹 시험 보강과 함께 정한다 |
 
 ## R-16 — `arch` 계열 검사의 swc 로딩 실패 원인
 
@@ -216,7 +216,7 @@
 | **왜 아직 확인이 안 됐나** | 호스트 설치 상태 조사가 이번 런의 범위가 아니었다. 같은 가드는 CI(Linux)에서 돈다 |
 | **확인 방법** | L2 호스트 조사 — `SWC_NATIVE_BINDING_CACHE` 없이 `bun run arch` 를 돌려 오류 전문을 보고, `node_modules/.bun` 의 `@swc+core-win32-x64-msvc` 디렉토리와 버전을 대조한다. CI 의 `arch`(B8-web·purity·unresolvable 판정 포함)가 웹 판정의 첫 실행이다 |
 | **틀렸을 때 영향** | `apps/web` 이 경계 규칙 B8·B9·순수성 검사를 로컬에서 통과하는지 이 호스트에서는 알 수 없다. CI 가 빨강이면 그제야 드러난다 |
-| **상태** | 미확인 — (2026-12-19) 부분 관측. `verify:local` l1 이 `bun run arch` 를 `SWC_NATIVE_BINDING_CACHE` 없이 돌려 종료 코드 1(관측용), 변수를 주고 돌려 종료 코드 0 을 기록했다. 우회 변수 유무로 실패·통과가 갈리는 것은 재현됐지만 원인(바인딩 로드 실패의 이유)은 조사하지 않아 확정하지 못했다. 변수를 준 `arch`·`bun test` 가 통과하므로 이 호스트에서 경계·순수성 판정은 변수를 줄 때 본다 |
+| **상태** | **미확인(이 PC 환경)** (2026-12-19). 이 PC 에서 `bun run arch` 는 `SWC_NATIVE_BINDING_CACHE` 를 줘도 `Failed to load native binding` 으로 실패한다(`@swc/core-win32-x64-msvc@1.16.22` 는 설치돼 있다). 로드 시도별 오류(`loadErrors`)는 확보하지 못해 원인은 확정하지 못했다. **CI 의 `arch` 잡은 `main` 에서 통과**해서 저장소의 `arch` 검사 자체는 유효하고, 이 PC 의 `bun test` 에서 `arch`·`check-cqrs`·`check-purity` 가 실패하는 것은 호스트 환경 문제로 남는다([TD-18](tech-debt.md) 로 올리지 않았다) |
 
 ## R-17 — 빈 `loginError` 값의 안내 (사이클 1 M-1)
 
@@ -227,7 +227,7 @@
 | **왜 아직 확인이 안 됐나** | 동작은 코드로 확인됐지만 의도가 확정되지 않았고 영향이 작아 사이클에서 닫지 않기로 했다. 사용자가 손으로 만든 주소 말고는 이 입력이 오지 않는지는 실서버에서 보지 않았다 |
 | **확인 방법** | 의도를 정한 뒤 `""` 를 `undefined` 로 접는 한 줄과 시험 하나. L4 에서는 `/?loginError=` 로 접속해 본다 |
 | **틀렸을 때 영향** | 낮다. 직접 만든 주소에서 거짓 실패 안내가 뜰 뿐이다 |
-| **상태** | 미확인 |
+| **상태** | **미확인** — `?loginError=`(빈 값)이 실패 안내를 띄우는 동작이 의도인지는 정하지 않았다. api 는 빈 값을 내지 않아 방문자가 이 경로를 만날 일이 없다. 정하면 `""` 를 `undefined` 로 접는 줄과 시험 하나로 닫는다 |
 
 ## R-18 — 로그인 거절 복귀 경로의 `/.//evil.com` 정규화 (사이클 1 M-4, 범위 밖 보안)
 
@@ -249,7 +249,7 @@
 | **왜 아직 확인이 안 됐나** | CI 를 돌려야 알 수 있다 |
 | **확인 방법** | L3 — PR 의 `ci` 첫 결과. 실패하면 Bun 1.4.4 로 다시 설치해 락파일을 만든다 |
 | **틀렸을 때 영향** | 전 잡 실패. 락파일을 다시 만드는 비용뿐이다 |
-| **상태** | 미확인 — (2026-12-19) `verify:local` preflight 가 로컬 bun 1.4.5 대 `packageManager` `bun@1.4.4` 의 차이를 기록할 뿐이다. 판정은 PR CI 의 `--frozen-lockfile` 이다 |
+| **상태** | **확인됨(문제 없음)** (2026-12-19). CI 의 Bun 1.4.4 가 `bun install --frozen-lockfile` 을 받아들였다(`100 packages installed`). 로컬 1.4.5 로 만든 `bun.lock` 이 그대로 통과했다 |
 
 ## R-20 — 루트 `@types/node` 해석 변경
 
