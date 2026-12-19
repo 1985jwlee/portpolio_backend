@@ -197,13 +197,15 @@ L4-2·L4-10 의 운영 직접 `live:check` 를 위 로컬 확인으로 바꿨다
 | L4-9 비밀 스캔 | **통과** — main `08c2695` 의 `ci` 성공(`secret-scan` 포함) |
 | L4-11 자원 상한 | **통과** — api·worker 512MiB·256, web 1GiB·256, proxy 128MiB·128, postgres 1GiB·512 가 `docker inspect` 에 걸려 있다. 기동 직후 `docker stats`: web 46.9MiB, api 23.5MiB, worker 14.1MiB, proxy 2.2MiB, postgres 65MiB |
 | L4-12 로그 회전 | **통과** — 다섯 컨테이너 모두 `json-file` `max-size:20m max-file:10` |
+| L4-2b 공개 주소 `live:check` | **통과(6/6)** — nonce·ssr·no-page-cache·security-headers·session-cookie·internal-blocked 전부 통과(2026-12-19, 개발 PC 에서 공개 주소로 GET 만) |
+| L4-6 realip | **일부 통과** — (가) 공개 주소에서 한 곳이 `/api/auth/github` 를 연속 25회 요청하면 6회 `302` 뒤 `429` 이고 토큰이 6초에 하나씩 채워진다(10r/m·버스트 5 와 맞음). (나) 제한에 걸린 직후 `X-Forwarded-For` 값을 바꿔 보내거나 다중값을 보내도 우회되지 않는다. (다) 서버의 `127.0.0.1:28080` 에서 같은 `X-Forwarded-For` 로 8회 요청하면 `302` 6회 뒤 `429`, **다른 `X-Forwarded-For` 는 바로 `302`** — rootless 포트 전달(rootlesskit)이 보여 주는 출발 주소를 nginx 가 신뢰하고 방문자 구분이 `X-Forwarded-For` 값으로 유지된다. **서로 다른 실제 방문자를 Funnel 이 구분해 넣는지**(휴대폰 셀룰러 시험)는 하지 않았다. 이 PC 의 IPv6 경로는 연결되지 않아 대체하지 못했다 |
 | G3 (Next 16.4.5 on Bun 1.4.4) | 운영 컨테이너에서 기동·SSR 응답·로그인 화면 동작(8-2 의 수치 측정은 하지 않았다) |
 
 **기동 중 부딪힌 것(R-21).** `proxy` 가 `unhealthy` 였다: nginx 는 떠 있는데 8080 을 열지 않았고 `nginx -T` 에 서버 블록이 없었다. `curl --create-dirs` 가 만든 `infra/nginx/conf.d` 가 `750` 이라 컨테이너의 nginx(uid 101 = 호스트의 subuid)가 `pf.conf` 를 읽지 못해서였다(`nginx.conf` 는 파일 마운트라 읽혔고 `nginx -t` 는 통과했다). `chmod 755 ~/pf/infra/nginx/conf.d` 후 `pfc restart proxy` 로 해결했다.
 
 **U0 호스트 점검(2026-12-19, 사람이 한 것).** root crontab 없음, `/etc/cron.d` 는 Ubuntu 기본, 로그인 기록에 낯선 계정·외부 IP 없음. `0.0.0.0` 로 대기 중인 기존 서비스: 호스트 MySQL 3306(방화벽 허용), Docker 게시 포트 50000·18080·6500·3000·13306·9000, Samba 139·445, `xrdp` 3389, 호스트 nginx 80, SSH 22. `firewalld` `public` 이 허용한 것은 ssh·22·80·3306·9001·2222·9000·50000·6500 이다. `gitea-compromised`(Exited) 컨테이너가 남아 있다. Funnel 은 `127.0.0.1:28080` 만 노출하므로 이 서비스들을 더 열지 않는다. 정리는 [TD-18](../domains/tech-debt.md) 18-15. 원격 데스크톱(`chrome-remote-desktop@quadrature`·`xrdp`)은 같은 날 제거했다.
 
-**아직 하지 않은 것.** L4-2b(공개 주소 `live:check`), L4-4(콘솔), L4-6(realip), L4-7(우아한 종료), L4-10(재해석 연습), 재부팅 후 복귀(`/var/run/reboot-required` 가 걸려 있어 재부팅할 때 함께 관찰한다), 개발 PC 루트 `.env` 삭제(U4b).
+**아직 하지 않은 것.** L4-4(콘솔), L4-6 의 휴대폰 시험(제한에 걸린 직후 휴대폰 셀룰러에서 `/api/auth/github` 가 `302` 인지), L4-7(우아한 종료), L4-10(재해석 연습), 재부팅 후 복귀(`/var/run/reboot-required` 가 걸려 있어 재부팅할 때 함께 관찰한다), 개발 PC 루트 `.env` 삭제(U4b).
 
 ## 9. 알려진 한계
 
