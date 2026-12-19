@@ -199,6 +199,9 @@ L4-2·L4-10 의 운영 직접 `live:check` 를 위 로컬 확인으로 바꿨다
 | L4-12 로그 회전 | **통과** — 다섯 컨테이너 모두 `json-file` `max-size:20m max-file:10` |
 | L4-2b 공개 주소 `live:check` | **통과(6/6)** — nonce·ssr·no-page-cache·security-headers·session-cookie·internal-blocked 전부 통과(2026-12-19, 개발 PC 에서 공개 주소로 GET 만) |
 | L4-6 realip | **통과** — (가) 공개 주소에서 한 곳이 `/api/auth/github` 를 연속 25회 요청하면 6회 `302` 뒤 `429` 이고 토큰이 6초에 하나씩 채워진다(10r/m·버스트 5). (나) 제한에 걸린 직후 `X-Forwarded-For` 를 바꾸거나 다중값을 보내도 우회되지 않는다. (다) 서버 `127.0.0.1:28080` 에서 같은 `X-Forwarded-For` 8회는 `302` 6회 뒤 `429`, 다른 값은 바로 `302`(rootlesskit 포트 전달의 출발 주소를 nginx 가 신뢰). (라) **둘째 클라이언트**: 이 PC 가 제한에 걸린 동안(02:40:50~02:42:17 UTC, 429 20회) iPhone(셀룰러)의 로그인 시작이 `02:40:58` 에 `302` 를 받았고, 이 PC 의 `302`(02:40:53·02:41:01 …)와 6초 간격을 지키지 않는 별개 요청이며 `02:41:03` 콜백 `302` 로 로그인이 끝났다. 방문자마다 제한이 따로 걸린다 |
+| L4-7 우아한 종료 | **통과** — `docker stop -t 15 pf-web-1` 이 **0.15초**에 끝났고 종료 코드 **143**, `OOMKilled=false`, `pfc logs web` 에 `error`·`unhandledRejection` 없음. 다시 올린 뒤 12초 만에 `healthy`(R-6) |
+| L4-10 상류 재해석 | **통과(IP 불변이라 일부)** — `pfc up -d --force-recreate api web` 뒤 `web`(02:57:33)·`api`(02:57:34)가 올라오고 `/` 가 **약 2초 뒤 `200`**, 20초 뒤 `pfc ps` 모두 `healthy`, `proxy` 시작 시각은 전후 같다(`01:49:29`). 이번 재생성은 컨테이너 IP 가 그대로(`web` 172.18.0.3·`api` 172.18.0.4)여서 **IP 가 바뀐 경우의 따라가기**는 운영에서 보지 못했고, 그 부분은 `build` 워크플로의 `squatter` 시험(R-2)이 본다. 공개 주소 `live:check` 도 통과했다 |
+| 감시 관측 | 시험 동안 이 PC 가 1초마다 `/`, 3초마다 `/api/me` 를 쳤다. `web` 을 멈춰 둔 약 50초(02:56:43~02:57:33) 동안 `/` 는 `502` 가 아니라 **응답이 오지 않았고**(5초 제한 초과 8회), `/api/me` 는 계속 `200` 이었다. `web` 정지~재시작이 1초 안일 때는 끊김이 잡히지 않았다. 정지가 길면 방문자는 빈 화면에서 기다린다 — nginx 연결 대기를 줄이는 개선은 [TD-17](../domains/tech-debt.md) 17-11 |
 | G3 (Next 16.4.5 on Bun 1.4.4) | 운영 컨테이너에서 기동·SSR 응답·로그인 화면 동작(8-2 의 수치 측정은 하지 않았다) |
 
 **기동 중 부딪힌 것(R-21).** `proxy` 가 `unhealthy` 였다: nginx 는 떠 있는데 8080 을 열지 않았고 `nginx -T` 에 서버 블록이 없었다. `curl --create-dirs` 가 만든 `infra/nginx/conf.d` 가 `750` 이라 컨테이너의 nginx(uid 101 = 호스트의 subuid)가 `pf.conf` 를 읽지 못해서였다(`nginx.conf` 는 파일 마운트라 읽혔고 `nginx -t` 는 통과했다). `chmod 755 ~/pf/infra/nginx/conf.d` 후 `pfc restart proxy` 로 해결했다.
@@ -207,7 +210,7 @@ L4-2·L4-10 의 운영 직접 `live:check` 를 위 로컬 확인으로 바꿨다
 
 **U0 호스트 점검(2026-12-19, 사람이 한 것).** root crontab 없음, `/etc/cron.d` 는 Ubuntu 기본, 로그인 기록에 낯선 계정·외부 IP 없음. `0.0.0.0` 로 대기 중인 기존 서비스: 호스트 MySQL 3306(방화벽 허용), Docker 게시 포트 50000·18080·6500·3000·13306·9000, Samba 139·445, `xrdp` 3389, 호스트 nginx 80, SSH 22. `firewalld` `public` 이 허용한 것은 ssh·22·80·3306·9001·2222·9000·50000·6500 이다. `gitea-compromised`(Exited) 컨테이너가 남아 있다. Funnel 은 `127.0.0.1:28080` 만 노출하므로 이 서비스들을 더 열지 않는다. 정리는 [TD-18](../domains/tech-debt.md) 18-15. 원격 데스크톱(`chrome-remote-desktop@quadrature`·`xrdp`)은 같은 날 제거했다.
 
-**아직 하지 않은 것.** L4-7(우아한 종료), L4-10(재해석 연습), 재부팅 후 복귀(`/var/run/reboot-required` 가 걸려 있어 재부팅할 때 함께 관찰한다), 개발 PC 루트 `.env` 삭제(U4b).
+**아직 하지 않은 것.** 재부팅 후 복귀(`/var/run/reboot-required` 가 걸려 있어 재부팅할 때 함께 관찰한다), 개발 PC 루트 `.env` 삭제(U4b).
 
 ## 9. 알려진 한계
 
