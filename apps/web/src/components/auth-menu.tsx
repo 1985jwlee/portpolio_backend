@@ -65,6 +65,9 @@ export function AuthMenu() {
 		return (
 			<div className="auth-menu auth-error">
 				로그인 상태를 확인하지 못했습니다.
+				{notice === undefined ? null : (
+					<span className="auth-error">{notice}</span>
+				)}
 			</div>
 		);
 	}
