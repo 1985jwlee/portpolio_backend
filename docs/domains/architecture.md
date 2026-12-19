@@ -247,6 +247,30 @@ flowchart LR
 - 환경(집 PC 라이브, k3d 검증)은 **같은 이미지**를 쓴다. 차이는 설정과 오버라이드 파일뿐이다(ADR-002). Oracle 은 선택적 후속이라 그림에서 뺐다(카드 없음).
 - 정적 폴백은 데모 영역을 제외한다(ADR-003, FR-070). 폴백은 2단계다: nginx 정적 페이지(앱 다운), 별도 주소의 정적 대체 페이지(호스트·Funnel 다운; 호스팅 G11, 사람이 안내를 갱신하는 수동 전환, Worker 절체 G13 은 도메인 확보 시 후속 보류, [design/16](../design/16-outage-fallback-page.md)) — ADR-023. **집 PC 중단은 사이트 전체 중단(단일 장애점)이며 사용자가 수용한다.**
 
+### 9-1. 최소 공개 사이트의 실제 구성 (2026-12-18, 서버에서 아직 실행되지 않음)
+
+위 그림 중 구현된 것은 집 PC 의 Compose 한 벌과 Funnel 진입, GHCR 에서의 수동 pull 이다. k3d·정적 대체 페이지·관측 서비스는 없다([TD-17](tech-debt.md) 17-1·17-3). 파일은 `infra/compose/compose.yaml` 위에 `compose.live.yaml` 을 얹는다.
+
+```
+방문자 → Funnel 443(qd.tail91f132.ts.net) → 호스트 127.0.0.1:28080 → proxy(nginx, 컨테이너 8080)
+       proxy: /api/ → api:3001 · 그 밖 → web:3000 · 내부 경로(/healthz·/readyz·/metrics)는 404
+       api·worker → postgres:5432(내부망)
+```
+
+| 서비스 | 이미지 | 게시 포트 | 메모리·pids 상한 | 비고 |
+|---|---|---|---|---|
+| `postgres` | `postgres:18-alpine`(digest 고정) | 없음(내부) | 1g · 512 | 운영 역할 비밀번호 공유(TD-17 17-10) |
+| `migrate` | `ghcr.io/1985jwlee/pf-server:<태그>` | 없음 | 512m · 256 | `profiles: ["tools"]`, 수동 `run --rm` |
+| `api` | `pf-server` | 없음 | 512m · 256 | 포트 3001, 헬스체크 `/readyz`, 종료 유예 30초 |
+| `worker` | `pf-server` | 없음 | 512m · 256 | 포트 3003, 헬스체크 `/healthz` |
+| `web` | `ghcr.io/1985jwlee/pf-web:<태그>` | 없음 | 1g · 256 | 포트 3000, 헬스체크 `/healthz`, 종료 유예 15초 |
+| `proxy` | `nginx:1.30-alpine`(digest 고정) | `127.0.0.1:28080:8080` | 128m · 128 | 사용자 `101:101`, 읽기 전용 |
+
+- 이미지 태그는 서버 `.env` 의 `PF_IMAGE_TAG`(`sha-<main 커밋 앞 7자>`, 비면 compose 가 멈춘다)다. 배포는 사람이 pull 한다([런북](../design/19-live-deploy-runbook.md)).
+- 앱 컨테이너는 `cap_drop: [ALL]`·`no-new-privileges`·읽기 전용이고 로그는 `json-file` 20MB × 10개로 서비스마다 회전한다. 상한은 호스트 보호용이며 rootless 데몬이 cgroup v2 + systemd 일 때만 적용된다(R-9). CPU 상한은 걸지 않았다.
+- 네트워크는 compose 기본 사용자 정의 bridge 이고, nginx 는 내장 DNS(`127.0.0.11`)로 상류 이름을 주기적으로 다시 푼다(`pf.conf` 의 `resolve`, R-2).
+- 이 구성에서 방문자가 쓸 수 있는 것은 로그인·로그아웃뿐이다. `/ws`·Grafana·`prometheus` 는 없다.
+
 ## 10. 장애 모드
 
 | 무엇이 죽으면 | 방문자가 보는 것 | 시스템이 하는 일 |

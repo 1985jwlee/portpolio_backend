@@ -1,5 +1,5 @@
 # 로컬 개발·통합 확인용 공통 정의(docs/design/02-dev-environment.md §2). 지금은 postgres 하나다.
-# 사용: 저장소 루트에서 `bun run compose:up`(--env-file .env 를 붙여 부른다). 비밀번호는 .env 의 PF_DEV_DB_PASSWORD 이고 이 파일에 리터럴로 쓰지 않는다.
+# 사용: 저장소 루트에서 `bun run compose:up`(--env-file .env.dev 를 붙여 부른다). 비밀번호는 .env 의 PF_DEV_DB_PASSWORD 이고 이 파일에 리터럴로 쓰지 않는다.
 name: pf
 
 services:

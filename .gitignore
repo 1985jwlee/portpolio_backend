@@ -34,3 +34,11 @@ dist/
 
 # tsc -b 증분 정보 (S1-1)
 *.tsbuildinfo
+
+# Next 빌드 산출물과 자동 생성 타입 선언 (apps/web)
+apps/web/.next/
+apps/web/next-env.d.ts
+
+# verify:local 보고서·로그와 운영 로그 사본 (공개 저장소에 올리지 않는다)
+/.local-verify/
+/ops-logs/

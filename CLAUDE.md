@@ -13,8 +13,10 @@ portpolio_backend — 포트폴리오 백엔드 저장소. 상세는 `README.md`
 | `apps/api`, `apps/worker` | HTTP(`/healthz`·`/readyz`·`GET /api/me`·`GET /api/auth/github`·`GET /api/auth/github/callback`·`POST /api/auth/logout`·`PUT /api/me/profile`)·백그라운드 프로세스와 조립 루트(`apps/api/src/compose/`·`apps/worker/src/compose/`) | `architecture.md` |
 | `packages/{kernel,config,db,infra,testkit,protocol}` | 공통 기반: 오류·포트·설정·DB·어댑터·시험 도구·계약 스키마 | `architecture.md`, `tech-stack.md` |
 | `modules/{events,events-contract,observability}` | 감사·이벤트 모듈과 그 계약, 관측(로그·지표·상태) | `database-schema.md` |
-| `scripts/` | 경계·분류·추적·계약 버전·마이그레이션 검사와 `db:*`·`worker` 도구 | `tech-debt.md` |
-| `infra/compose/` | 로컬 compose(postgres 18, 호스트 포트 55432) | `tech-stack.md` |
+| `apps/web` | Next 최소판 웹 셸(로그인·로그아웃 메뉴, `/healthz`, 요청마다 CSP nonce). 방명록·실시간 화면은 아직 없다 | `architecture.md`, `tech-debt.md`(TD-17) |
+| `scripts/` | 경계·분류·추적·계약 버전·마이그레이션 검사와 `db:*`·`worker` 도구. 로컬 실기 검증 `verify:local`(`scripts/verify-local/`)·같은 출처 개발 proxy `dev:proxy`·소개용 스크린샷 `screenshots`·운영 로그 이슈화 `ops-log:issues`(`scripts/ops-log/`)·공개 주소 확인 `live:check` | `tech-debt.md`(TD-18) |
+| `infra/compose/`, `infra/docker/`, `infra/nginx/` | 로컬 compose(postgres 18, 호스트 포트 55432) · 운영 compose(`compose.live.yaml`) · 서버·웹 이미지(`Dockerfile.*`) · nginx 설정 | `tech-stack.md`, `architecture.md` |
+| `docs/portfolio/screenshots/` | 소개용 사이트 화면 3장(실제 빌드, `/api/me` 는 고정 응답)과 촬영 조건·재생성 법. 설계 목업과 별개 | `docs/portfolio/screenshots/README.md` |
 | `modules/identity` | 익명 세션·GitHub 로그인·로그아웃·표시 이름 변경(S2-1~S2-3). 관리자 판정은 S2-4 몫 | `database-schema.md` |
 
 ## 2. 저장소 전체 도메인 문서
@@ -25,6 +27,7 @@ portpolio_backend — 포트폴리오 백엔드 저장소. 상세는 `README.md`
 | `architecture.md` | 구성·경계·흐름·신뢰 경계·배포. 모듈 추가·의존 변경 전 |
 | `database-schema.md` | 테이블·제약·보관 정책. 마이그레이션 작성 전 |
 | `tech-debt.md` | 미룬 것(TD-n)의 담당·기한·닫는 방법. 작업 계획 전·`check-purity`·`arch` 수정 전·S1-6/S2-1 시작 전 |
+| `risks.md` | 실제 동작을 봐야 아는 잠재 위협(R-n)과 확인 방법. 배포·운영 설정·CI 워크플로를 고치기 전, 서버 첫 기동 전 |
 
 구현 수준의 설계(저장소 골격, API·WS·이벤트 계약, 인증, 프론트, 시험, CI/CD, 보안, 구현 계획, 콘텐츠)는 `docs/design/` 이고 출발점은 `00-system-overview.md` 다. Phase 1~6(바둑·상거래·풀필먼트·채팅) 영역 설계는 `docs/design/phases/` 이고 `00-platform-evolution.md` 가 정본(서비스 경계·B12·이벤트 계약·ENC 통합표·사용자 결정 목록)이다. 기능 단위 상세(클래스·시퀀스·순서도)는 `docs/design/features/` 이고 `00-feature-catalog.md` 가 색인이다. 보안사고(유출·침해) 대응 런북은 `docs/design/13-incident-response.md` 다.
 

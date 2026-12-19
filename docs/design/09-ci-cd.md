@@ -12,7 +12,7 @@
 | 파일 | 트리거 | 하는 일 | 권한 |
 |---|---|---|---|
 | `ci.yml` | `pull_request`, `push`(main 제외 브랜치는 PR 로 검사) | 검사 전부(§2). **이미지 푸시 없음** | `contents: read` |
-| `build.yml` | `push` to `main`, 수동 | 이미지 빌드(amd64·arm64 네이티브) → GHCR 푸시 → 매니페스트 병합 | `contents: read`, `packages: write` |
+| `build.yml` | `pull_request`, `push` to `main`, 수동 | 이미지 빌드(**현재 amd64 단일**)·스모크·Trivy 스캔 → main 에서만 GHCR 푸시. 원 설계(amd64·arm64 네이티브 + 매니페스트 병합)는 §3-1, 실제 구성은 §3-0 | `contents: read`, `packages: write`(`image` 잡만) |
 | `release.yml` | `push` 태그 `v*.*.*` | 이미 빌드된 이미지에 버전 태그를 붙이고 `stable` 이동, GitHub Release 생성. **직전 릴리스 태그 대비 `drizzle/` 마이그레이션이 늘었으면 `stable` 은 옮기지 않고 수동 승격(`workflow_dispatch`)을 기다린다**(§6) | `contents: write`, `packages: write` |
 | `schedule.yml` | 주 1회 cron | 의존성 점검(`bun audit`), 베이스 이미지 갱신 확인 | `contents: read`, `issues: write` |
 
@@ -91,6 +91,28 @@ flowchart TD
 - **S1-6 시점에 존재하는 잡**(`.github/workflows/ci.yml`)은 `lint`·`typecheck`·`arch`·`unit`·`integration`·`audit`·`migration-immutable` 일곱이다. S1-9·S1-13·S1-16 이 `gen-schema`(`bun run gen:schema --check`)·`classification`(`bun run check:classification`)·`trace`(`bun run check:trace`)를 더해 열이 됐고, S1-15 가 `secret-scan` 을, S1-18 이 `contract`(`check:contract-version`·`check:isolated`)를 더해 열둘이고, S2-1 선행(TD-8 8-4)이 `roles`(`check:roles`)를 더해 열셋이다. 나머지는 해당 작업(S8-6 등)이 잡을 더할 때 필수 검사에 올린다. 브랜치 보호 설정 자체는 저장소 설정이라 코드 범위 밖이며, 잡 id 가 곧 필수 상태 검사 이름이므로 바꾸면 설정도 함께 고친다.
 
 ## 3. 이미지 빌드와 매니페스트 병합 (`build.yml`)
+
+### 3-0. 실제 `build.yml` (2026-12-19 기준 — 최소 공개 사이트판)
+
+이 절의 나머지(3-1)는 멀티 아키텍처·매니페스트 병합을 전제한 **원 설계**이고 구현되지 않았다. 구현된 `.github/workflows/build.yml` 은 다음과 같다. 차이는 [deviation-log](../deviation-log.md) 에 있다.
+
+- **트리거**: `pull_request`, `push`(main), `workflow_dispatch`. 이미지 빌드·스모크·스캔은 모든 트리거에서 돌고, **GHCR 푸시는 main 의 `push`·`workflow_dispatch` 에서만** 한다(브랜치에서 수동 실행해도 푸시하지 않는다). 최상단 권한은 `contents: read` 이고 `packages: write` 는 `image` 잡에만 있다.
+- **플랫폼**: `linux/amd64` 단일(`ubuntu-24.04`). arm64 빌드·매니페스트 병합·`release.yml`·`schedule.yml` 은 없다(서버가 amd64 가 아니게 되면 다시 연다 — TD-17 17-7).
+- **잡 구성**
+
+| 잡 | 하는 일 | 의존 |
+|---|---|---|
+| `config-check` | 운영 compose 를 더미 값으로 `config` 해석해 여섯 서비스(`postgres api worker web proxy migrate`)의 `mem_limit`·`pids_limit`·로그 회전(`json-file` 20m×10)을 `jq` 로 검사 · `nginx -t` · 상류 재해석 시험(재생성된 상류의 새 IP 를 proxy 재시작 없이 따라가는지) | 없음 |
+| `nginx-scan` | 고정 nginx 이미지(`NGINX_IMAGE`, digest 고정)를 Trivy 로 스캔(높음·치명, 수정판 있는 것) | 없음 |
+| `image`(매트릭스 `server`·`web`) | 빌드(`load: true`, 푸시 안 함) → 스모크 → 앱 이미지 Trivy 스캔 → (main 만) GHCR 로그인·푸시 | `needs: [config-check, nginx-scan]`, `if: !cancelled() && config-check 성공` |
+
+- **`nginx-scan` 을 분리한 이유**: nginx CVE 하나가 앱 이미지의 빌드·스모크·스캔을 건너뛰게 하지 않도록 한다. 대신 푸시는 `PUSH_ALLOWED`(`ref` 가 main 이고 이벤트가 push·workflow_dispatch 이고 `nginx-scan` 이 성공했을 때만 참)가 참일 때만 열린다. `nginx-scan` 이 실패·취소되면 `image` 는 돌되 푸시만 막힌다. 진리표는 코드 읽기로 판단한 것이고 CI 첫 실행이 판정한다.
+- **스모크**: server 는 설정 없이 세 진입점(`apps/api/src/main.ts`·`apps/worker/src/main.ts`·`scripts/db-migrate.ts`)이 종료 코드 **78**(의존 누락이면 1)이어야 한다. 실패하면 출력 끝 30줄을 찍는다. web 은 컨테이너를 읽기 전용·`cap-drop ALL`·`no-new-privileges` 로 띄워 `/healthz` 200(30초 안), `/` 응답 CSP 의 nonce, `/` 200, `docker stop -t 15` 가 15초 미만·종료 코드 0 또는 143 을 본다.
+- **태그·푸시**: 푸시는 검사한 로컬 이미지를 **다시 빌드하지 않고** `sha-<커밋 앞 7자>` 와 `main` 태그만 달아 올린다(`ghcr.io/1985jwlee/pf-server`·`pf-web`). 스모크·스캔 스텝이 실패하면 푸시하지 않는다(상태 함수 없는 `if` 에 암묵적으로 `success()` 가 붙는다). 매트릭스가 갈래별로 따로 푸시하므로 한쪽만 존재하는 SHA 가 생길 수 있다(TD-17 17-6 ②).
+- **Trivy**: CLI 릴리스 바이너리를 체크섬 검증 후 설치한다(서드파티 액션 없음, `TRIVY_VERSION`·`TRIVY_SHA256` 워크플로 env). 설치 스텝이 `nginx-scan` 과 `image` 에 복사돼 있다(TD-18 18-5).
+- **필수 검사**: 이 잡들은 아직 브랜치 보호 필수 검사에 올라 있지 않다. 잡 id 를 올릴지는 저장소 설정(사람)이다(TD-17 17-6 ③, 런북 4절).
+
+### 3-1. 원 설계 (멀티 아키텍처 — 미구현)
 
 이미지는 **둘**이다(00 §7 "같은 이미지" = 환경 간 동일, 서버 세 엔트리포인트는 이미지 하나).
 

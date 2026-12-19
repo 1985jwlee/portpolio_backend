@@ -36,13 +36,13 @@ portpolio_backend/
 │  └─ testkit/                   # 시험 지원: FakeClock·FakeIdGenerator·TestDb·WorkerHarness·FaultInjector (08)
 ├─ infra/
 │  ├─ compose/                   # compose.yaml, compose.dev.yaml, compose.live.yaml (02)
-│  ├─ docker/                    # Dockerfile.server, Dockerfile.web, (조건부) Dockerfile.proxy
-│  ├─ nginx/                     # nginx.conf, conf.d/, 정적 폴백 페이지 (G7)
+│  ├─ docker/                    # Dockerfile.server, Dockerfile.web, (조건부) Dockerfile.proxy — 구현됨: server·web 둘
+│  ├─ nginx/                     # nginx.conf, conf.d/, 정적 폴백 페이지 (G7) — 구현됨: nginx.conf + conf.d/pf.conf 한 파일(폴백 페이지 없음)
 │  ├─ k8s/                       # k3d 검증 매니페스트 (Gateway API, Deployment …)
 │  ├─ prometheus/  grafana/      # 설정·대시보드 프로비저닝 (grafana/provisioning/alerting/: 연락처·정책·규칙, F17 §16.3)
 │  ├─ systemd/                   # pf-archive-logs · pf-backup · pf-pull-deploy 의 .service/.timer (F17 §16.1.1)
 │  └─ scripts/                   # pull-deploy.sh, backup.sh, archive-logs.sh, logq.sh 등 (09, 02, ADR-027)
-├─ scripts/                      # TypeScript(Bun) 저장소 도구: arch.ts(경계 검사 실행기), check-purity.ts, check-cqrs.ts, gen-schema.ts, seed.ts · fixtures/arch/(경계 검사 픽스처 — 린트·타입·경계 검사에서 제외)
+├─ scripts/                      # TypeScript(Bun) 저장소 도구: arch.ts(경계 검사 실행기), check-purity.ts, check-cqrs.ts, gen-schema.ts, seed.ts, live-check.ts(공개 주소 확인), dev-proxy.ts(로컬 같은 출처 proxy), screenshots.ts(소개용 스크린샷), verify-local.ts + verify-local/(로컬 실기 검증), ops-log/(운영 로그 이슈화) · fixtures/arch/(경계 검사 픽스처 — 린트·타입·경계 검사에서 제외)
 ├─ test/                         # 교차 시험: chaos/(동시성·장애), e2e/, load/ (k6) (08 §11). 재접속 시험은 apps/ws-gateway/test/
 ├─ docs/  specs/                 # 문서
 ├─ .dependency-cruiser.cjs  biome.json  tsconfig.base.json  tsconfig.json
@@ -467,6 +467,8 @@ flowchart TD
 | `API_INTERNAL_URL` | URL | `http://api:3001` | 아니오 | 아니오 | SSR 이 api 를 부르는 내부 주소 |
 | `SEO_INDEXING` | `on`/`off` | `off` | 아니오 | 아니오 | 검색 색인 허용. 기본 `off`(`robots.txt` disallow + `noindex`), 공개 전환 시 `on` ([14](14-seo-and-error-pages.md)) |
 | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | base64 | — | 다중 인스턴스일 때만 | **예** | 단일 인스턴스에서는 생략 가능 (tech-stack.md §5) |
+
+**최소판 구현(2026-12-18)은 위 키를 읽지 않는다.** `apps/web` 소스에 `process.env`·`WEB_PORT`·`API_INTERNAL_URL`·`SEO_INDEXING` 참조가 없고(Grep), 같은 출처의 `/api/*` 는 nginx 가 api 로 보내므로 웹이 api 를 부르는 내부 주소를 쓰지 않는다. 포트는 컨테이너의 `PORT`·`HOSTNAME` 이 정한다. 위 표는 SSR·색인 기능이 들어올 때의 설계다.
 
 **web `proxy.ts` matcher**: `/healthz`, `/readyz`, `/metrics`, `/api` 와 정적 자원은 반드시 제외한다. 예: `'/((?!api|healthz|readyz|metrics|_next|_vercel|.*\\..*).*)'`. 제외하지 않으면 로케일 협상이 이 경로를 `/en/healthz` 로 307 리다이렉트하고 따라간 결과가 404 가 된다(G3 실측: `/healthz`·`/api/time` 모두 재현).
 
