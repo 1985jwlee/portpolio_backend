@@ -190,7 +190,7 @@ L4-2·L4-10 의 운영 직접 `live:check` 를 위 로컬 확인으로 바꿨다
 |---|---|
 | L4-1 컨테이너 healthy | **통과** — postgres·api·worker·web·proxy 전부 healthy(proxy 는 아래 문제를 고친 뒤) |
 | L4-3 로그인 → 이름 → 로그아웃 | **통과** — 관리자로 로그인, 로그아웃 확인. iPhone 에서 내부 LAN·외부 네트워크 모두 성공(TD 16-6 닫힘) |
-| L4-4 콘솔 CSP 위반 0 | **미확인** — 브라우저 콘솔은 보지 않았다 |
+| L4-4 콘솔 CSP 위반 0 | **통과** — 데스크톱 브라우저 콘솔에 `Content Security Policy` 위반 없음(`Navigated to` 와 `favicon.ico` 404 만 있다). 메뉴가 "확인하는 중…" 에서 이름으로 바뀌고, 로그아웃 상태에서는 손님 이름이 새로 고침해도 유지되며(익명 세션 쿠키 7일) 같은 GitHub 계정은 같은 사용자로 로그인된다. `favicon.ico` 가 404 인 것은 사이트에 아이콘이 없어서이고 CSP 와 무관하다 |
 | L4-5 보안 헤더·내부 경로 | **서버 loopback 에서만 통과** — `/` 응답에 nonce CSP·`Strict-Transport-Security`·`X-Content-Type-Options`·`Referrer-Policy`·`Permissions-Policy`·`Cross-Origin-Opener-Policy`·`X-Frame-Options`, `/healthz`·`/readyz`·`/metrics` 는 404. 공개 주소 검사(L4-2b)는 대기 |
 | 세션 쿠키 | **통과** — `__Host-sid`, `Path=/`, `HttpOnly`, `SameSite=Lax`, `Secure`, `Domain` 없음 |
 | L4-8 stderr 예외 | **통과** — `pfc logs web` 에 `error`·`unhandledRejection` 없음 |
@@ -207,7 +207,7 @@ L4-2·L4-10 의 운영 직접 `live:check` 를 위 로컬 확인으로 바꿨다
 
 **U0 호스트 점검(2026-12-19, 사람이 한 것).** root crontab 없음, `/etc/cron.d` 는 Ubuntu 기본, 로그인 기록에 낯선 계정·외부 IP 없음. `0.0.0.0` 로 대기 중인 기존 서비스: 호스트 MySQL 3306(방화벽 허용), Docker 게시 포트 50000·18080·6500·3000·13306·9000, Samba 139·445, `xrdp` 3389, 호스트 nginx 80, SSH 22. `firewalld` `public` 이 허용한 것은 ssh·22·80·3306·9001·2222·9000·50000·6500 이다. `gitea-compromised`(Exited) 컨테이너가 남아 있다. Funnel 은 `127.0.0.1:28080` 만 노출하므로 이 서비스들을 더 열지 않는다. 정리는 [TD-18](../domains/tech-debt.md) 18-15. 원격 데스크톱(`chrome-remote-desktop@quadrature`·`xrdp`)은 같은 날 제거했다.
 
-**아직 하지 않은 것.** L4-4(콘솔), L4-7(우아한 종료), L4-10(재해석 연습), 재부팅 후 복귀(`/var/run/reboot-required` 가 걸려 있어 재부팅할 때 함께 관찰한다), 개발 PC 루트 `.env` 삭제(U4b).
+**아직 하지 않은 것.** L4-7(우아한 종료), L4-10(재해석 연습), 재부팅 후 복귀(`/var/run/reboot-required` 가 걸려 있어 재부팅할 때 함께 관찰한다), 개발 PC 루트 `.env` 삭제(U4b).
 
 ## 9. 알려진 한계
 
