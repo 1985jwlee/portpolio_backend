@@ -44,7 +44,7 @@ U1e(콜백 변경)는 U1c 로 개발 로그인이 새 App 으로 확인된 **뒤
 | U1c | **PR 머지 후** | **로컬 로그인 확인(`.env.dev`)** — `bun run compose:up` → `bun run db:migrate` → `bun run dev` → `http://localhost:8080` 또는 api 직접 경로로 로그인 → `/api/me` 가 `kind: "user"`. 머지 전에 확인하려면 `bun --env-file=.env.dev …` 를 직접 준다 | `/api/me` 응답 확인 |
 | U2 | 첫 main 이미지 푸시 뒤 | GHCR 패키지 `pf-server`·`pf-web` 의 가시성을 **Public** 으로(패키지 설정). 비공개로 두려면 서버에서 `read:packages` 권한 토큰으로 `docker login ghcr.io`. **두 패키지 모두에 그 태그가 있는지 본다**(build 실행의 server·web 두 갈래가 모두 초록인 SHA 만 쓴다 — 한쪽만 푸시된 SHA 가 생길 수 있다, TD-17 17-6) | 서버에서 `docker pull ghcr.io/1985jwlee/pf-web:sha-<7자>` 와 `pf-server` 둘 다 성공 |
 | U3 | 서버 | **전제 확인** — pf 전용 rootless Docker 데몬 응답(`docker info` 의 rootless 표시, ADR-054 결정 3 의 uidmap·linger·AppArmor) · `docker info` 의 `Cgroup Driver: systemd`·`Cgroup Version: 2` · `cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers` 에 `memory pids`(자원 상한이 실제로 걸리는 조건) · rootlesskit 포트 드라이버(`systemctl --user show docker -p Environment`) · `docker compose version` · `ss -ltn` 에 28080 없음 · `tailscale funnel status` 로 443 사용 현황 · `df -h` 로 루트 디스크 여유 | 항목별 출력 확인. cgroup 조건이 안 맞으면 Docker rootless 문서의 위임 설정을 먼저 하거나 상한 없이 가는 사실을 위험으로 기록(R-9) |
-| U4 | 서버 | **파일 반입** — `~/pf` 에 저장소와 같은 상대 경로로 7개: `infra/compose/compose.yaml`, `infra/compose/compose.live.yaml`, `infra/compose/init/01-roles.sh`, `packages/db/roles.json`, `infra/nginx/nginx.conf`, `infra/nginx/conf.d/pf.conf`, `infra/compose/live.env.example`. 각각 `curl -fsSL --create-dirs -o <경로> https://raw.githubusercontent.com/1985jwlee/portpolio_backend/<SHA>/<경로>`. **운영 `.env`** 는 (가) 서버에서 `cp infra/compose/live.env.example .env` 후 편집기로 채우거나 (나) 개발 PC 의 **저장소 밖**(예: 홈 디렉토리 `pf-live.env`)에서 견본을 채워 `scp pf-live.env <서버>:~/pf/.env` 하고 로컬 파일을 지운다. 어느 쪽이든 서버에서 `chmod 600 ~/pf/.env`. 값: 기존 셋(U1d 의 App, `.env.dev` 와 같은 `OAUTH_STATE_SECRET`) + 새 값(DB 비밀번호 `openssl rand -hex 24`, DB 주소 셋은 같은 비밀번호로, `PF_IMAGE_TAG=sha-<7자>`, `ADMIN_GITHUB_IDS` = 본인 숫자 ID(`https://api.github.com/users/<이름>` 의 `id`), 나머지는 견본의 운영값 그대로) | `ls -R ~/pf` 가 목록과 같고, `stat -c %a ~/pf/.env` 가 `600`, `pfc config -q` 종료 0(필수 값 누락 없음) |
+| U4 | 서버 | **파일 반입** — `~/pf` 에 저장소와 같은 상대 경로로 7개: `infra/compose/compose.yaml`, `infra/compose/compose.live.yaml`, `infra/compose/init/01-roles.sh`, `packages/db/roles.json`, `infra/nginx/nginx.conf`, `infra/nginx/conf.d/pf.conf`, `infra/compose/live.env.example`. 각각 `curl -fsSL --create-dirs -o <경로> https://raw.githubusercontent.com/1985jwlee/portpolio_backend/<SHA>/<경로>`. **운영 `.env`** 는 (가) 서버에서 `cp infra/compose/live.env.example .env` 후 편집기로 채우거나 (나) 개발 PC 의 **저장소 밖**(예: 홈 디렉토리 `pf-live.env`)에서 견본을 채워 `scp pf-live.env <서버>:~/pf/.env` 하고 로컬 파일을 지운다. 어느 쪽이든 서버에서 `chmod 600 ~/pf/.env`. 값: 기존 셋(U1d 의 App, `.env.dev` 와 같은 `OAUTH_STATE_SECRET`) + 새 값(DB 비밀번호 `openssl rand -hex 24`, DB 주소 셋은 같은 비밀번호로, `PF_IMAGE_TAG=sha-<7자>`, `ADMIN_GITHUB_IDS` = 본인 숫자 ID(`https://api.github.com/users/<이름>` 의 `id`), 나머지는 견본의 운영값 그대로) | `ls -R ~/pf` 가 목록과 같고, `stat -c %a ~/pf/.env` 가 `600`, `pfc config -q` 종료 0(필수 값 누락 없음), 그리고 **rootless 에서는 `chmod 755 ~/pf/infra/nginx/conf.d`** — `curl --create-dirs` 가 만든 디렉터리는 750 이라 컨테이너의 nginx(uid 101, 호스트에서는 subuid)가 `conf.d` 를 읽지 못해 서버 블록 없이 떠 `/nginx-health` 가 거부된다(R-21) |
 | U4b | U4 확인 뒤 | **개발 PC 의 루트 `.env` 정리** — 운영 값이 서버에 들어간 것을 확인했으므로 루트 `.env` 를 지운다(비우지 않고 지운다). (나) 를 썼으면 저장소 밖 임시 파일도 지운다. 그 뒤 `bun run dev` 가 `.env.dev` 로 뜨는지 본다. **순서를 지킨다** — 서버에서 확인하기 전에 지우면 운영 값을 다시 만들 수 없다(GitHub 시크릿은 재발급만 된다) | `ls -a` 에 `.env` 없음, `.env.dev`·`.env.example` 만 남음, U1c 와 같은 로컬 로그인 성공 |
 | U5 | 서버 | 기동(5절). 순서: `pull` → `up -d postgres`(healthy 대기) → `run --rm migrate` → `up -d` | `ps` 에서 postgres·api·worker·web·proxy 전부 healthy, `curl -s http://127.0.0.1:28080/nginx-health` 200 |
 | U1e | U5 뒤 · U7 전 | **지금까지 쓰던 OAuth App 을 운영용으로 전환** — U1d 의 App 에서 Homepage `https://qd.tail91f132.ts.net`, Authorization callback `https://qd.tail91f132.ts.net/api/auth/github/callback`(서버 `GITHUB_REDIRECT_URI` 와 글자까지 같게) | App 화면의 콜백이 운영 주소. `git grep` 으로 Client ID 문자열이 저장소에 0건 |
@@ -71,6 +71,20 @@ docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/co
 - **로그**: `pfc logs -f api web proxy`. nginx 접근 로그는 쿼리·IP 를 남기지 않는다. 컨테이너 로그는 `json-file` 20MB × 10개로 회전한다(compose 설정이라 데몬 설정과 무관). 일 단위 아카이브는 아직 없다(TD-17 17-2).
 - **자원 상한**: 서비스별 메모리·pids 상한이 `compose.live.yaml` 에 있다. `docker inspect` 의 `OOMKilled` 가 참이거나 재시작이 반복되면 해당 값을 올리는 PR 을 낸다. 상한은 cgroup v2 + systemd 에서만 적용된다(U3, R-9).
 - **재부팅 후**: rootless 데몬(linger)·`restart: unless-stopped`·`funnel --bg` 로 자동 복귀하는지 첫 재부팅 때 관찰한다(S0 잔여 G14 재부팅 항목과 같은 관찰).
+
+## 5-1. 서버의 rootless Docker 최초 설치 (2026-12-19 실제로 한 순서)
+
+서버는 root 데몬(Jenkins·Gitea·MySQL 등)이 이미 돈다. pf 는 그 옆에 **전용 사용자 `pf` 의 rootless 데몬**을 하나 더 띄운다(ADR-054). root 데몬의 컨테이너는 건드리지 않는다.
+
+1. 설치 전 root 데몬의 컨테이너 목록을 저장해 둔다: `docker ps -a --format '{{.Names}} {{.Status}}' | sort > ~/root-docker-before.txt`. 끝난 뒤 같은 명령의 출력과 `diff` 한다.
+2. 사용자와 선행 조건(sudo): `sudo adduser --disabled-password --gecos "" pf`(`/etc/subuid`·`subgid` 가 자동으로 잡히는지 확인), `sudo apt-get install -y uidmap`, `sudo loginctl enable-linger pf`.
+3. AppArmor 프로필(Ubuntu 24.04 는 `kernel.apparmor_restrict_unprivileged_userns=1`): `/etc/apparmor.d/home.pf.pf-rootless.bin.rootlesskit` 에 `abi <abi/4.0>,`·`include <tunables/global>`·`/home/pf/pf-rootless/bin/rootlesskit flags=(unconfined) { userns, include if exists <local/home.pf.pf-rootless.bin.rootlesskit> }` 를 쓰고 `sudo apparmor_parser -r` 로 올린다. 경로가 바이너리 위치와 글자까지 같아야 한다.
+4. **`pf` 셸은 `sudo -iu pf` 가 아니라 `sudo machinectl shell pf@` 로 연다.** 앞의 방법은 사용자 systemd 세션이 없어 `systemctl --user` 가 `No medium found` 로 실패한다. `machinectl` 은 `systemd-container` 패키지에 있고, 이 서버에서는 설치할 때 `systemd`·`udev`·`libpam-systemd` 등 13개가 함께 갱신되고 `/var/run/reboot-required` 가 생겼다. 공유 서버라 설치 시점을 고른다.
+5. `pf` 셸에서 정적 바이너리를 받는다(공식 체크섬이 없어 sha256 을 기록한다): `docker-29.1.3.tgz` `c019c608ba2bb009dd673f3230e4d743f36a78d36166c6c2444c05d0aa9ff0d9`, `docker-rootless-extras-29.1.3.tgz` `32dc3dd0d8b512ccf30a7efe84d360b5ade65ac4fec92a2a5ad0fe791da6ab0d`. `~/pf-rootless/bin` 에 풀고 `PATH` 에 넣은 뒤 `dockerd-rootless-setuptool.sh install --force`.
+6. `pf` 는 root 데몬에 접근할 수 없으므로 `docker context use rootless` 로 둔다(`default` 로 두면 `permission denied`). `~/.bashrc` 에 `PATH` 를 넣는다.
+7. 확인: `docker info` 에 `rootless`·`Cgroup Driver: systemd`·Docker Root Dir `/home/pf/.local/share/docker`, `docker compose version`(호스트의 Ubuntu 패키지 플러그인을 쓴다), `docker run --rm hello-world`, `cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers` 에 `memory pids`. 마지막으로 1번의 `diff`.
+8. 이 데몬의 네트워크는 `vpnkit`, 포트 드라이버는 `builtin` 이다. 클라이언트 IP(realip)가 이 구성에서 유지되는지는 L4-6 이 판정한다(R-7).
+
 
 ## 6. 비밀 회전(최소)
 
@@ -168,11 +182,34 @@ L4-2·L4-10 의 운영 직접 `live:check` 를 위 로컬 확인으로 바꿨다
 
 7. **재발 규칙.** 같은 지문(`[fp:<12자>]`)의 **열린** 이슈가 있으면 새 이슈 대신 댓글을 단다. 같은 입력이 이미 댓글·본문에 표식(`ops-log-input`)으로 있으면 건너뛴다. 입력 해시는 **파일 이름이 아니라 내용**으로 만든다(파일별 SHA-256 을 정렬해 다시 해시한 앞 8자) — 같은 이름에 새 로그를 받아도, 이름만 바꿔 다시 넣어도 올바르게 갈리고, 같은 로그로 `--apply` 를 다시 돌려도 댓글이 늘지 않는다. 그 지문의 이슈가 **닫혀 있으면** 새 이슈를 열고 가장 최근 닫힌 이슈를 가리킨다. 이슈 제목은 지문에 의존하므로 **정규화 규칙을 바꾸면 이미 올라간 이슈와 지문이 어긋나 중복 이슈가 생긴다**(TD-18 18-9 — 첫 등재 전에 버전을 넣는 것을 권한다).
 
+### 8-5. 2026-12-19 운영 확인 기록
+
+서버 qdServer(Ubuntu 24.04.5), pf 전용 rootless Docker 29.1.3(네트워크 vpnkit, 포트 builtin), compose 2.40.3, cgroup v2 + systemd(`cpu memory pids` 위임), 이미지 `sha-08c2695`(main `08c2695`), Funnel `https://qd.tail91f132.ts.net` → `127.0.0.1:28080`.
+
+| 항목 | 결과 |
+|---|---|
+| L4-1 컨테이너 healthy | **통과** — postgres·api·worker·web·proxy 전부 healthy(proxy 는 아래 문제를 고친 뒤) |
+| L4-3 로그인 → 이름 → 로그아웃 | **통과** — 관리자로 로그인, 로그아웃 확인. iPhone 에서 내부 LAN·외부 네트워크 모두 성공(TD 16-6 닫힘) |
+| L4-4 콘솔 CSP 위반 0 | **미확인** — 브라우저 콘솔은 보지 않았다 |
+| L4-5 보안 헤더·내부 경로 | **서버 loopback 에서만 통과** — `/` 응답에 nonce CSP·`Strict-Transport-Security`·`X-Content-Type-Options`·`Referrer-Policy`·`Permissions-Policy`·`Cross-Origin-Opener-Policy`·`X-Frame-Options`, `/healthz`·`/readyz`·`/metrics` 는 404. 공개 주소 검사(L4-2b)는 대기 |
+| 세션 쿠키 | **통과** — `__Host-sid`, `Path=/`, `HttpOnly`, `SameSite=Lax`, `Secure`, `Domain` 없음 |
+| L4-8 stderr 예외 | **통과** — `pfc logs web` 에 `error`·`unhandledRejection` 없음 |
+| L4-9 비밀 스캔 | **통과** — main `08c2695` 의 `ci` 성공(`secret-scan` 포함) |
+| L4-11 자원 상한 | **통과** — api·worker 512MiB·256, web 1GiB·256, proxy 128MiB·128, postgres 1GiB·512 가 `docker inspect` 에 걸려 있다. 기동 직후 `docker stats`: web 46.9MiB, api 23.5MiB, worker 14.1MiB, proxy 2.2MiB, postgres 65MiB |
+| L4-12 로그 회전 | **통과** — 다섯 컨테이너 모두 `json-file` `max-size:20m max-file:10` |
+| G3 (Next 16.4.5 on Bun 1.4.4) | 운영 컨테이너에서 기동·SSR 응답·로그인 화면 동작(8-2 의 수치 측정은 하지 않았다) |
+
+**기동 중 부딪힌 것(R-21).** `proxy` 가 `unhealthy` 였다: nginx 는 떠 있는데 8080 을 열지 않았고 `nginx -T` 에 서버 블록이 없었다. `curl --create-dirs` 가 만든 `infra/nginx/conf.d` 가 `750` 이라 컨테이너의 nginx(uid 101 = 호스트의 subuid)가 `pf.conf` 를 읽지 못해서였다(`nginx.conf` 는 파일 마운트라 읽혔고 `nginx -t` 는 통과했다). `chmod 755 ~/pf/infra/nginx/conf.d` 후 `pfc restart proxy` 로 해결했다.
+
+**U0 호스트 점검(2026-12-19, 사람이 한 것).** root crontab 없음, `/etc/cron.d` 는 Ubuntu 기본, 로그인 기록에 낯선 계정·외부 IP 없음. `0.0.0.0` 로 대기 중인 기존 서비스: 호스트 MySQL 3306(방화벽 허용), Docker 게시 포트 50000·18080·6500·3000·13306·9000, Samba 139·445, `xrdp` 3389, 호스트 nginx 80, SSH 22. `firewalld` `public` 이 허용한 것은 ssh·22·80·3306·9001·2222·9000·50000·6500 이다. `gitea-compromised`(Exited) 컨테이너가 남아 있다. Funnel 은 `127.0.0.1:28080` 만 노출하므로 이 서비스들을 더 열지 않는다. 정리는 [TD-18](../domains/tech-debt.md) 18-15.
+
+**아직 하지 않은 것.** L4-2b(공개 주소 `live:check`), L4-4(콘솔), L4-6(realip), L4-7(우아한 종료), L4-10(재해석 연습), 재부팅 후 복귀(`/var/run/reboot-required` 가 걸려 있어 재부팅할 때 함께 관찰한다), 개발 PC 루트 `.env` 삭제(U4b).
+
 ## 9. 알려진 한계
 
 이 런북으로 올린 사이트는 로그인·로그아웃 메뉴만 있는 최소판이다. 방명록·실시간·관측·백업, 정적 대체 페이지, 자동 배포는 없다([TD-17](../domains/tech-debt.md)). `audit`·Trivy 가 웹 의존(`next`·`react`)의 취약점 공지로 막히면 `next` 패치 업데이트 PR 을 먼저 머지한다(TD-17 17-9).
 
-**사람 몫이고 아직 하지 않은 것 (2026-12-19 기준 — 전부 대기):**
+**사람 몫이고 아직 하지 않은 것 (2026-12-19 기준 — 운영 로그인·로그아웃은 8-5절, 나머지는 대기):**
 
 | 일 | 어디 | 상태 |
 |---|---|---|
@@ -180,4 +217,4 @@ L4-2·L4-10 의 운영 직접 `live:check` 를 위 로컬 확인으로 바꿨다
 | gitleaks 8.30.1 설치(8-4절) | 개발 PC(WSL 또는 Windows) | 불가 — 이 PC 에 없다 |
 | gh 라벨 `ops-log` 생성·실제 `gh` 인증으로 `--apply`(8-4절) | 개발 PC | 대기 — 실제 gh 로 돌려 본 적 없다 |
 | GitHub Actions 첫 실행(`config-check`·`nginx-scan`·`image`·`ci`) | GitHub | 대기 — PR·main 에서만 볼 수 있다(리스크 R-2·R-3·R-10·R-11·R-19) |
-| 운영 L4(U0~U9, 7절 L4-1~L4-12 중 로컬로 대체되지 않는 것) | 서버·휴대폰 | 대기 |
+| 운영 L4 의 남은 항목(L4-2b·L4-4·L4-6·L4-7·L4-10, 재부팅 후 복귀) | 개발 PC·서버·휴대폰 | 대기 |
