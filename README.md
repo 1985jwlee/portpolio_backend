@@ -2,7 +2,7 @@
 
 **"이런 시스템을 혼자 설계·구현·배포할 수 있다"를, 직접 눌러볼 수 있는 라이브 사이트와 기록된 결정으로 증명하는 포트폴리오.**
 
-> **진행 중인 프로젝트입니다. 방문해서 쓸 수 있는 것은 GitHub 로그인·로그아웃이 되는 최소 사이트뿐입니다.** 방문자용 기능(방명록·이벤트 시각화)은 아직 없고 아래 로드맵의 M1 에서 만듭니다. GitHub 로그인·로그아웃은 구현이 끝났고 로컬 실기 검증(`bun run verify:local`)을 통과했지만, 공개 주소에서의 운영 확인은 아직 기록되지 않았습니다([주소 안내](#주소-안내)). 그 밖에 볼 수 있는 것은 설계·결정 기록과, 그 설계를 CI 로 강제하는 **기반 골격(S1)** 입니다.
+> **진행 중인 프로젝트입니다. 방문해서 쓸 수 있는 것은 GitHub 로그인·로그아웃이 되는 최소 사이트뿐입니다.** 방문자용 기능(방명록·이벤트 시각화)은 아직 없고 아래 로드맵의 M1 에서 만듭니다. GitHub 로그인·로그아웃은 구현이 끝났고 로컬 실기 검증(`bun run verify:local`)을 통과했고, 2026-12-19 에 공개 주소에서 GitHub 로그인·로그아웃을 확인했습니다([주소 안내](#주소-안내)). 그 밖에 볼 수 있는 것은 설계·결정 기록과, 그 설계를 CI 로 강제하는 **기반 골격(S1)** 입니다.
 > 면책: 이 프로젝트의 **결제·정산·포인트는 모의(시뮬레이션) / 테스트넷**이며 실제 금전 거래는 없다.
 
 ## 현재 상태 (2026-12-18)
@@ -13,7 +13,7 @@
 | S0 관문 스파이크 | WebSocket·DB 드라이버·마이그레이션·Funnel 경로 등을 실행으로 검증([`spikes/`](spikes)) | 완료(잔여 항목은 [계획 §3](docs/design/11-implementation-plan.md)) |
 | **S1 기반 골격** | 모노레포, 오류·포트·설정·DB(UoW·모듈별 마이그레이션), 이벤트·감사, 필드 암호화, 구조화 로그, 생명주기, **경계·CQRS·순수성·계약 버전·마이그레이션 불변·비밀 스캔 검사**, CI 12잡 | **완료** — 로컬 실환경(WSL2·Docker) 확인 포함([TD-8](docs/domains/tech-debt.md)) |
 | **S2 identity** | 익명 세션·GitHub 로그인·로그아웃·표시 이름 변경·가드 체인·관리자 판정(`ADMIN_GITHUB_IDS`) (S2-1~S2-5) | **완료** — 세션 폐기 CLI(S2-6, C층·후순위)는 남았고, 잔여는 [TD-10~TD-16](docs/domains/tech-debt.md) |
-| 최소 공개 사이트 | `apps/web`(Next 최소판: 로그인·로그아웃 메뉴) + nginx + 이미지 2종(GHCR) + 운영 compose, 수동 pull 배포 | **로그인 구현 완료 · 운영 확인 대기** — 코드·[배포 런북](docs/design/19-live-deploy-runbook.md) 완료, 로컬 실기 검증 기록 있음(L3). 공개 주소 L4 확인(실제 GitHub 로그인 왕복)은 사람 몫이고 아직 기록 없음. 미룬 것은 [TD-17](docs/domains/tech-debt.md)·[TD-18](docs/domains/tech-debt.md), 확인할 것은 [리스크](docs/domains/risks.md) |
+| 최소 공개 사이트 | `apps/web`(Next 최소판: 로그인·로그아웃 메뉴) + nginx + 이미지 2종(GHCR) + 운영 compose, 수동 pull 배포 | **로그인 구현 완료 · 운영 확인(2026-12-19, 일부 항목 대기)** — 코드·[배포 런북](docs/design/19-live-deploy-runbook.md) 완료, 로컬 실기 검증 기록 있음(L3). 공개 주소 L4 확인은 2026-12-19 에 GitHub 로그인·로그아웃과 관리자 로그인을 확인했다(iPhone, 내부 LAN·외부 네트워크). 공개 주소의 보안 헤더 검사·클라이언트 IP(realip)·재부팅 후 복귀는 대기. 미룬 것은 [TD-17](docs/domains/tech-debt.md)·[TD-18](docs/domains/tech-debt.md), 확인할 것은 [리스크](docs/domains/risks.md) |
 | S3~S9 | 방명록 수직 조각(글 → outbox → 읽기 모델) · 실시간 · 웹 UI · 관측 · 배포 · 인수 | 예정 |
 
 ### 사이트 화면 (실제 빌드)
@@ -130,7 +130,7 @@ flowchart TD
 
 도메인은 구입하지 않고 Tailscale Funnel 의 `*.ts.net` 주소를 쓴다(주소 형식은 고를 수 없다). 라이브 공개 시 **앱 주소와 정적 대체 페이지 주소를 여기에 함께 적는다**(자동 절체가 없어 앱이 멈추면 연결 오류가 나므로 두 번째 주소가 안내 창구다. 설계: [design/16](docs/design/16-outage-fallback-page.md)).
 
-- 앱: `https://qd.tail91f132.ts.net` — 운영 확인 날짜: (배포 런북 U8 에서 기입)
+- 앱: `https://qd.tail91f132.ts.net` — 운영 확인 날짜: 2026-12-19 (GitHub 로그인·로그아웃, iPhone · 내부 LAN·외부 네트워크). 남은 확인 항목은 [배포 런북 7절](docs/design/19-live-deploy-runbook.md)
 - 대체(안내) 페이지: 없음 — [TD-17](docs/domains/tech-debt.md) 17-3. 앱이 멈추면 연결 오류가 그대로 보인다.
 
 배포 절차(서버 반입·`.env`·기동·Funnel·되돌리기)는 [배포 런북](docs/design/19-live-deploy-runbook.md) 이다.
