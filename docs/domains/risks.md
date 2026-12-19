@@ -183,7 +183,7 @@
 | **왜 아직 확인이 안 됐나** | 실제 Next 출력에 달려 있고 서버·브라우저 없이는 확인되지 않는다. 구현은 로컬 standalone 에서 `live-check` web 항목이 통과했다고 신고했고 브라우저 콘솔은 본 적이 없다 |
 | **확인 방법** | L4 — 런북 L4-2(`bun run live:check` 3회 통과)와 L4-4(개발자 도구 콘솔의 `Content Security Policy` 위반 0, 메뉴가 "확인하는 중"에서 바뀜) |
 | **틀렸을 때 영향** | 스타일이 막히면 화면이 깨지고 스크립트가 막히면 로그인 메뉴가 "확인하는 중…"에서 멈춘다. 해결을 위해 `unsafe-inline` 을 넣고 싶어지는 압력이 생긴다 |
-| **상태** | **확인됨(문제 없음 — 로컬 브라우저)** (2026-12-19). `verify:local` 의 live 단계 `nonce` 항목이 같은 URL 10회 응답의 nonce 가 전부 다르고 모든 `<script` 에 nonce 가 붙음을 확인했고, browser 단계 ⓐ(실제 익명 홈)가 Edge 콘솔의 CSP 위반 0건과 메뉴 문구를 확인했다. nginx 를 거친 운영 응답과 운영 브라우저(L4-2·L4-4)는 남는다 |
+| **상태** | **확인됨(문제 없음 — 로컬 브라우저와 운영 브라우저)** (2026-12-19). `verify:local` 의 live 단계 `nonce` 항목이 같은 URL 10회 응답의 nonce 가 전부 다르고 모든 `<script` 에 nonce 가 붙음을 확인했고, browser 단계 ⓐ(실제 익명 홈)가 Edge 콘솔의 CSP 위반 0건과 메뉴 문구를 확인했다. 운영(2026-12-19)에서도 nginx 를 거친 `live:check` 의 `nonce` 가 통과했고(L4-2b) 데스크톱 브라우저 콘솔에 CSP 위반이 없었다(L4-4) |
 
 ## R-14 — `live-check.test.ts` 의 실행 기록 없음 (사이클 2 M-4)
 
@@ -286,7 +286,7 @@
 | R-5 | Next standalone 의 Docker 이미지 완결성 | 같은 실행 | 문제 없음 — web 이미지 기동, `/healthz` 200, CSP nonce. 정적 자산·하이드레이션은 L4-4 |
 | R-6 | web 이미지의 우아한 종료 | 같은 실행 | 문제 없음 — `docker stop -t 15` 1초·종료 코드 143. WSL 데몬은 rootless 가 아니다(L4-7 이 운영 값) |
 | R-12 | proxy matcher 의 접두 일치 | 같은 실행의 browser 단계 | **의심이 사실로 확인됨** — `/apiary` 404 에 CSP 헤더 없음. TD-18 18-13 으로 옮김 |
-| R-13 | 인라인 스타일·스크립트의 nonce | 같은 실행의 live·browser 단계 | 문제 없음(로컬) — nonce 10회 전부 상이·모든 `<script` 에 부착, 콘솔 CSP 위반 0. 운영 브라우저는 L4-4 |
+| R-13 | 인라인 스타일·스크립트의 nonce | 같은 실행의 live·browser 단계 | 문제 없음(로컬) — nonce 10회 전부 상이·모든 `<script` 에 부착, 콘솔 CSP 위반 0. 운영 브라우저도 확인(2026-12-19 L4-4 — 콘솔 CSP 위반 없음, 메뉴 정상 동작) |
 | R-14 | `live-check.test.ts` 실행 기록 | 계획 시점 `bun test`(51 pass·0 fail 묶음)·`verify:local` l2 루트 `bun test` 1456 pass | 문제 없음 |
 | R-18 | `/.//evil.com` 정규화 | `complete-github-login.test.ts:226-237`·`:290-` 시험 통과(계획 시점) | 문제 없음 — 정화기가 `/` 로 떨어뜨린다 |
 | R-20 | 루트 `@types/node` 해석 변경 | 같은 실행 l1 `bun run typecheck` 종료 0 | 문제 없음(로컬). CI `check` 는 아직 |
