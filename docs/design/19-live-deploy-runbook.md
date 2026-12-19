@@ -202,15 +202,16 @@ L4-2·L4-10 의 운영 직접 `live:check` 를 위 로컬 확인으로 바꿨다
 | L4-7 우아한 종료 | **통과** — `docker stop -t 15 pf-web-1` 이 **0.15초**에 끝났고 종료 코드 **143**, `OOMKilled=false`, `pfc logs web` 에 `error`·`unhandledRejection` 없음. 다시 올린 뒤 12초 만에 `healthy`(R-6) |
 | L4-10 상류 재해석 | **통과(IP 불변이라 일부)** — `pfc up -d --force-recreate api web` 뒤 `web`(02:57:33)·`api`(02:57:34)가 올라오고 `/` 가 **약 2초 뒤 `200`**, 20초 뒤 `pfc ps` 모두 `healthy`, `proxy` 시작 시각은 전후 같다(`01:49:29`). 이번 재생성은 컨테이너 IP 가 그대로(`web` 172.18.0.3·`api` 172.18.0.4)여서 **IP 가 바뀐 경우의 따라가기**는 운영에서 보지 못했고, 그 부분은 `build` 워크플로의 `squatter` 시험(R-2)이 본다. 공개 주소 `live:check` 도 통과했다 |
 | 감시 관측 | 시험 동안 이 PC 가 1초마다 `/`, 3초마다 `/api/me` 를 쳤다. `web` 을 멈춰 둔 약 50초(02:56:43~02:57:33) 동안 `/` 는 `502` 가 아니라 **응답이 오지 않았고**(5초 제한 초과 8회), `/api/me` 는 계속 `200` 이었다. `web` 정지~재시작이 1초 안일 때는 끊김이 잡히지 않았다. 정지가 길면 방문자는 빈 화면에서 기다린다 — nginx 연결 대기를 줄이는 개선은 [TD-17](../domains/tech-debt.md) 17-11 |
+| 재부팅 후 복귀 | **통과(마지막 회차)** — 서버를 4~5회 재부팅했다(횟수·시각 기록 없음). 마지막 부팅에서 **손대지 않고** `pf` rootless 데몬(`linger`)이 `active`, 컨테이너 5개 전부 `healthy`, Funnel `Funnel on`·`127.0.0.1:28080` 유지, 공개 주소 `live:check` 6/6, 로그인 없이 `certification-server` 도 올라왔다. root 데몬은 `gitea28`·`jenkins`·`MySQL`·`portain`·`gallant_lewin` 이 복귀했고 `gitea-compromised` 는 `Exited` 그대로였다. 감시 기록(5초 간격)의 끊김은 마지막 회차 `03:48:16`~`03:49:52` UTC(**약 1분 40초 이하**)이고, 그 앞 `03:40:06`~`03:46:40`(약 6분 30초)은 연달은 재부팅이 겹친 것이라 한 번의 시간으로 쓰지 않는다. 이전 회차들의 복귀 상태는 확인하지 못했다. `mdmonitor` 만 실패 상태로 남았다([TD-18](../domains/tech-debt.md) 18-16) |
 | G3 (Next 16.4.5 on Bun 1.4.4) | 운영 컨테이너에서 기동·SSR 응답·로그인 화면 동작(8-2 의 수치 측정은 하지 않았다) |
 
 **기동 중 부딪힌 것(R-21).** `proxy` 가 `unhealthy` 였다: nginx 는 떠 있는데 8080 을 열지 않았고 `nginx -T` 에 서버 블록이 없었다. `curl --create-dirs` 가 만든 `infra/nginx/conf.d` 가 `750` 이라 컨테이너의 nginx(uid 101 = 호스트의 subuid)가 `pf.conf` 를 읽지 못해서였다(`nginx.conf` 는 파일 마운트라 읽혔고 `nginx -t` 는 통과했다). `chmod 755 ~/pf/infra/nginx/conf.d` 후 `pfc restart proxy` 로 해결했다.
 
 **콜백 주소를 다시 열면 `oauth_state_invalid`(2026-12-19).** iPhone Safari 에서 `/api/auth/github` 를 주소창에 직접 입력하면 방문 기록에 남은 콜백 주소(`.../api/auth/github/callback?code=…&state=…`)로 자동완성되어 JSON 오류 `400` 이 보였다. 서버 로그에서 그 `400` 앞에는 시작 요청이 없었고, 시작 요청(사이트의 "GitHub로 로그인" 버튼)으로 한 로그인은 로그아웃 직후 재로그인까지 모두 성공했다. 서버의 상태 쿠키 왕복은 공개 주소에서 가짜 `code` 로 확인했다(올바른 쿠키·`state` 는 검사를 통과, 틀리거나 없으면 `400`). 사용자에게 JSON 을 그대로 보이는 것은 [TD-17](../domains/tech-debt.md) 17-11 의 콜백 실패 화면 항목이다.
 
-**U0 호스트 점검(2026-12-19, 사람이 한 것).** root crontab 없음, `/etc/cron.d` 는 Ubuntu 기본, 로그인 기록에 낯선 계정·외부 IP 없음. `0.0.0.0` 로 대기 중인 기존 서비스: 호스트 MySQL 3306(방화벽 허용), Docker 게시 포트 50000·18080·6500·3000·13306·9000, Samba 139·445, `xrdp` 3389, 호스트 nginx 80, SSH 22. `firewalld` `public` 이 허용한 것은 ssh·22·80·3306·9001·2222·9000·50000·6500 이다. `gitea-compromised`(Exited) 컨테이너가 남아 있다. Funnel 은 `127.0.0.1:28080` 만 노출하므로 이 서비스들을 더 열지 않는다. 정리는 [TD-18](../domains/tech-debt.md) 18-15. 원격 데스크톱(`chrome-remote-desktop@quadrature`·`xrdp`)은 같은 날 제거했다.
+**U0 호스트 점검(2026-12-19, 사람이 한 것).** root crontab 없음, `/etc/cron.d` 는 Ubuntu 기본, 로그인 기록에 낯선 계정·외부 IP 없음. `0.0.0.0` 로 대기 중인 기존 서비스: 호스트 MySQL 3306(방화벽 허용), Docker 게시 포트 50000·18080·6500·3000·13306·9000, Samba 139·445, `xrdp` 3389, 호스트 nginx 80, SSH 22. `firewalld` `public` 이 허용한 것은 ssh·22·80·3306·9001·2222·9000·50000·6500 이다. `gitea-compromised`(Exited) 컨테이너가 남아 있다. Funnel 은 `127.0.0.1:28080` 만 노출하므로 이 서비스들을 더 열지 않는다. 정리는 [TD-18](../domains/tech-debt.md) 18-15. 원격 데스크톱(`chrome-remote-desktop@quadrature`·`xrdp`)은 같은 날 제거했다. `gitea-compromised`·`act_runner` 는 재시작 정책이 `always` 라 재부팅하면 올라오므로 `docker update --restart no` 로 바꿨다(`act_runner` 는 재부팅 뒤 종료 코드 1 로 재시작을 반복해 멈췄고, 재부팅 뒤에도 `gitea-compromised` 는 `Exited` 였다). 로그인에 의존하던 tmux 의 `CertificationServer`(`127.0.0.1:9100`)는 이 저장소 밖의 `certification-server` systemd 서비스로 옮겼다.
 
-**아직 하지 않은 것.** 재부팅 후 복귀(`/var/run/reboot-required` 가 걸려 있어 재부팅할 때 함께 관찰한다), 개발 PC 루트 `.env` 삭제(U4b).
+**아직 하지 않은 것.** 개발 PC 루트 `.env` 삭제(U4b).
 
 ## 9. 알려진 한계
 
@@ -224,4 +225,4 @@ L4-2·L4-10 의 운영 직접 `live:check` 를 위 로컬 확인으로 바꿨다
 | gitleaks 8.30.1 설치(8-4절) | 개발 PC(WSL 또는 Windows) | 불가 — 이 PC 에 없다 |
 | gh 라벨 `ops-log` 생성·실제 `gh` 인증으로 `--apply`(8-4절) | 개발 PC | 대기 — 실제 gh 로 돌려 본 적 없다 |
 | GitHub Actions 첫 실행(`config-check`·`nginx-scan`·`image`·`ci`) | GitHub | 대기 — PR·main 에서만 볼 수 있다(리스크 R-2·R-3·R-10·R-11·R-19) |
-| 운영 L4 의 남은 항목(L4-2b·L4-4·L4-6·L4-7·L4-10, 재부팅 후 복귀) | 개발 PC·서버·휴대폰 | 대기 |
+| 운영 L4 | 서버·휴대폰 | **전부 완료**(L4-1~L4-12, 재부팅 후 복귀까지 — 8-5절). 남은 것은 U4b 의 `.env` 삭제뿐 |
