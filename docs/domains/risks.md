@@ -19,14 +19,14 @@
 | ID | 의심 | 확인 방법 | 상태 |
 |---|---|---|---|
 | R-1 | API 가 컨테이너 밖에서 닿는 주소로 열리는가(바인드 주소) | L4 서버 기동 | 미확인 |
-| R-2 | nginx 가 기동 시점에 상류 이름을 못 풀면 어떻게 되는가 | L3 CI | 미확인 |
+| R-2 | nginx 가 기동 시점에 상류 이름을 못 풀면 어떻게 되는가 | L3 CI | 확인됨(CI `config-check` 통과·운영 기동 정상, 재생성 뒤 재해석은 L4-10 대기) |
 | R-3 | compose `<<: [*a, *b]` 병합이 `docker compose` 에서 풀리는가 | L3 CI | 미확인 |
 | R-4 | `bun install --filter '!@pf/web'` 가 Docker 빌드 안에서 같게 동작하는가 | L3 CI | 확인됨(문제 없음 — 로컬 L3, CI 재확인 남음) |
 | R-5 | Next standalone 이 Bun isolated 링커 모노레포에서 완결되는가 | L3 CI | 확인됨(문제 없음 — 로컬 L3, 정적 자산은 L4 남음) |
 | R-6 | web 이미지가 `docker stop` 15초 안에 종료 코드 0·143 으로 끝나는가 | L3 CI | 확인됨(문제 없음 — 로컬 L3, rootless 는 L4 남음) |
 | R-7 | rootless Docker 경로에서 nginx 가 클라이언트 IP 를 받는가 | L4 서버 | 미확인 |
 | R-8 | Funnel 의 `X-Forwarded-For` 다중값·IPv6 처리 | L4 서버 | 미확인 |
-| R-9 | 자원 상한·로그 회전이 rootless 데몬에서 실제로 걸리는가 | L4 서버 | 미확인 |
+| R-9 | 자원 상한·로그 회전이 rootless 데몬에서 실제로 걸리는가 | L4 서버 | 확인됨(문제 없음, 2026-12-19) |
 | R-10 | gitleaks·Trivy 가 첫 실행에서 무엇을 보고하는가 | L3 CI | 미확인 |
 | R-11 | `load: true` 로 실린 로컬 이미지를 `docker tag`·`push` 할 수 있는가 | L3 CI(main) | 미확인 |
 | R-12 | proxy matcher 가 `/apiary` 같은 접두 일치 경로를 CSP 에서 빼는가 | 라우트 추가 시 | 확인됨(결함 → TD-18 18-13) |
@@ -38,6 +38,7 @@
 | R-18 | 로그인 거절 복귀 경로가 `/.//evil.com` 을 `//evil.com` 으로 만들 수 있는가 | L2 시험 | 확인됨(문제 없음) |
 | R-19 | 로컬 Bun 1.4.5 로 만든 `bun.lock` 을 CI Bun 1.4.4 가 받는가 | L3 CI | 미확인(버전 차이만 기록됨) |
 | R-20 | `bun.lock` 의 루트 `@types/node` 해석 변경(26.6.11 → 22.20.8)의 영향 | L1 타입 검사·영향 조사 | 확인됨(문제 없음 — 로컬 typecheck, CI `check` 남음) |
+| R-21 | rootless 에서 읽기 전용 bind mount 한 디렉터리의 호스트 권한 | L4 서버 | **결함 확인 후 해소**(2026-12-19, 런북 U4 에 반영) |
 
 ---
 
@@ -138,7 +139,7 @@
 | **왜 아직 확인이 안 됐나** | 서버 파일·데몬은 저장소 밖이다. CI 는 compose 설정에 값이 있는지까지만 본다 |
 | **확인 방법** | L4 — 런북 U3(`docker info` 의 `Cgroup Driver: systemd`·`Cgroup Version: 2`, `cgroup.controllers` 에 `memory pids`), L4-11(`docker inspect` 가 0 이 아닌 값), L4-12(`LogConfig` 가 `json-file` 20m×10), L4-11 ④(`docker stats` 실측 메모리 — 상한 조정 근거) |
 | **틀렸을 때 영향** | 상한이 조용히 없어 web 의 메모리 폭주가 공유 호스트의 postgres·tailscaled 를 끌고 갈 수 있다. 반대로 상한이 실사용보다 낮으면 OOM 재시작이 반복된다(K14, Next-on-Bun 메모리 미실측) |
-| **상태** | 미확인 |
+| **상태** | **확인됨(문제 없음)** (2026-12-19, 운영 서버). cgroup v2 + systemd 이고 `cgroup.controllers` 가 `cpu memory pids`, `docker inspect` 에서 다섯 컨테이너의 메모리·pids 상한과 `json-file 20m × 10` 이 모두 걸려 있었다(런북 8-5절). I/O 상한(`io.max`)은 위임되지 않지만 이 프로젝트는 쓰지 않는다 |
 
 ## R-10 — gitleaks·Trivy 의 첫 CI 실행 결과
 
@@ -260,6 +261,19 @@
 | **확인 방법** | L1 — CI `check` 잡의 `tsc -b` 결과. 의도한 버전인지 `bun.lock` 의 해석 경로(`bun pm ls @types/node`)로 본다 |
 | **틀렸을 때 영향** | 타입 검사 실패는 CI 에서 바로 드러나 낮다. 런타임 영향은 없다(타입만) |
 | **상태** | **확인됨(문제 없음 — 로컬 typecheck)** (2026-12-19). `verify:local` l1 의 `bun run typecheck` 가 종료 코드 0 이었다. CI `check` 잡의 `tsc -b` 가 같은 결과를 내는지와 `bun pm ls @types/node` 로 본 해석 경로는 확인하지 않았다 |
+
+---
+
+## R-21 — rootless 컨테이너가 bind mount 한 디렉터리를 읽지 못함
+
+| 칸 | 내용 |
+|---|---|
+| **무엇이 의심인가** | rootless 데몬에서 컨테이너의 비특권 사용자(nginx uid 101)는 호스트에서 `pf` 가 아닌 subuid 로 보인다. 마운트한 **디렉터리**의 호스트 권한이 `750` 이면 읽지 못한다 |
+| **근거** | 서버에서 `curl --create-dirs` 로 반입한 `~/pf/infra/nginx/conf.d` 가 `drwxr-x---` 였다. `docker exec pf-proxy-1 ls /etc/nginx/conf.d/` 가 `Permission denied`, `nginx -T` 에 `listen`·`server` 가 없었다 |
+| **왜 아직 확인이 안 됐나** | 로컬(WSL root 데몬)·CI 는 uid 매핑이 없어 드러나지 않았다. `nginx.conf` 는 파일 마운트라 읽혔고 `nginx -t` 가 통과해 설정 오류로 보이지 않았다 |
+| **확인 방법** | 서버에서 `docker exec pf-proxy-1 ls -la /etc/nginx/conf.d/` 에 `pf.conf` 가 보이고 `/nginx-health` 가 200 |
+| **틀렸을 때 영향** | proxy 가 `unhealthy` 로 뜨고 사이트가 열리지 않는다. 설정 파일에 비밀이 없어 읽기를 열어도 노출은 없다 |
+| **상태** | **결함 확인 후 해소**(2026-12-19). `chmod 755 ~/pf/infra/nginx/conf.d` 후 `pfc restart proxy` 로 healthy. 런북 U4 에 단계를 넣었다. 새 bind mount 디렉터리를 더할 때 같은 확인을 한다 |
 
 ---
 
