@@ -1009,6 +1009,8 @@ infra/nginx/
 └─ fallback/                   # 정적 폴백 산출물 (OB-08)
 ```
 
+**구현된 최소판(2026-12-18)은 파일이 둘이다** — `infra/nginx/nginx.conf` 와 `infra/nginx/conf.d/pf.conf` 하나에 위 조각들을 합쳤다(위 분할 구성은 쓰지 않았다). 상류는 `upstream pf_api`·`pf_web` 에 `zone`·`resolver 127.0.0.11 valid=10s ipv6=off`·`server <이름> resolve` 를 둔다. 이유: api·web 컨테이너만 다시 만들면 IP 가 바뀌는데, nginx 는 기본으로 기동 때 한 번만 이름을 풀어 옛 IP 를 붙들고 있어 업데이트마다 proxy 를 재시작해야 한다. `resolve`(nginx 1.27.3+)는 `zone`(공유 메모리) 안에서 10초마다 다시 풀어 proxy 재시작 없이 새 IP 를 따라간다. `127.0.0.11` 은 compose 사용자 정의 네트워크의 내장 DNS 다. 이 동작은 CI `config-check` 의 재해석 시험이 보고 서버 실행 전에는 아직 보지 못했다([risks.md](../../domains/risks.md) R-2).
+
 **핵심 스니펫 (제안/미검증)**
 
 ```nginx

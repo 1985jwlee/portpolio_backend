@@ -31,6 +31,10 @@
 		"dev:worker": "bun --env-file=.env.dev scripts/run-as.ts WORKER --watch apps/worker/src/main.ts",
 		"worker": "bun --env-file=.env.dev scripts/run-as.ts WORKER apps/worker/src/cli/main.ts",
 		"compose:up": "docker compose --env-file .env.dev -f infra/compose/compose.yaml -f infra/compose/compose.dev.yaml up -d --wait postgres",
+		"dev:proxy": "bun --env-file=.env.dev scripts/dev-proxy.ts",
+		"verify:local": "bun scripts/verify-local.ts",
+		"screenshots": "bun scripts/screenshots.ts",
+		"ops-log:issues": "bun scripts/ops-log/main.ts",
 		"compose:down": "docker compose --env-file .env.dev -f infra/compose/compose.yaml -f infra/compose/compose.dev.yaml down"
 	},
 	"dependencies": {
@@ -46,6 +50,7 @@
 		"@types/bun": "1.4.4",
 		"dependency-cruiser": "18.7.2",
 		"drizzle-orm": "0.45.4",
+		"playwright-core": "1.66.1",
 		"typescript": "7.0.2"
 	}
 }

@@ -11,3 +11,5 @@ docs
 .env.*
 secrets
 incidents
+.local-verify
+ops-logs

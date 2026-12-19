@@ -190,6 +190,8 @@
 | [error-404](ui/error-404.html) | 404 | 경로 안내와 추정 링크 | [라이트](ui/screenshots/error-404-light-desktop.png) |
 | [maintenance](ui/maintenance.html) | 점검 | 쓰기 잠금(503) 화면, 정적 폴백(데모 영역 "점검 중") | [라이트](ui/screenshots/maintenance-light-desktop.png) |
 
+위 목업은 설계 기준이다. 실제 사이트 화면(로그인 메뉴 최소판)의 스크린샷은 [`docs/portfolio/screenshots/`](../portfolio/screenshots/README.md) 에 따로 있다.
+
 화면에 `목업 전용` 상자가 있는 곳(연결 상태·목록 상태·시나리오 선택 등)은 **구현에 없는 컨트롤**이다. 흐름 화면의 시나리오 선택이 대표적이다 — 실제 화면에서 장애는 사용자가 만들지 않는다.
 
 ## 7. 흐름 시각화의 시각 문법

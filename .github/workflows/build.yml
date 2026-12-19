@@ -105,6 +105,13 @@ jobs:
         run: |
           docker rm -f proxy api web squatter > /dev/null 2>&1 || true
           docker network rm pfnet > /dev/null 2>&1 || true
+
+  # nginx 스캔은 image 잡과 분리한다 — nginx CVE 하나가 앱 이미지 빌드·스모크·스캔을 건너뛰게 만들지 않도록.
+  # 대신 푸시는 이 잡이 성공했을 때만 열린다(image 잡의 PUSH_ALLOWED).
+  nginx-scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
       - name: Trivy 설치(체크섬 검증)
         run: |
           curl -sSfL -o "$RUNNER_TEMP/trivy.tar.gz" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
@@ -118,6 +125,10 @@ jobs:
 
   image:
     runs-on: ubuntu-24.04
+    # nginx-scan 을 needs 에 둬 끝난 뒤에 시작하되, 실패해도 이 잡은 건너뛰지 않는다(config-check 성공만 요구).
+    # nginx-scan 결과는 PUSH_ALLOWED 로만 푸시 스텝에 반영된다.
+    needs: [config-check, nginx-scan]
+    if: ${{ !cancelled() && needs.config-check.result == 'success' }}
     timeout-minutes: 40
     # 푸시용 쓰기 권한은 이 잡에만 준다. 로그인·푸시 스텝은 main 조건 뒤에 있다.
     permissions:
@@ -131,7 +142,7 @@ jobs:
       IMAGE: ghcr.io/1985jwlee/pf-${{ matrix.name }}
       LOCAL_TAG: pf-${{ matrix.name }}:ci
       DOCKERFILE: infra/docker/Dockerfile.${{ matrix.name }}
-      PUSH_ALLOWED: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+      PUSH_ALLOWED: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.nginx-scan.result == 'success' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -153,12 +164,14 @@ jobs:
         run: |
           set -u
           for cmd in "apps/api/src/main.ts" "apps/worker/src/main.ts" "scripts/db-migrate.ts"; do
+            # 진입점마다 출력 파일을 따로 둔다(경로의 / 를 _ 로 바꾼다)
+            out="$RUNNER_TEMP/smoke-${cmd//\//_}.log"
             set +e
-            docker run --rm --read-only --tmpfs /tmp --cap-drop ALL "$LOCAL_TAG" bun "$cmd" > /dev/null 2>&1
+            docker run --rm --read-only --tmpfs /tmp --cap-drop ALL "$LOCAL_TAG" bun "$cmd" > "$out" 2>&1
             code=$?
             set -e
             echo "$cmd -> $code"
-            [ "$code" = 78 ] || { echo "::error::$cmd 종료 코드 $code (78 아님 — 의존 누락 가능)"; exit 1; }
+            [ "$code" = 78 ] || { tail -n 30 "$out"; echo "::error::$cmd 종료 코드 $code (78 아님 — 의존 누락 가능)"; exit 1; }
           done
       - name: 스모크(web — healthz·CSP nonce·우아한 종료)
         if: matrix.name == 'web'

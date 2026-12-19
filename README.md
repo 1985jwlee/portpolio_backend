@@ -2,7 +2,7 @@
 
 **"이런 시스템을 혼자 설계·구현·배포할 수 있다"를, 직접 눌러볼 수 있는 라이브 사이트와 기록된 결정으로 증명하는 포트폴리오.**
 
-> **진행 중인 프로젝트입니다. 방문해서 쓸 수 있는 것은 GitHub 로그인·로그아웃이 되는 최소 사이트뿐입니다.** 방문자용 기능(방명록·이벤트 시각화)은 아직 없고 아래 로드맵의 M1 에서 만듭니다. 최소 사이트의 코드와 배포 절차는 준비됐지만 공개 주소에서의 운영 확인은 아직 기록되지 않았습니다([주소 안내](#주소-안내)). 그 밖에 볼 수 있는 것은 설계·결정 기록과, 그 설계를 CI 로 강제하는 **기반 골격(S1)** 입니다.
+> **진행 중인 프로젝트입니다. 방문해서 쓸 수 있는 것은 GitHub 로그인·로그아웃이 되는 최소 사이트뿐입니다.** 방문자용 기능(방명록·이벤트 시각화)은 아직 없고 아래 로드맵의 M1 에서 만듭니다. GitHub 로그인·로그아웃은 구현이 끝났고 로컬 실기 검증(`bun run verify:local`)을 통과했지만, 공개 주소에서의 운영 확인은 아직 기록되지 않았습니다([주소 안내](#주소-안내)). 그 밖에 볼 수 있는 것은 설계·결정 기록과, 그 설계를 CI 로 강제하는 **기반 골격(S1)** 입니다.
 > 면책: 이 프로젝트의 **결제·정산·포인트는 모의(시뮬레이션) / 테스트넷**이며 실제 금전 거래는 없다.
 
 ## 현재 상태 (2026-12-18)
@@ -13,8 +13,18 @@
 | S0 관문 스파이크 | WebSocket·DB 드라이버·마이그레이션·Funnel 경로 등을 실행으로 검증([`spikes/`](spikes)) | 완료(잔여 항목은 [계획 §3](docs/design/11-implementation-plan.md)) |
 | **S1 기반 골격** | 모노레포, 오류·포트·설정·DB(UoW·모듈별 마이그레이션), 이벤트·감사, 필드 암호화, 구조화 로그, 생명주기, **경계·CQRS·순수성·계약 버전·마이그레이션 불변·비밀 스캔 검사**, CI 12잡 | **완료** — 로컬 실환경(WSL2·Docker) 확인 포함([TD-8](docs/domains/tech-debt.md)) |
 | **S2 identity** | 익명 세션·GitHub 로그인·로그아웃·표시 이름 변경·가드 체인·관리자 판정(`ADMIN_GITHUB_IDS`) (S2-1~S2-5) | **완료** — 세션 폐기 CLI(S2-6, C층·후순위)는 남았고, 잔여는 [TD-10~TD-16](docs/domains/tech-debt.md) |
-| 최소 공개 사이트 | `apps/web`(Next 최소판: 로그인·로그아웃 메뉴) + nginx + 이미지 2종(GHCR) + 운영 compose, 수동 pull 배포 | 코드·[배포 런북](docs/design/19-live-deploy-runbook.md) 완료 — 공개 주소 L4 확인은 사람 몫이고 아직 기록 없음. 미룬 것은 [TD-17](docs/domains/tech-debt.md), 확인할 것은 [리스크](docs/domains/risks.md) |
+| 최소 공개 사이트 | `apps/web`(Next 최소판: 로그인·로그아웃 메뉴) + nginx + 이미지 2종(GHCR) + 운영 compose, 수동 pull 배포 | **로그인 구현 완료 · 운영 확인 대기** — 코드·[배포 런북](docs/design/19-live-deploy-runbook.md) 완료, 로컬 실기 검증 기록 있음(L3). 공개 주소 L4 확인(실제 GitHub 로그인 왕복)은 사람 몫이고 아직 기록 없음. 미룬 것은 [TD-17](docs/domains/tech-debt.md)·[TD-18](docs/domains/tech-debt.md), 확인할 것은 [리스크](docs/domains/risks.md) |
 | S3~S9 | 방명록 수직 조각(글 → outbox → 읽기 모델) · 실시간 · 웹 UI · 관측 · 배포 · 인수 | 예정 |
+
+### 사이트 화면 (실제 빌드)
+
+아래 3장은 설계 목업이 아니라 `apps/web` 을 실제로 빌드해 Edge 로 찍은 화면이다. **`/api/me` 응답은 촬영용 고정값으로 가로챘다** — 실제 로그인 왕복의 결과가 아니다. 로그인 후 화면의 이름은 가짜이고 이름 칸은 가렸다. 촬영 조건과 다시 찍는 법은 [`docs/portfolio/screenshots/README.md`](docs/portfolio/screenshots/README.md) 에 있다. 설계 단계의 화면 목업과 그 스크린샷(`docs/design/ui/screenshots/`, [시각 디자인 설계 6절](docs/design/15-visual-design.md))과는 별개다.
+
+| 비로그인 홈 | 로그인 후 홈(이름 가림) | 로그인 실패 안내 |
+|---|---|---|
+| ![비로그인 홈](docs/portfolio/screenshots/home-anonymous.png) | ![로그인 후 홈](docs/portfolio/screenshots/home-signed-in.png) | ![로그인 실패 안내](docs/portfolio/screenshots/login-error.png) |
+
+UI 가 바뀌면 `bun run screenshots` 로 다시 찍는다. 로컬 실기 검증은 `bun run verify:local`(사용법은 [배포 런북 7절](docs/design/19-live-deploy-runbook.md#7-l4-확인-항목))이다.
 
 지금 저장소가 보여 주는 것: ① 결정의 근거와 기각한 대안([ADR](docs/adr/README.md)), ② 설계와 구현이 어긋난 사례의 기록([편차 로그](docs/deviation-log.md)), ③ 요구 → 설계 → 시험 → 코드 사슬([추적표](docs/traceability.md)), ④ 코드가 설계 규칙을 어기면 실패하는 [CI](.github/workflows/ci.yml). 아래 "증명하려는 역량" 표는 **목표**이며, 구현이 끝난 것은 표의 `아키텍처`·`인증` 일부의 토대뿐이다.
 
@@ -95,7 +105,7 @@ flowchart TD
 | ④ 개발 루프 | 맥락 이해 후 직접 수정 | 계획·코드·리뷰·테스트 작성 | [추적표](docs/traceability.md), [편차 로그](docs/deviation-log.md), 커밋의 `Authorship` 트레일러(H/A/G)와 분리 커밋 |
 | ⑤ 배포 | 승인 | CI/CD 구성 | [CI/CD 설계](docs/design/09-ci-cd.md) |
 
-> 현재 ①~③ 이 끝났고 ④ 는 **공통 기반(S1)과 첫 기능(S2 identity)까지 끝났다.** ⑤ 배포는 로그인 가능한 최소 사이트까지 절차를 만들었고(수동 pull, 자동 배포 루프는 TD-17) 공개 주소 확인이 남아 있다. 속도에 대한 수치는 [목표 3](#목표)에 따라 **측정한 뒤에만** 이 표 옆에 적는다.
+> 현재 ①~③ 이 끝났고 ④ 는 **공통 기반(S1)과 첫 기능(S2 identity)까지 끝났다.** ⑤ 배포는 로그인 가능한 최소 사이트까지 절차를 만들었고(수동 pull, 자동 배포 루프는 TD-17) 공개 주소에서의 로그인 확인이 남아 있다. 속도에 대한 수치는 [목표 3](#목표)에 따라 **측정한 뒤에만** 이 표 옆에 적는다.
 
 | 보고 싶은 것 | 위치 |
 |---|---|

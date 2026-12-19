@@ -61,7 +61,7 @@
 | 실행 | Bun | — | **관문부 G3** | 위 §2 경고 |
 | 스타일 | **Tailwind CSS 4** + **shadcn/ui** | 4.3.4 / CLI 4.23 | 확정 | CSS 우선 설정(`@theme`) |
 | 서버 상태 | **TanStack Query** | 5.105 | 확정 | 서버 컴포넌트에서 prefetch → dehydrate/hydrate. Server Action 을 `queryFn` 으로 쓰지 않음 |
-| i18n | **next-intl** | 4.14 | 확정 | 경로 기반 ko/en, `[locale]` 하위, Next 16 의 `proxy.ts` |
+| i18n | **next-intl** | 4.14 | 확정 — **최소판(2026-12-18)은 미사용**(한국어 단일, TD-17 17-4·DV-072) | 경로 기반 ko/en, `[locale]` 하위, Next 16 의 `proxy.ts` |
 | WebSocket 클라이언트 | 브라우저 내장 `WebSocket` + **직접 재접속**(지수 백오프 + 무작위 지연, 순번 복구) | — | 확정 | ADR-014. 내장은 자동 재접속이 없다 |
 | 3D (Phase 1-B) | three.js / React Three Fiber | — | 후속 | 클라이언트 전용(SSR 제외) |
 | 자체 호스팅 주의 | 다중 인스턴스 시 `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`·`deploymentId`, 스트리밍은 프록시 버퍼링 끄기 | — | 확정 | 단일 인스턴스면 후자가 핵심 |
@@ -70,7 +70,7 @@
 
 | 영역 | 선택 | 버전 | 상태 | 비고 |
 |---|---|---|---|---|
-| 리버스 프록시 | **nginx** | 구현 시 고정 | **관문부 G7** | 경로 라우팅·WebSocket·`limit_req`. TLS 는 Funnel 이 종료해 nginx 는 평문 로컬 포트로 받는다. `realip` 모듈이 소스 기본 빌드에 없어 **사용할 이미지에 포함됐는지 확인**(Funnel 의 클라이언트 IP 헤더는 G14 ④). Oracle 경로(선택적 후속, 미추진) TLS 자동화 방식은 Oracle 을 추진할 때까지 보류 |
+| 리버스 프록시 | **nginx** | `nginx:1.30-alpine`(digest 고정, `infra/compose/compose.live.yaml`·`build.yml` 의 `NGINX_IMAGE` 가 같은 값) | **관문부 G7**. 최소판 구현됨, 서버 실행 전 | 경로 라우팅·WebSocket·`limit_req`. TLS 는 Funnel 이 종료해 nginx 는 평문 로컬 포트로 받는다. `realip` 모듈이 소스 기본 빌드에 없어 **사용할 이미지에 포함됐는지 확인**(Funnel 의 클라이언트 IP 헤더는 G14 ④). Oracle 경로(선택적 후속, 미추진) TLS 자동화 방식은 Oracle 을 추진할 때까지 보류 |
 | 노출(집 PC) | Tailscale Funnel (`tailscale funnel`, 호스트 서비스) | v1.38.3+ (요건) | **관문부 G14** | 모든 플랜 가능·베타. 포트 443·8443·10000, `*.ts.net` 하위만, TLS 는 PC 에서 종료(nginx 는 평문 로컬 포트). WebSocket 통과·대역폭·클라이언트 IP **미확인** |
 | DNS·도메인 | 없음 — `<호스트>.<tailnet 이름>.ts.net` (사용자가 이름을 고를 수 없음, MagicDNS·HTTPS 인증서 필요) | — | 가정 A-035 | Cloudflare 무료 DNS(A-006)는 폐기 |
 | K8s 진입(검증본) | Gateway API **v1.7.0**, 구현체 **Envoy Gateway** v1.9.3 | — | **관문부 G8** | WebSocket(HTTPRoute) 동작과 k3d 에서의 노출은 실측 |
@@ -106,7 +106,11 @@
 | 린트·포맷 | **Biome** | 2.6 | 확정 | **계층 검사는 못 한다**(`noRestrictedImports` 는 임포트하는 쪽을 구분하지 못함) → 위 도구가 맡는다 · 설정의 `$schema` 는 설치본(`./node_modules/@biomejs/biome/configuration_schema.json`)을 가리킨다 — 공개 URL 은 설치 버전과 어긋난다(S1-1) |
 | 단위·통합 시험 | **`bun test`** | Bun 내장 | 확정 | `mock.module` 지원. 가짜 타이머 지원 여부는 미확인 → 시계는 포트로 주입(ADR-019) |
 | DB 통합 시험 | CI 의 compose 서비스(실제 Postgres) | — | 확정 | Testcontainers 는 Bun 호환 확인 후(**G9**, 선택) |
-| E2E | **Playwright** | 1.64.1 | 채택(Bun 동작 확인) | `bun add -d @playwright/test` + `bunx playwright install chromium`(브라우저 약 150MB를 CI 에서 받음) |
+| E2E | **Playwright** | 1.64.1 | 채택(Bun 동작 확인) — 아직 E2E 시험은 없다 | `bun add -d @playwright/test` + `bunx playwright install chromium`(브라우저 약 150MB를 CI 에서 받음) |
+| 스크린샷·로컬 브라우저 확인 | **`playwright-core`** + 이 PC 에 설치된 **Edge**(`channel: "msedge"`) | 1.66.1 | 사용 중(DV-066) | 소개용 스크린샷(`bun run screenshots`)과 `verify:local` 의 browser 단계. 러너·chromium 다운로드를 쓰지 않는다. Edge 는 자동 갱신돼 Playwright 버전과 벌어질 수 있다. CI 감사(`bun audit`) 범위 밖이다 |
+| 로컬 Postgres·이미지 확인 | **WSL2 의 docker**(Windows 개발 PC) | docker 29.1.3(관측) | 사용 중 | `verify:local` 은 일회용 compose 프로젝트 `pf-localverify`(호스트 55434)에서만 DB 를 올리고 지운다. 사람의 dev DB(55432)는 따로다 |
+| 비밀 스캔(로컬) | **gitleaks** | 8.30.1(CI 와 같은 릴리스) | 이 PC 에 미설치 | `ops-log:issues --apply` 의 전제(버전이 다르면 거절). 설치는 사람 몫(런북 8-4절) |
+| 이미지 스캔 | **Trivy**(CLI 릴리스 바이너리) | 0.77.0 | 사용 중(CI) | `build.yml` 의 `nginx-scan`·`image` 잡. 체크섬 검증 후 설치, 서드파티 액션 없음 |
 | 타입 검사 | `tsc -b --noEmit` | 7.0.2 | 확정 | CI 필수 |
 
 ## 10. M1 에서 쓰지 않는 것

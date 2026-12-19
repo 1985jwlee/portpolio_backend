@@ -52,7 +52,7 @@ U1e(콜백 변경)는 U1c 로 개발 로그인이 새 App 으로 확인된 **뒤
 | U7 | 개발 PC·서버·브라우저 | 아래 7절 L4-1~L4-12 | 각 항목 결과를 8절 형식으로 |
 | U8 | 확인 뒤 | 8절 형식으로 기록: G3 결과 파일과 ADR-022 G3 행, TD 16-6 닫힘, 머지 후 비밀 스캔(L4-9), README 운영 확인 날짜, 11-plan S0 잔여 G7 "Funnel 실경유"(L4-6 결과) | 문서 커밋(사람이 쓴 기록이면 `Authorship: H`) |
 | U9 | 필요 시 | 되돌리기(5절 끝) | — |
-| (선택) | 언제든 | `build.yml` 의 `config-check`·`image` 를 브랜치 보호 필수 검사에 올릴지 결정(저장소 설정 — TD-17 17-6) | 저장소 설정 |
+| (선택) | 언제든 | `build.yml` 의 `config-check`·`image`·`nginx-scan` 을 브랜치 보호 필수 검사에 올릴지 결정(저장소 설정 — TD-17 17-6). `nginx-scan` 은 nginx 이미지의 높음 이상 취약점을 보는 잡이고 **푸시만 막는다**(`PUSH_ALLOWED`) — 필수 검사에 넣지 않으면 nginx CVE 가 있어도 PR 머지는 막히지 않는다 | 저장소 설정 |
 
 ## 5. 명령
 
@@ -81,17 +81,47 @@ docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/co
 | # | 확인 | 방법 |
 |---|---|---|
 | L4-1 | 컨테이너 전부 healthy | 서버 `pfc ps` |
-| L4-2 | 같은 출처 라우팅·쿠키·nonce·SSR | 개발 PC 에서 `bun run live:check https://qd.tail91f132.ts.net` 3회 — 전 항목 통과, 결과 JSON 3개 보관 |
+| L4-2 | 같은 출처 라우팅·nonce·SSR(로컬 대체) | **로컬 대체**: 개발 PC 에서 `bun run verify:local --images --base-commit <기준>` 의 `live` 단계(7-1절). 운영 주소를 직접 치지 않는다. **로컬로 못 보는 것은 비어 있다** — nginx 보안 헤더 6종(`live-check` 의 `security-headers`), `Secure` 쿠키(`session-cookie`), nginx 의 경로 규칙, 그리고 R-2 재해석(L4-10). 7-2절 |
+| L4-2b | 로컬이 비운 것의 운영 확인(사람) | 로컬 대체가 보지 못한 위 네 가지는 운영에서 처음 본다. 사람이 개발 PC 에서 `bun run live:check https://qd.tail91f132.ts.net` 를 돌려 `security-headers`·`session-cookie`·`internal-blocked` 가 통과하는지 본다. **이 PC 의 이번 런은 하지 않았다 — 대기** |
 | L4-3 | 로그인 → 표시 이름 → 로그아웃 | 브라우저: [GitHub로 로그인] → 운영 App 승인 → 화면에 표시 이름(+관리자) → [로그아웃] → 손님 이름으로 돌아옴. 개발자 도구 Network 의 `/api/me` 응답 `kind`·`isAdmin` 확인 |
 | L4-4 | 하이드레이션·CSP 위반 0 | 위 과정 중 콘솔에 `Content Security Policy` 위반 0, 메뉴가 "확인하는 중"에서 바뀜(R-13) |
-| L4-5 | 보안 헤더·내부 경로 차단 | L4-2 결과의 해당 항목 |
+| L4-5 | 보안 헤더·내부 경로 차단 | **운영 전용** — L4-2b 결과의 `security-headers`·`internal-blocked` 항목. 로컬 `verify:local` 의 `security-headers` 는 `로컬 비대상` 이고 `internal-blocked` 는 nginx 가 아니라 `scripts/dev-proxy.ts` 가 흉내 낸 규칙이라 nginx 의 증거가 아니다 |
 | L4-6 | realip 동작 | 개발 PC 에서 `/api/auth/github` 를 20회 연속 요청해 429 를 받은 직후 휴대폰(셀룰러)에서 같은 주소를 열어 302(GitHub 로 이동)면 통과. 휴대폰도 429 면 realip 실패(R-7·R-8). rootlesskit 포트 드라이버 값(`systemctl --user show docker -p Environment` 의 `DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER`, 없으면 기본값)을 함께 적는다 |
 | L4-7 | 우아한 종료 | `time docker compose … stop web` 이 15초 안, `docker inspect` 종료 코드 0 또는 143(R-6) |
 | L4-8 | stderr 예외 없음 | `pfc logs web` 에 `Error`·`unhandledRejection` 없음 |
 | L4-9 | 비밀 스캔(머지 후) | main push 의 `ci` 실행에서 `secret-scan` "전체 이력" 단계 성공, 로그의 `commits scanned`·`no leaks found`(R-10) |
-| L4-10 | 상류 재해석 연습 | L4-2 1회 통과 뒤 `pfc up -d --force-recreate api web` → healthy 대기 → **proxy 를 건드리지 않고** 20초 뒤 `bun run live:check …` 1회 통과(502·503 없음)(R-2) |
+| L4-10 | 상류 재해석 연습(로컬 대체 불가 — 비어 있음) | 로컬 `verify:local` 은 nginx 가 없어 이 확인을 대신하지 못한다. R-2 는 PR CI `config-check` 의 재해석 시험이 먼저 판정한다. 운영에서는 L4-2b 통과 뒤 `pfc up -d --force-recreate api web` → healthy 대기 → **proxy 를 건드리지 않고** 20초 뒤 `bun run live:check …` 1회 통과(502·503 없음)(R-2). 이 PC 의 이번 런은 하지 않았다 — 대기 |
 | L4-11 | 자원 상한이 실제로 걸림 | ① `docker info` 의 `Cgroup Driver: systemd`·`Cgroup Version: 2` ② `cgroup.controllers` 에 `memory pids` ③ `docker inspect -f '{{.Name}} {{.HostConfig.Memory}} {{.HostConfig.PidsLimit}}'` 가 다섯 컨테이너 모두 0 이 아님 ④ L4-2 직후 `docker stats --no-stream` 의 메모리 사용량 기록(상한 대비)(R-9) |
 | L4-12 | 로그 회전이 실제로 걸림 | `docker inspect -f '{{.Name}} {{.HostConfig.LogConfig}}'` 가 다섯 컨테이너 모두 `json-file` + `max-size:20m max-file:10` |
+
+### 7-1. 로컬 사전 확인 — `bun run verify:local`
+
+운영에 올리기 전에 이 PC 에서 같은 출처 스택을 일회용으로 띄워 보는 도구다(L3). 운영 서버에는 접속하지 않는다.
+
+```
+bun run verify:local [--only a,b] [--skip a] [--images] [--hold] [--check-fresh] [--base-commit <sha>] [--out <dir>]
+```
+
+- **단계**: preflight → isolation → l1(typecheck·lint·arch) → l2(루트 `bun test`) → db → stack → live → browser → (images, `--images` 를 줄 때만) → teardown. 보고서는 `.local-verify/report.md`(사람용)·`report.json` 이다.
+- **무엇을 띄우나**: WSL docker 의 일회용 Postgres(compose 프로젝트 `pf-localverify`, 호스트 **55434**)와 api·worker·web, 같은 출처 개발 proxy(`scripts/dev-proxy.ts`, `localhost:8080`). **사람의 dev DB(55432)는 건드리지 않는다.** 웹은 `HOSTNAME=127.0.0.1` 로 뜬다. 끝나면 프로세스·포트·compose 프로젝트·볼륨을 모두 지운다.
+- **`--base-commit <sha>`**: 격리 검사(로그인 경로 보호 파일이 기준 대비 바뀌지 않았는지)는 **이 인자를 줄 때만** 돈다. 주지 않으면 isolation 은 `건너뜀` 이고 `--only isolation` 만 쳐도 종료 코드 0 이다 — 격리를 확인하려면 기준을 꼭 준다. 허용 블록(`auth-menu.tsx` 의 64-70줄)이 `6c90be8` 기준 줄 번호라 다른 기준에서는 맞지 않을 수 있다(TD-18 18-8).
+- **`--images`**: WSL docker 로 server·web 이미지를 빌드해 `build.yml` 의 스모크 기준(설정 없이 세 진입점 종료 코드 78, web `/healthz` 200, CSP nonce, `docker stop -t 15` 의 시간·종료 코드)을 되풀이한다. Trivy·푸시는 하지 않는다. CI 의 web 스모크가 보는 `--security-opt no-new-privileges` 로 띄운 상태의 `/` 200 은 로컬 쪽에 일부 빠져 있다(TD-18 18-12).
+- **`--hold`**: 스택을 띄운 채 멈춘다. 사람이 ① 개발 OAuth App 의 콜백이 `http://localhost:8080/api/auth/github/callback` 인지 확인하고 ② 브라우저에서 로그인해 `/api/me` 의 `kind`·`isAdmin` 을 보고 ③ 로그아웃 뒤 `anonymous` 로 돌아오는지 본다. Enter 를 누르면 정리로 간다. 결과는 `report.md` 의 "사람 확인" 칸에 적는다(숫자 ID·Client ID·쿠키 값은 적지 않는다). 일회용 DB 라 로그인 흔적이 사람의 dev DB 에 남지 않는다.
+- **`--check-fresh`**: 보고서가 지금 작업 트리의 결과인지만 본다(HEAD 와 작업 트리 지문 비교). 보고서를 인용하기 전에 한다. 보고서 머리의 "미커밋 변경 위의 결과" 경고를 지나치지 않는다.
+- **인용할 때 주의**: 실행마다 `.local-verify/logs/` 를 비우므로 이전 실행의 로그 경로는 사라진다. browser 단계는 `docs/portfolio/screenshots/` 를 덮어쓴다(TD-18 18-10). docker 가 없는 호스트에서는 db 이후 단계가 `불가` 인 채 **종료 코드 0** 일 수 있다 — `exit=0` 만 보지 말고 단계별 행을 본다(TD-18 18-11).
+
+### 7-2. 로컬 대체가 못 보는 것 (L4-2·L4-10)
+
+L4-2·L4-10 의 운영 직접 `live:check` 를 위 로컬 확인으로 바꿨다. 로컬 `live` 단계는 nonce·SSR·페이지 캐시 없음·로그인 시작 302(GitHub 호스트·`redirect_uri` 일치)·쿠키 없는 로그아웃 200 은 본다. **다음은 로컬에서 비어 있다.**
+
+| 비는 것 | 왜 못 보나 | 어디서 보나 |
+|---|---|---|
+| nginx 보안 헤더 6종(`Strict-Transport-Security`·`X-Content-Type-Options`·`Referrer-Policy`·`Permissions-Policy`·`Cross-Origin-Opener-Policy`·`X-Frame-Options`) | 로컬 proxy 는 nginx 가 아니라 `dev-proxy.ts` 이고 보안 헤더를 붙이지 않는다. `live` 단계가 `로컬 비대상` 으로 표시한다 | 운영 L4-2b |
+| `Secure` 쿠키(`__Host-sid`) | 로컬 응답의 쿠키에는 `Secure` 속성이 없고(`live` 단계가 `로컬 비대상 — Secure 없음` 으로 표시) 이름이 `sid` 다 | 운영 L4-2b·L4-3 |
+| nginx 의 경로 규칙(내부 경로 404 등) | 로컬 `internal-blocked` 통과는 `dev-proxy.ts` 가 `pf.conf` 의 규칙을 흉내 낸 결과이지 nginx 설정의 증거가 아니다 | PR CI `config-check`(`nginx -t`·응답 시험)·운영 L4-2b |
+| R-2 상류 재해석 | nginx 가 없다 | PR CI `config-check`, 운영 L4-10 |
+
+`limit_req` 도 로컬에 없다(R-7·R-8 은 운영 L4-6 몫).
 
 **첫 기동에서 먼저 볼 것**: api 가 healthy 인데 사이트의 `/api/*` 가 502 면 R-1(api 의 바인드 주소)을 의심한다. `pfc exec proxy wget -qO- http://api:3001/readyz` 로 proxy 컨테이너에서 api 에 직접 닿는지 본다.
 
@@ -117,6 +147,37 @@ docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/co
 
 `docs/design/11-implementation-plan.md` §7.1 "A층 공개 게이트 선행 항목" 표의 FR-110 행에 전체 이력 스캔 기록을 남긴다. 2026-12-16 main `7cfca87` 실행 `49827820825` 에서 138 commits, no leaks(gitleaks 8.30.1)였다는 기록이 계획에 있다. 배포 커밋 `<SHA>` 의 main 실행 `<run id>` 결과는 머지 후 사람이 채운다. 저장소는 이 시점 이전부터 공개 상태였다. `.env.dev` 는 `.gitignore` 의 `.env.*` 로 추적되지 않아 스캔 대상이 아니다.
 
+### 8-4. 운영 로그 → 이슈 등재 (`ops-log:issues`, 사람이 손으로 돌린다)
+
+서버의 에러 로그를 개발 PC 로 가져와 GitHub 이슈로 올리는 수동 절차다(ANSWERS A6). 자동 수집·전송은 없다. **저장소가 공개라서 이슈 본문에 쿠키·토큰·숫자 ID·DB 주소가 실리면 안 된다** — 스크립트가 마스킹하고 마지막에 gitleaks 로 한 번 더 막지만 TD-18 18-2 가 열려 있다. 아직 한 번도 `--apply` 로 돌린 적이 없다.
+
+1. **로그 가져오기.** 서버 `~/pf` 에서 `pfc logs --no-color --since <시각> api worker proxy > ops.log` 처럼 파일로 받아 개발 PC 의 저장소 루트 `ops-logs/` 로 옮긴다(`scp`). `ops-logs/` 는 `.gitignore` 대상이다. 입력은 `pfc logs` 출력(`<서비스>-<n>  | ` 접두 + JSON 한 줄)이거나 접두 없는 JSON 줄이다. 후보는 앱 로그의 `error` 와 nginx 5xx 뿐이다.
+2. **gitleaks 8.30.1 설치(사람).** CI(`.github/workflows/ci.yml:159-161`)와 **같은 릴리스** `8.30.1` 이어야 한다 — 스크립트가 버전이 다르면 `--apply` 를 거절한다(종료 코드 4). WSL 이면 CI 와 같은 linux_x64 자산을 받아 릴리스의 `gitleaks_8.30.1_checksums.txt` 로 체크섬을 검증한다(`ci.yml:161` 의 linux_x64 sha256 `551f6fc8…70eb`). Windows 면 같은 릴리스의 Windows 자산을 받아 같은 체크섬 파일로 검증한다. 스크립트는 PATH 의 `gitleaks` 를 먼저, 없으면 WSL(`wsl -d Ubuntu-26.04 -- gitleaks`)을 찾는다. 다른 실행 방법은 `--gitleaks "<명령>"` 으로 준다. **이 PC 에는 gitleaks 가 없어 이번 런은 설치하지 못했다 — 대기.**
+3. **dry-run 먼저.** `bun run ops-log:issues ops-logs/<파일>` — `--apply` 없이 돌리면 gh 에 쓰지 않고 이슈 후보를 `새 이슈`·`댓글 갱신`·`건너뜀`·`막힘` 으로만 보여 준다. gitleaks 가 없어도 돌지만 그 경우 마지막 방어선이 빠진 결과다.
+4. **라벨 만들기(사람, 한 번).** `gh label create ops-log`. 라벨이 없으면 `--apply` 가 종료 코드 3 으로 멈춘다. **이 PC 에서는 실제 gh 인증·라벨 생성을 하지 않았다 — 대기.**
+5. **등재.** `bun run ops-log:issues ops-logs/<파일> --apply`. 기본은 같은 오류가 3건 이상일 때만(`--min-count`), 한 번에 최대 5건(`--max-issues`)이다. 치명 오류(`err.kind=unexpected`·`startup failed`)는 1건이어도 등재한다.
+6. **종료 코드.**
+
+| 코드 | 뜻 |
+|---|---|
+| 0 | 정상(등재 0건 포함) |
+| 1 | 막힌 이슈가 있다(마스킹 뒤에도 비밀 모양이 남음). 해당 줄을 확인하고 원문은 이슈에 올리지 않는다 |
+| 2 | 사용법 오류(인자) |
+| 3 | gh 실패·라벨 없음·목록 상한(`--list-limit`, 기본 1000) 도달 |
+| 4 | `--apply` 인데 gitleaks 를 쓸 수 없다(없음·버전 다름) |
+
+7. **재발 규칙.** 같은 지문(`[fp:<12자>]`)의 **열린** 이슈가 있으면 새 이슈 대신 댓글을 단다. 같은 입력이 이미 댓글·본문에 표식(`ops-log-input`)으로 있으면 건너뛴다. 입력 해시는 **파일 이름이 아니라 내용**으로 만든다(파일별 SHA-256 을 정렬해 다시 해시한 앞 8자) — 같은 이름에 새 로그를 받아도, 이름만 바꿔 다시 넣어도 올바르게 갈리고, 같은 로그로 `--apply` 를 다시 돌려도 댓글이 늘지 않는다. 그 지문의 이슈가 **닫혀 있으면** 새 이슈를 열고 가장 최근 닫힌 이슈를 가리킨다. 이슈 제목은 지문에 의존하므로 **정규화 규칙을 바꾸면 이미 올라간 이슈와 지문이 어긋나 중복 이슈가 생긴다**(TD-18 18-9 — 첫 등재 전에 버전을 넣는 것을 권한다).
+
 ## 9. 알려진 한계
 
 이 런북으로 올린 사이트는 로그인·로그아웃 메뉴만 있는 최소판이다. 방명록·실시간·관측·백업, 정적 대체 페이지, 자동 배포는 없다([TD-17](../domains/tech-debt.md)). `audit`·Trivy 가 웹 의존(`next`·`react`)의 취약점 공지로 막히면 `next` 패치 업데이트 PR 을 먼저 머지한다(TD-17 17-9).
+
+**사람 몫이고 아직 하지 않은 것 (2026-12-19 기준 — 전부 대기):**
+
+| 일 | 어디 | 상태 |
+|---|---|---|
+| 개발용 OAuth App 콜백(`http://localhost:8080/api/auth/github/callback`) 확인 — `verify:local --hold` 로 실제 GitHub 로그인 왕복 | 개발 PC·브라우저 | 대기 — 보고서의 "사람 확인" 칸이 비어 있다 |
+| gitleaks 8.30.1 설치(8-4절) | 개발 PC(WSL 또는 Windows) | 불가 — 이 PC 에 없다 |
+| gh 라벨 `ops-log` 생성·실제 `gh` 인증으로 `--apply`(8-4절) | 개발 PC | 대기 — 실제 gh 로 돌려 본 적 없다 |
+| GitHub Actions 첫 실행(`config-check`·`nginx-scan`·`image`·`ci`) | GitHub | 대기 — PR·main 에서만 볼 수 있다(리스크 R-2·R-3·R-10·R-11·R-19) |
+| 운영 L4(U0~U9, 7절 L4-1~L4-12 중 로컬로 대체되지 않는 것) | 서버·휴대폰 | 대기 |
