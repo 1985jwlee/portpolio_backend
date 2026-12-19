@@ -246,7 +246,7 @@ module.exports = {
 		parser: "swc",
 		doNotFollow: { path: "node_modules" },
 		// 의도적 위반 픽스처 — 실저장소 검사에서만 의미가 있다(픽스처 루트의 경로는 modules/… 로 시작한다).
-		exclude: { path: "^scripts/fixtures/" },
+		exclude: { path: ["^scripts/fixtures/", "^apps/web/\\.next/"] },
 		// 패키지 exports 의 하위 경로(예: dependency-cruiser/config-utl/…)를 해석한다. 이 조건 목록이 없으면
 		// 하위 경로 임포트가 해석 실패(unresolvable)로 찍힌다 — dependency-cruiser 초기 설정 템플릿의 권장값이다.
 		enhancedResolveOptions: {

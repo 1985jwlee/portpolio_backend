@@ -1,0 +1,7 @@
+# verify:local 의 일회용 Postgres — 프로젝트 이름 pf-localverify 로만 쓰고 정리 때 `down -v` 한다.
+# compose.yaml·compose.dev.yaml 과 함께 겹쳐 쓴다. dev 의 55432 공개를 덮어 호스트 포트 55434 하나만 연다.
+# 사람의 dev DB(pf-postgres-1, 55432)와 볼륨·이름·포트가 겹치지 않는다.
+services:
+  postgres:
+    ports: !override
+      - "127.0.0.1:55434:5432"

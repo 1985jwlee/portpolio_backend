@@ -1,0 +1,22 @@
+{
+	"name": "@pf/web",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"build": "bun --bun next build",
+		"start": "cp -R .next/static .next/standalone/apps/web/.next/ && bun .next/standalone/apps/web/server.js"
+	},
+	"dependencies": {
+		"next": "16.4.5",
+		"react": "19.3.1",
+		"react-dom": "19.3.1"
+	},
+	"devDependencies": {
+		"@types/bun": "1.4.4",
+		"@types/node": "22.20.8",
+		"@types/react": "19.3.4",
+		"@types/react-dom": "19.3.0",
+		"typescript": "7.0.2"
+	}
+}

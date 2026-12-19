@@ -1,0 +1,153 @@
+# 운영 오버라이드 — 기존 compose.yaml(postgres) 위에 api·worker·web·proxy 를 얹는다.
+# 서버 명령(저장소 루트와 같은 위치에서):
+#   docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.live.yaml <명령>
+# 네트워크는 정의하지 않는다 — compose 프로젝트 기본 네트워크(사용자 정의 bridge)라 내장 DNS 127.0.0.11 이 있고,
+# nginx 상류 재해석(infra/nginx/conf.d/pf.conf)이 그 DNS 를 쓴다.
+# .env 를 env_file 로 통째 넘기지 않는다 — 서비스마다 필요한 키만 아래에서 하나씩 넘긴다.
+
+# 로그 회전 — 정본 docs/adr/ADR-027-server-logs.md. 데몬 설정(daemon.json)에 기대지 않고 서비스마다 건다.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "10"
+
+# 앱 컨테이너 공통 강화(ADR-054: Bun 이미지는 tmpfs /tmp 만 있으면 cap_drop ALL 로 기동한다).
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  restart: unless-stopped
+  logging: *logging
+
+x-pf-server: &pf-server
+  image: ghcr.io/1985jwlee/pf-server:${PF_IMAGE_TAG:?PF_IMAGE_TAG 가 없다 — main 에서 푸시된 sha-<7자> 태그를 .env 에 채운다}
+
+services:
+  postgres:
+    # 개발 compose.yaml 의 태그는 그대로 두고 운영만 digest 로 고정한다(조회 2026-12-17, 갱신하면 태그 표시와 날짜를 함께 바꾼다).
+    image: postgres:18-alpine@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
+    # ADR-054 — cap_drop ALL 만으로는 기동하지 못해 필요한 것만 되돌린다.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/var/run/postgresql"]
+    restart: unless-stopped
+    logging: *logging
+    # 상한은 호스트 보호용이다(성능 요구 아님) — 실측 사용량(L4-11)으로 조정한다. CPU 상한은 rootless 기본 위임이 아니라 걸지 않는다(TD-17).
+    mem_limit: 1g
+    pids_limit: 512
+
+  migrate:
+    <<: *pf-server
+    profiles: ["tools"]
+    command: ["bun", "scripts/db-migrate.ts"]
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: ${DATABASE_URL_MIGRATOR:?DATABASE_URL_MIGRATOR 가 없다 — .env 에 채운다}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    logging: *logging
+    mem_limit: 512m
+    pids_limit: 256
+
+  api:
+    <<: [*pf-server, *hardened]
+    command: ["bun", "apps/api/src/main.ts"]
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: ${DATABASE_URL_API:?DATABASE_URL_API 가 없다 — .env 에 채운다}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN 이 없다 — .env 에 채운다}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:?GITHUB_CLIENT_ID 가 없다 — .env 에 채운다}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:?GITHUB_CLIENT_SECRET 이 없다 — .env 에 채운다}
+      GITHUB_REDIRECT_URI: ${GITHUB_REDIRECT_URI:?GITHUB_REDIRECT_URI 가 없다 — .env 에 채운다}
+      OAUTH_STATE_SECRET: ${OAUTH_STATE_SECRET:?OAUTH_STATE_SECRET 이 없다 — .env 에 채운다}
+      ADMIN_GITHUB_IDS: ${ADMIN_GITHUB_IDS:?ADMIN_GITHUB_IDS 가 없다 — .env 에 채운다}
+      SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-__Host-sid}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-7}
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:3001/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    stop_grace_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    tmpfs: ["/tmp"]
+    mem_limit: 512m
+    pids_limit: 256
+
+  worker:
+    <<: [*pf-server, *hardened]
+    command: ["bun", "apps/worker/src/main.ts"]
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: ${DATABASE_URL_WORKER:?DATABASE_URL_WORKER 가 없다 — .env 에 채운다}
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:3003/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    tmpfs: ["/tmp"]
+    mem_limit: 512m
+    pids_limit: 256
+
+  web:
+    <<: *hardened
+    image: ghcr.io/1985jwlee/pf-web:${PF_IMAGE_TAG:?PF_IMAGE_TAG 가 없다 — main 에서 푸시된 sha-<7자> 태그를 .env 에 채운다}
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    stop_grace_period: 15s
+    # read_only 아래에서 Next 가 쓰는 곳.
+    tmpfs: ["/tmp", "/app/apps/web/.next/cache"]
+    mem_limit: 1g
+    pids_limit: 256
+
+  proxy:
+    # 조회 2026-12-17. nginx 1.30 은 ADR-054 실측 버전이고 상류 resolve 를 지원한다(1.27.3+).
+    image: nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    user: "101:101"
+    # 루프백에만 게시한다 — 공개는 Tailscale Funnel 이 이 포트로 들어온다.
+    ports: ["127.0.0.1:28080:8080"]
+    volumes:
+      # /etc/nginx 통째 마운트 금지 — 이미지의 mime.types 가 가려진다.
+      - ../nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../nginx/conf.d:/etc/nginx/conf.d:ro
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/nginx-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    # 최초 기동 순서용이다 — 상류 IP 변경은 nginx 의 resolve 가 맡는다.
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    mem_limit: 128m
+    pids_limit: 128

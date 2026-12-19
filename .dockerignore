@@ -1,0 +1,15 @@
+.git
+**/node_modules
+**/.next
+.pipeline-dev
+.claude
+graphify-out
+spikes
+docs
+# 환경 파일은 견본도 이미지에 넣지 않는다.
+.env
+.env.*
+secrets
+incidents
+.local-verify
+ops-logs
