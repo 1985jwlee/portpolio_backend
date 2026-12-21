@@ -120,16 +120,28 @@ describe("identitySettings", () => {
 	});
 
 	test("A5 GITHUB_REDIRECT_URI 의 오리진이 PUBLIC_ORIGIN 과 다르면 78 이고 같은 오리진은 통과한다", () => {
-		for (const redirect of [
-			"http://127.0.0.1:8080/api/auth/github/callback",
-			"http://localhost:3001/api/auth/github/callback",
+		for (const overrides of [
+			// AI 수정: 이번 수정이 지운 스킴 있는 오리진 불일치 두 사례를 되살렸다(PUBLIC_ORIGIN 은 base 의 http://localhost:8080). 사례 변수를 overrides 로 바꿔 사례마다 덮어쓸 키만 적게 했다.
+			{
+				GITHUB_REDIRECT_URI: "http://127.0.0.1:8080/api/auth/github/callback",
+			},
+			{
+				GITHUB_REDIRECT_URI: "http://localhost:3001/api/auth/github/callback",
+			},
+			// 직접 작성(H): 스킴 없는 두 값의 오리진이 모두 "null" 이어도 불일치로 본다 (TD-15 15-1)
+			{
+				PUBLIC_ORIGIN: "localhost:8080",
+				GITHUB_REDIRECT_URI: "localhost:3001/api/auth/github/callback",
+			},
+			// 직접 작성 끝
 		]) {
 			let thrown: unknown;
 			try {
 				identitySettings({
 					...base,
 					SESSION_TTL_DAYS: 7,
-					GITHUB_REDIRECT_URI: redirect,
+					// AI 수정: 사례의 덮어쓸 키를 그대로 펼친다(위 사례 구조 변경에 맞춤).
+					...overrides,
 				});
 			} catch (error) {
 				thrown = error;
