@@ -36,7 +36,7 @@ async function forward(
 	const url = new URL(req.url);
 	const headers = new Headers(req.headers);
 	headers.delete("x-forwarded-for"); // pf.conf:73 — 빈 값으로 덮는 것과 같다
-	headers.set("x-request-id", crypto.randomUUID());
+	headers.set("x-request-id", crypto.randomUUID().replaceAll("-", "")); // pf.conf 의 $request_id 와 같은 모양(16진 32자)
 	headers.set("accept-encoding", "identity"); // Bun fetch 의 자동 해제와 헤더가 어긋나지 않게
 	const hasBody = req.method !== "GET" && req.method !== "HEAD";
 	try {

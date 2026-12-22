@@ -86,7 +86,7 @@ describe("healthz · readyz", () => {
 		expect(lines).toEqual([]);
 		await handle("/readyz");
 		expect(lines.map((line) => line.level)).toEqual(["error"]);
-		expect(lines[0]).toMatchObject({ path: "/readyz", status: 503 });
+		expect(lines[0]).toMatchObject({ route: "/readyz", status: 503 });
 		expect(JSON.stringify(lines)).not.toContain("SENTINEL-PW");
 	});
 });
@@ -104,7 +104,12 @@ describe("오류 응답", () => {
 			message: "Not Found",
 		});
 		expect(response.headers.get("X-Trace-Id")).toBe(body.error.traceId);
-		expect(lines[0]).toMatchObject({ level: "warn", status: 404 });
+		expect(lines[0]).toMatchObject({
+			level: "warn",
+			status: 404,
+			route: "unmatched",
+		});
+		expect(JSON.stringify(lines)).not.toContain("/nope");
 	});
 
 	test("들어온 X-Trace-Id 가 uuid 이면 응답·로그가 그 값을 쓴다", async () => {
@@ -194,6 +199,55 @@ describe("오류 응답", () => {
 		expect(JSON.stringify(body)).not.toContain("SENTINEL-DETAIL");
 		// 종료 로그가 err.* 를 싣는다.
 		expect(lines.some((line) => "err.kind" in line)).toBe(true);
+	});
+});
+
+describe("요청 로그의 route·req_id", () => {
+	// Elysia 가 매칭한 템플릿이 종료 로그까지 오는지 본다 — 값이 든 경로는 어디에도 남지 않아야 한다(ADR-027).
+	test("L1 경로 변수가 있는 라우트는 템플릿만 남긴다", async () => {
+		const { root, handle, lines } = makeRoot();
+		root.app.get("/entries/:id", () => "ok");
+		expect((await handle("/entries/SENTINEL-ID")).status).toBe(200);
+		expect(lines[0]).toMatchObject({ route: "/entries/:id", status: 200 });
+		expect(JSON.stringify(lines)).not.toContain("SENTINEL-ID");
+	});
+
+	test("L2 스키마 위반·깨진 JSON·처리기 예외도 매칭된 템플릿을 남긴다", async () => {
+		const { root, handle, lines } = makeRoot();
+		root.app.post("/typed/:id", () => "ok", {
+			body: t.Object({ n: t.Number() }),
+		});
+		root.app.get("/boom/:id", () => {
+			throw new Error("x");
+		});
+		const post = (body: string) =>
+			handle("/typed/SENTINEL-ID", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body,
+			});
+		await post(JSON.stringify({ n: "문자열" }));
+		await post("{broken");
+		await handle("/boom/SENTINEL-ID");
+		expect(lines.map((line) => [line.status, line.route])).toEqual([
+			[400, "/typed/:id"],
+			[400, "/typed/:id"],
+			[500, "/boom/:id"],
+		]);
+	});
+
+	test("L3 identity 모듈의 라우트도 템플릿을 남긴다", async () => {
+		const { handle, lines } = makeRoot();
+		// 기동 전이라 500 이지만 매칭은 된다.
+		await handle("/api/me");
+		expect(lines[0]).toMatchObject({ route: "/api/me", status: 500 });
+	});
+
+	test("L4 nginx 가 넘긴 X-Request-Id 가 로그의 req_id 가 된다", async () => {
+		const { handle, lines } = makeRoot();
+		const rid = "0123456789abcdef0123456789abcdef";
+		await handle("/nope", { headers: { "X-Request-Id": rid } });
+		expect(lines[0]?.req_id).toBe(rid);
 	});
 });
 

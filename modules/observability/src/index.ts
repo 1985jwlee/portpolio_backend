@@ -16,6 +16,15 @@ export { StdoutJsonSink } from "./log-sink.ts";
 export type { LogFields, LoggerOptions, LogLevel } from "./logger.ts";
 export { Logger } from "./logger.ts";
 export { CIRCULAR, REDACTED, Redactor, TOO_DEEP } from "./redactor.ts";
-export { requestLogLevel, resolveTraceId } from "./request-log.ts";
+export {
+	requestLogLevel,
+	resolveRequestId,
+	resolveTraceId,
+} from "./request-log.ts";
 export type { RequestLoggerOptions } from "./request-logger.ts";
-export { RequestLogger, TRACE_HEADER } from "./request-logger.ts";
+export {
+	REQUEST_ID_HEADER,
+	RequestLogger,
+	TRACE_HEADER,
+	UNMATCHED_ROUTE,
+} from "./request-logger.ts";

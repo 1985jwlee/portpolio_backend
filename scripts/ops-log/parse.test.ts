@@ -46,4 +46,14 @@ describe("parseLine", () => {
 		);
 		expect(d?.stack).toEqual([]);
 	});
+	test("경로는 route 템플릿을 쓰고, 없으면 옛 형식의 path 를 쓴다", () => {
+		const at = (extra: Record<string, unknown>) =>
+			toEvent(
+				parseLine(
+					JSON.stringify({ level: "error", msg: "m", app: "api", ...extra }),
+				),
+			)?.path;
+		expect(at({ route: "/api/entries/:id" })).toBe("/api/entries/:id");
+		expect(at({ path: "/api/me" })).toBe("/api/me");
+	});
 });
