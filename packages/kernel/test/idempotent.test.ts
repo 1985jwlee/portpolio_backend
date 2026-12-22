@@ -214,6 +214,8 @@ describe("Idempotent", () => {
 		expect(!out.ok && out.error).toBeInstanceOf(TransientError);
 		expect(bodyCalls.n).toBe(1);
 		expect(committed.size).toBe(0);
-		expect(committed.has(MARKER)).toBe(false);
+		// 직접 작성(H): size 0 이 이미 보장해 이 줄만으로는 빨개지지 않는다 — 판별은 :145 에 있다
+		// AI 수정(15-4): 주석 처리된 expect 를 지웠다 — 죽은 코드를 남기지 않는다. 위 주석(H)이 지운 단언의 이유를 설명한다.
+		// 직접 작성 끝
 	});
 });
