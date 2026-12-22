@@ -50,7 +50,7 @@
 |---|---|
 | 위치 | 손으로 쓴 SQL은 `adapter/postgres/raw/<이름>.ts`에만 둔다. 모듈은 `modules/<m>/src/adapter/postgres/raw/`, 패키지는 `packages/<p>/src/adapter/postgres/raw/`다(DV-016). 빌더 코드는 다른 파일에 둔다 |
 | 머리말 | 파일마다 ① raw로 간 이유(표현 불가 또는 측정 근거 링크) ② `EXPLAIN` 요약 ③ 쓰는 인덱스를 적는다. 표를 읽지 않는 문장(설정, 잠금, 권한, NOTIFY)은 ①만 적는다 |
-| 타입 | raw가 돌려주는 행은 런타임 검증(TypeBox `Value.Check`)으로 타입을 보장한다. 컬럼이 바뀌어도 컴파일 오류가 나지 않는 약점을 메운다. 지금 결과 행을 읽어 쓰는 raw는 `grants.ts`의 두 질의(`current_user`, 소유 스키마 목록)뿐인데, 이를 읽는 `packages/db/src/migrations.ts`는 `Value.Check` 대신 열 값을 `typeof`로만 본다(`@pf/db`는 TypeBox에 의존하지 않는다). 이 규칙에 맞출지는 아직 정하지 않았다 |
+| 타입 | raw가 돌려주는 행은 런타임에 검증해서 타입을 보장한다. 컬럼이 바뀌어도 컴파일 오류가 나지 않는 약점을 메운다. 여러 열을 읽는 행은 TypeBox `Value.Check`로 검증하고, 열 하나의 값만 읽는 조회는 `typeof` 타입 가드로 확인해도 된다(사용자 결정 2026-12-22). 지금 결과 행을 읽어 쓰는 raw는 `grants.ts`의 두 질의(`current_user`, 소유 스키마 목록)뿐이고, 둘 다 열 하나를 읽어 `packages/db/src/migrations.ts`가 `typeof`로 확인한다 |
 | 시험 | raw 쿼리마다 실제 Postgres 통합 시험을 하나 이상 둔다(경합이 있는 것은 08의 동시성 시험) |
 | 목록 | 아래 레지스트리에 한 줄씩 등록한다. CI(`B11-raw-sql`)가 보는 것은 위치다. `raw/` 밖의 `sql` 태그는 실패시키지만, `raw/` 안 파일이 목록에 있는지는 보지 않는다. 등록은 파일 머리말("raw SQL 레지스트리(ADR-025)")과 리뷰로 지킨다 |
 | DDL | 마이그레이션의 raw 객체(부분 인덱스, 함수, 트리거)는 G10 규칙(tech-stack §11.1)과 같은 목록으로 관리한다 |
@@ -105,4 +105,4 @@ ADR-017, ADR-019, ADR-021, ADR-022, ADR-023
 
 ## 개정 이력
 - 2026-11-23: S1-4 구현에 맞춰 레지스트리에 `packages/db` raw 세 행(`tx-settings`·`migration-lock`·`grants`)을 더했다(DV-016).
-- 2026-12-22: 구현 현황을 적었다. 레지스트리에 `notify.ts`(S1-8)와 `ping.ts`(S1-11) 행을 더하고 검사 칸을 실제 규칙(`B11-write`·`B11-raw-sql`)으로 고쳤다(DV-004, DV-015). raw 반환 행 검증 규칙과 지금 코드가 다르다는 것을 적었다.
+- 2026-12-22: 구현 현황을 적었다. 레지스트리에 `notify.ts`(S1-8)와 `ping.ts`(S1-11) 행을 더하고 검사 칸을 실제 규칙(`B11-write`·`B11-raw-sql`)으로 고쳤다(DV-004, DV-015). raw 반환 행 검증 규칙과 지금 코드가 다르다는 것을 적었다. raw 반환 행 검증 규칙에 '열 하나의 값만 읽는 조회는 `typeof`로 확인해도 된다'를 더했다(사용자 결정 2026-12-22).
