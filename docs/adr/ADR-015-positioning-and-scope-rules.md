@@ -32,7 +32,16 @@
 | 추적하지 않는다 | 에이전트·스킬·규약·스크립트 같은 엔진 본체(`.claude/agents`, `commands`, `agent-rules`, `reference`, `rules`, `scripts`, `skills`), `.agents/`, `.codex/`, 실측 기록(`agent-system-measurements.md`) |
 | 로컬 전용 | 파이프라인 지식 DB `.claude/kb/pipeline-kb.db`. 작업 기록이라 공개 저장소에서 추적하지 않는다(사용자 결정 2026-12-22). 예전 커밋에는 남아 있다. 에이전트 운영 가이드 `AGENT.md`. 추적하지 않고 공개 저장소에 두지 않는다(사용자 결정 2026-11-06, 에이전트 파이프라인은 공개하지 않는다는 방침을 다시 확인). 지금은 저장소 밖 `~/.claude/rules/AGENT.md`에 두고 `CLAUDE.md`가 그 경로를 가리킨다 |
 
-엔진 본체는 다른 프로젝트에서 다시 가져와 쓴다. `.gitignore`가 `.claude/*`를 막고 추적 대상만 예외로 연다. `.claude/kb/pipeline-kb.db`는 S1-1(`10afad2`)부터 `git add -f`로 넣어 추적했지만, 2026-12-22에 추적을 멈췄다. 파일은 로컬에 두고 `.claude/*` 규칙으로 계속 무시된다. 이 파일을 아직 추적하던 체크아웃에서 이 변경을 pull하면 로컬 파일이 지워지거나(수정한 상태면) pull이 거부된다. 그래서 pull 전에 `git rm --cached .claude/kb/pipeline-kb.db`로 인덱스에서만 빼거나 파일을 먼저 복사해 둔다.
+엔진 본체는 다른 프로젝트에서 다시 가져와 쓴다. `.gitignore`가 `.claude/*`를 막고 추적 대상만 예외로 연다. `.claude/kb/pipeline-kb.db`는 S1-1(`10afad2`)부터 `git add -f`로 넣어 추적했지만, 2026-12-22에 추적을 멈췄다. 파일은 로컬에 두고 `.claude/*` 규칙으로 계속 무시된다. 이 파일을 아직 추적하던 체크아웃에서 이 변경을 pull하면 로컬 파일이 지워지거나(수정한 상태면) pull이 거부된다. 그래서 pull 전에 파일을 복사해 두고 되돌린다. 로컬 브랜치에 커밋이 더 있어 병합 커밋이 생기는 경우까지 시험한 절차는 이렇다.
+
+```sh
+cp .claude/kb/pipeline-kb.db ~/pipeline-kb.db.bak
+git checkout -- .claude/kb/pipeline-kb.db
+git pull
+mkdir -p .claude/kb && cp ~/pipeline-kb.db.bak .claude/kb/pipeline-kb.db
+```
+
+pull 전에 `git rm --cached`로 인덱스에서만 빼는 방법은 앞으로 감기(fast-forward)일 때만 통하고, 로컬 커밋이 있어 병합해야 하면 pull이 거부된다.
 
 ## 대안과 기각 이유
 - **Architect / Tech Lead 포지션**: 스타트업에서는 설득력이 약하다.
@@ -70,4 +79,4 @@ ADR-004, ADR-008, ADR-011
 |---|---|---|
 | 2026-11-06 | 추적 대상 목록에서 `.claude/AGENT.md`를 뺐다. `AGENT.md`는 로컬 전용(추적하지 않음, 공개 저장소에 두지 않음)이다. 이미 커밋된 이력의 제거는 문서 밖 별도 작업으로 처리한다 | 사용자 결정 2026-11-06. 에이전트 파이프라인을 공개하지 않기로 다시 확인했다 |
 | 2026-12-22 | 구현 현황을 적었다. 추적 범위를 실제 저장소에 맞추고(`verification.json`은 `docs/domains/`로 이동, `AGENT.md`는 전역 경로), `settings.json`에서 훅이 빠진 사실에 맞춰 '클론 직후 훅이 깨진다'는 서술을 고쳤다 | 커밋 `be3eca6`(#18), `CLAUDE.md` |
-| 2026-12-22 | `.claude/kb/pipeline-kb.db`의 추적을 멈추고 로컬 전용으로 옮겼다. 이력은 다시 쓰지 않았다. 기존 체크아웃은 pull 전에 `git rm --cached .claude/kb/pipeline-kb.db`로 인덱스에서만 빼거나 파일을 복사해 둔다 | 사용자 결정 2026-12-22(작업 기록 DB를 공개 저장소에 두지 않는다) |
+| 2026-12-22 | `.claude/kb/pipeline-kb.db`의 추적을 멈추고 로컬 전용으로 옮겼다. 이력은 다시 쓰지 않았다. 기존 체크아웃은 pull 전에 파일을 복사해 두고 pull 뒤 되돌린다(본문의 절차) | 사용자 결정 2026-12-22(작업 기록 DB를 공개 저장소에 두지 않는다) |
