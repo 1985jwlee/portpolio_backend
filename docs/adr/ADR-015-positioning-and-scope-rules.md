@@ -36,18 +36,28 @@
 
 ```sh
 git fetch origin && \
-test -z "$(git log --oneline origin/main..HEAD -- .claude/kb/pipeline-kb.db)" && \
+test -z "$(git status --porcelain --untracked-files=no -- . ':(exclude).claude/kb/pipeline-kb.db')" && \
+kblog=$(git log --oneline origin/main..HEAD -- .claude/kb/pipeline-kb.db) && test -z "$kblog" && \
 test ! -e ~/pipeline-kb.bak && \
 cp -a .claude/kb ~/pipeline-kb.bak && \
-git checkout -- .claude/kb/pipeline-kb.db && \
-git pull --no-rebase --no-edit && \
-mkdir -p .claude/kb && cp -a ~/pipeline-kb.bak/. .claude/kb/
+git checkout HEAD -- .claude/kb/pipeline-kb.db && \
+{ git pull --no-rebase --no-edit || { cp -a ~/pipeline-kb.bak/. .claude/kb/; false; }; } && \
+mkdir -p .claude/kb && cp -a ~/pipeline-kb.bak/. .claude/kb/ && \
+echo "완료: 확인한 뒤 rm -rf ~/pipeline-kb.bak" || echo "중단: 아래 '멈췄을 때'를 본다"
 ```
 
-- 각 줄은 `&&`로 이어져 있어서 한 단계가 실패하면 거기서 멈춘다. 백업 복사가 실패하면 `git checkout`까지 가지 않는다.
-- 둘째 줄은 로컬 커밋이 이 파일을 건드렸는지 본다. 건드렸으면 pull이 `CONFLICT (modify/delete)`로 멈추므로, 이 절차를 쓰지 말고 그 커밋부터 정리한다.
-- 셋째 줄은 백업 위치 `~/pipeline-kb.bak`이 이미 있으면 멈춘다. 이전 백업을 덮거나 그 안에 폴더를 겹쳐 만들지 않게 하려는 것이다.
-- 임시 저장소에서 다섯 경우를 시험했다. 깨끗한 경우, 고친 경우, 이 파일과 상관없는 로컬 커밋이 있어 병합 커밋이 생기는 경우에는 파일 내용과 `-wal`이 남았고 추적되지 않은 상태로 끝났다. 로컬 커밋이 이 파일을 건드린 경우와 백업 복사가 실패한 경우에는 아무것도 바꾸지 않고 멈췄다. 시험 파일은 더미였고 실제 SQLite 파일로 돌려 보지는 않았다.
+- 각 줄은 `&&`로 이어져 있어서 한 단계가 실패하면 거기서 멈추고 마지막에 `중단`을 출력한다. 백업 복사가 실패하면 `git checkout`까지 가지 않는다.
+- 둘째 줄은 `pipeline-kb.db` 말고 다른 추적 파일에 고친 것이 있으면 멈춘다. 그런 파일 때문에 pull이 거부되는 일을 미리 막는다.
+- 셋째 줄은 로컬 커밋이 이 파일을 건드렸는지 본다. 건드렸으면 pull이 `CONFLICT (modify/delete)`로 멈추므로 이 절차를 쓰지 말고 그 커밋부터 정리한다. `git log` 자체가 실패해도(예: `origin/main`이 없을 때) 여기서 멈춘다.
+- 넷째 줄은 백업 위치 `~/pipeline-kb.bak`이 이미 있으면 멈춘다. 이전 백업을 덮거나 그 안에 폴더를 겹쳐 만들지 않게 하려는 것이다.
+- `git checkout HEAD --`는 인덱스에 올려 둔(`git add`) 변경까지 HEAD 버전으로 되돌려서, 그 때문에 pull이 거부되지 않게 한다. 편집본은 이미 백업에 있다.
+- pull이 그래도 실패하면(네트워크, 같은 이름의 추적되지 않은 파일 등) 절차가 백업을 `.claude/kb`에 바로 되돌려 놓고 멈춘다.
+
+**멈췄을 때.** `중단`이 나오면 먼저 `.claude/kb/pipeline-kb.db`가 고친 내용 그대로인지 본다. 백업까지 갔다가 멈췄다면 `cp -a ~/pipeline-kb.bak/. .claude/kb/`로 한 번 더 되돌려도 안전하다. 멈춘 원인(다른 파일의 변경, 네트워크 등)을 정리한 뒤 `rm -rf ~/pipeline-kb.bak`으로 백업을 지우고 처음부터 다시 돌린다. 백업을 지우지 않으면 넷째 줄에서 다시 멈춘다.
+
+**끝났을 때.** `완료`가 나오면 지식 DB가 열리는지 확인한 뒤 `rm -rf ~/pipeline-kb.bak`으로 백업을 지운다.
+
+- 임시 저장소에서 아홉 경우를 시험했다(더미 파일, 실제 SQLite는 아님). 깨끗한 경우, 고친 경우, 고친 파일을 `git add`한 경우, 이 파일과 상관없는 로컬 커밋으로 병합 커밋이 생기는 경우는 `완료`였고 파일 내용과 `-wal`이 남고 추적되지 않았다. 로컬 커밋이 이 파일을 건드린 경우, 백업 위치가 이미 있는 경우, 다른 추적 파일에 고친 것이 있는 경우는 아무것도 바꾸지 않고 멈췄다. pull 자체가 실패한 경우는 백업을 되돌린 상태로 멈췄다. `origin/main`이 없는 경우는 셋째 줄에서 멈췄다.
 - `git rm --cached`로 인덱스에서만 빼는 방법은 앞으로 감기(fast-forward)일 때만 통하고, 병합이 필요하면 pull이 거부된다.
 
 ## 대안과 기각 이유
