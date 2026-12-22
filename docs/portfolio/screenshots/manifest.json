@@ -1,0 +1,27 @@
+{
+  "head": "6c90be8",
+  "dirty": true,
+  "fingerprint": "af4ad7fdd374d1f2b8a307b0a1f6ff177ecff869812a56ddc48939e460016fed",
+  "capturedAtUtc": "2026-12-18T18:24:54.817Z",
+  "edgeVersion": "159.0.4402.55",
+  "bunVersion": "1.4.5",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "note": "화면은 실제 빌드이고 /api/me 응답은 촬영용 고정값이다. 로그인 후 화면의 이름은 가짜이며 이름 칸을 가렸다.",
+  "shots": [
+    {
+      "file": "home-anonymous.png",
+      "cspViolations": 0
+    },
+    {
+      "file": "home-signed-in.png",
+      "cspViolations": 0
+    },
+    {
+      "file": "login-error.png",
+      "cspViolations": 0
+    }
+  ]
+}

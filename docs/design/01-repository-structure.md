@@ -36,13 +36,13 @@ portpolio_backend/
 │  └─ testkit/                   # 시험 지원: FakeClock·FakeIdGenerator·TestDb·WorkerHarness·FaultInjector (08)
 ├─ infra/
 │  ├─ compose/                   # compose.yaml, compose.dev.yaml, compose.live.yaml (02)
-│  ├─ docker/                    # Dockerfile.server, Dockerfile.web, (조건부) Dockerfile.proxy
-│  ├─ nginx/                     # nginx.conf, conf.d/, 정적 폴백 페이지 (G7)
+│  ├─ docker/                    # Dockerfile.server, Dockerfile.web, (조건부) Dockerfile.proxy — 구현됨: server·web 둘
+│  ├─ nginx/                     # nginx.conf, conf.d/, 정적 폴백 페이지 (G7) — 구현됨: nginx.conf + conf.d/pf.conf 한 파일(폴백 페이지 없음)
 │  ├─ k8s/                       # k3d 검증 매니페스트 (Gateway API, Deployment …)
 │  ├─ prometheus/  grafana/      # 설정·대시보드 프로비저닝 (grafana/provisioning/alerting/: 연락처·정책·규칙, F17 §16.3)
 │  ├─ systemd/                   # pf-archive-logs · pf-backup · pf-pull-deploy 의 .service/.timer (F17 §16.1.1)
 │  └─ scripts/                   # pull-deploy.sh, backup.sh, archive-logs.sh, logq.sh 등 (09, 02, ADR-027)
-├─ scripts/                      # TypeScript(Bun) 저장소 도구: arch.ts(경계 검사 실행기), check-purity.ts, check-cqrs.ts, gen-schema.ts, seed.ts · fixtures/arch/(경계 검사 픽스처 — 린트·타입·경계 검사에서 제외)
+├─ scripts/                      # TypeScript(Bun) 저장소 도구: arch.ts(경계 검사 실행기), check-purity.ts, check-cqrs.ts, gen-schema.ts, seed.ts, live-check.ts(공개 주소 확인), dev-proxy.ts(로컬 같은 출처 proxy), screenshots.ts(소개용 스크린샷), verify-local.ts + verify-local/(로컬 실기 검증), ops-log/(운영 로그 이슈화) · fixtures/arch/(경계 검사 픽스처 — 린트·타입·경계 검사에서 제외)
 ├─ test/                         # 교차 시험: chaos/(동시성·장애), e2e/, load/ (k6) (08 §11). 재접속 시험은 apps/ws-gateway/test/
 ├─ docs/  specs/                 # 문서
 ├─ .dependency-cruiser.cjs  biome.json  tsconfig.base.json  tsconfig.json
@@ -430,7 +430,7 @@ flowchart TD
 | `DISCORD_WEBHOOK_URL` | URL | — | 운영 경보 시 | **grafana 컨테이너 전용** | **예** | Grafana 알림 연락처(Discord). `DISCORD_WEBHOOK_URL_FILE` 로 주입(Grafana 쪽은 `$__file{/run/secrets/…}`), 앱·worker 에는 주지 않는다. **누락/빈 값이면 Grafana alerting 프로비저닝 전체가 실패** — 개발은 프로비저닝을 마운트하지 않고, 운영은 배포 전 점검 (F17 §16.3, ADR-027) |
 | `BACKUP_AGE_RECIPIENT` | string(`age1…` 공개키) | — | 백업 시 | 아니오 | 백업 암호화 수신자 공개키(**비밀 아님**). 개인키는 서버에 두지 않는다 (ADR-026, F17) |
 | `OAUTH_STATE_SECRET` | string(32바이트 이상) | — | **예** | **예** | OAuth 임시 쿠키(`state`·PKCE verifier) 서명 키 ([06](06-auth.md) §3, ID-05). 회전 시 진행 중 로그인만 무효. api 의 로그인 필수 키는 `PUBLIC_ORIGIN`·`GITHUB_CLIENT_ID`·`GITHUB_CLIENT_SECRET`·`GITHUB_REDIRECT_URI`·`OAUTH_STATE_SECRET` 다섯이고, `.env.example` 은 `GITHUB_CLIENT_ID`·`GITHUB_CLIENT_SECRET`·`OAUTH_STATE_SECRET` 을 빈 값으로 두므로 채우지 않고 복사해 기동하면 종료 코드 78 로 멈춘다 |
-| `ADMIN_GITHUB_IDS` | 숫자 ID 쉼표 목록 | — | **예** | 아니오 | 로그인 이름이 아니라 **숫자 ID** (이름은 바뀔 수 있다) |
+| `ADMIN_GITHUB_IDS` | 숫자 ID 쉼표 목록 | — | **예** | 아니오 | 로그인 이름이 아니라 **숫자 ID** (이름은 바뀔 수 있다). **기본값이 없다** — 비어 있거나 0·음수·안전 정수가 아닌 값이 있으면 api 가 종료 코드 78 로 기동하지 못한다(`apps/api/src/compose/identity-routes.ts` 의 `identitySettings`, DV-063). 요청마다 이 목록으로 `AdminPolicy` 가 관리자를 판정한다 |
 | `RATE_LIMIT_POST_PER_MIN` · `RATE_LIMIT_REACT_PER_MIN` · `RATE_LIMIT_REPORT_PER_MIN` | int | 5 · 30 · 5 | 아니오 | 아니오 | 가정 A-011: **2026-11-14 확정**(글 5/분·30/시간, 반응 30/분, 신고 5/분·20/시간 — 정본은 design/03 §1.1) |
 
 ### 8.3 ws-gateway
@@ -467,6 +467,8 @@ flowchart TD
 | `API_INTERNAL_URL` | URL | `http://api:3001` | 아니오 | 아니오 | SSR 이 api 를 부르는 내부 주소 |
 | `SEO_INDEXING` | `on`/`off` | `off` | 아니오 | 아니오 | 검색 색인 허용. 기본 `off`(`robots.txt` disallow + `noindex`), 공개 전환 시 `on` ([14](14-seo-and-error-pages.md)) |
 | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | base64 | — | 다중 인스턴스일 때만 | **예** | 단일 인스턴스에서는 생략 가능 (tech-stack.md §5) |
+
+**최소판 구현(2026-12-18)은 위 키를 읽지 않는다.** `apps/web` 소스에 `process.env`·`WEB_PORT`·`API_INTERNAL_URL`·`SEO_INDEXING` 참조가 없고(Grep), 같은 출처의 `/api/*` 는 nginx 가 api 로 보내므로 웹이 api 를 부르는 내부 주소를 쓰지 않는다. 포트는 컨테이너의 `PORT`·`HOSTNAME` 이 정한다. 위 표는 SSR·색인 기능이 들어올 때의 설계다.
 
 **web `proxy.ts` matcher**: `/healthz`, `/readyz`, `/metrics`, `/api` 와 정적 자원은 반드시 제외한다. 예: `'/((?!api|healthz|readyz|metrics|_next|_vercel|.*\\..*).*)'`. 제외하지 않으면 로케일 협상이 이 경로를 `/en/healthz` 로 307 리다이렉트하고 따라간 결과가 404 가 된다(G3 실측: `/healthz`·`/api/time` 모두 재현).
 

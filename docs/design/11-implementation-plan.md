@@ -66,14 +66,14 @@ S0 의 측정·결정은 아래를 뺀 전부 끝났다(G2~G5·G7 ①②·G10·G
 | 항목 | 상태 | 왜 지금 못 끝내나 | 끝내는 조건 · 시점 | 영향 |
 |---|---|---|---|---|
 | G14 ⑥ 인증서 갱신 | 만료일만 기록(2027-01-15 이후 관찰 예정) | 갱신은 만료 전에 일어난다 — 시간이 지나야 한다 | Funnel 을 켜고 `openssl s_client` 로 `notBefore` 가 바뀌었는지 본다. 2027-01-15 이후 | 운영 중 인증서 만료 경보 설계(관측성) |
-| G14 호스트 재부팅 후 주소 | 미관찰 | 공유 서버 재부팅이 필요. 2026-11-11 재부팅 때 Funnel 이 꺼져 있어 못 봄 | Funnel 을 켠 채 다음 정기 재부팅 때 `funnel status`·같은 주소 접속 확인 | 장애 복구 런북(재부팅 후 공개 경로) |
+| G14 호스트 재부팅 후 주소 | **관찰됨**(2026-12-19) | 서버를 4~5회 재부팅했고 마지막 부팅 뒤 Funnel 설정·주소(`https://qd.tail91f132.ts.net` → `127.0.0.1:28080`)가 그대로였다. 공개 주소 `live:check` 6/6, 감시 기준 마지막 회차 끊김 약 1분 40초 이하([런북 8-5절](19-live-deploy-runbook.md)) | — | 장애 복구 런북(재부팅 후 공개 경로) |
 | G14 대역폭 시간 변동의 원인 | 미결(3차: 개발 PC 2.02MB/s 로 다시 높아져 ‘사용량 제한’ 가설이 약해짐) | 몇 시간~며칠에 걸친 반복 측정이 필요 | 시각을 달리한 반복(예: 하루 6시점) 후 회복 여부 | 계획값은 0.5~2.5MB/s 범위 그대로(ADR-051 결정 5) |
 | G14 출발지별/전체 합계 상한 | 미결(동시 시험이 두 번 성립 안 함) | 1차는 서버 쪽 `ECONNRESET`, 3차는 측정 시각 불일치 | 두 출발지(개발 PC·휴대폰)에서 **같은 순간** 병렬 다운로드. `ECONNRESET` 원인(서버 `Bun.serve`·Funnel) 먼저 분리 | 동시 접속 50명 상한의 전송량 분할 설계 |
-| G7 Funnel 실경유·IPv6·compose 대역 | 미실행(헤더 흉내까지) | Funnel 개방과 nginx compose 구성이 필요 | S8 배포 구성이 생긴 뒤 Funnel→nginx→원점 경로에서 클라이언트 IP 확보 확인 | ADR-008 원 접속 주소 신뢰 |
+| G7 Funnel 실경유·IPv6·compose 대역 | 미실행(헤더 흉내까지) — 결과: 대기([런북](19-live-deploy-runbook.md) L4-6) | Funnel 개방과 nginx compose 구성이 필요 | S8 배포 구성이 생긴 뒤 Funnel→nginx→원점 경로에서 클라이언트 IP 확보 확인 | ADR-008 원 접속 주소 신뢰 |
 | 수 시간 소크 | 82분으로 갈음(결과 전 결정, G2 README) | 0.5MB/h 이하 누수는 구분 못 함 | S4 이후 운영 중 RSS 관찰, 또는 필요 시 3시간 30분 소크 | ws-gateway 메모리 예산 |
 | G2 Elysia 비교의 호스트 재측정 | 제외(ADR-053 결정) | 약 85분, 호스트 G2 PASS | **호스트에서 `Bun.serve` 구현이 기준을 못 넘을 때만**(S4-2 통합 시험) | 없음 |
 | S0-8 컨테이너 격리 | 시험함, [ADR-054](../adr/ADR-054-container-isolation-rootless.md) **Accepted**(2026-11-13) | 사설 대역 송신 차단·재부팅 후 유지·실제 compose 는 미시험 | 이후 S8 compose 작성 때 실제 서비스로 재확인. AppArmor 프로필(sudo)·Docker 정적 바이너리 체크섬 고정 | 컨테이너 강화 옵션의 서비스별 예외 |
-| 호스트 무결성 점검 | 미실시(**사용자 직접**) | 2026-11-11 G2 소크 중 컨테이너의 무허가 프로세스(CPU 6코어 점유)가 확인됨. 정체·침입 경로 미확인 | 프로세스·cron·systemd·컨테이너·자격증명 점검. **서버에 배포하기 전(S8)** 필수 | 서버 측정값 전체의 전제, 배포 신뢰 |
+| 호스트 무결성 점검 | 미실시(**사용자 직접**) — 결과: 대기([런북](19-live-deploy-runbook.md) U0) | 2026-11-11 G2 소크 중 컨테이너의 무허가 프로세스(CPU 6코어 점유)가 확인됨. 정체·침입 경로 미확인 | 프로세스·cron·systemd·컨테이너·자격증명 점검. **서버에 배포하기 전(S8)** 필수 | 서버 측정값 전체의 전제, 배포 신뢰 |
 | 호스트 위생(사용자 판단) | 미확인 | 점검 시 `0.0.0.0` 로 열린 3306·13306(MySQL)·3389·445·139 가 보였음. 공유기 포워딩 여부는 서버에서 못 봄 | 공유기 포트포워딩 확인, 침해된 `gitea-compromised` 컨테이너·이미지 정리 여부 결정, 이 PC 의 서버 접속 허용 키 중 불필요한 것 삭제, 다른 PC 의 ssh 로그인 실패(원인 미확인) | 호스트 보안 기준선 |
 
 - **게이트**: S1(기반 골격)은 위 항목과 무관하게 시작한다(S1 의 의존은 G4·G10·G10b 이고 모두 PASS). 위 항목이 걸리는 단계는 영향 열과 같다 — 특히 **호스트 무결성 점검은 S8 배포 전에 끝낸다.**
@@ -129,7 +129,7 @@ S0 의 측정·결정은 아래를 뺀 전부 끝났다(G2~G5·G7 ①②·G10·G
 | # | 준비 | 담당 | 근거 |
 |---|---|---|---|
 | P1 | **GitHub OAuth 앱 등록(개발용)** — callback `http://localhost:8080/api/auth/github/callback`, `GITHUB_CLIENT_ID/SECRET` 을 `.env` 에 둔다(운영용 앱은 S8 에서 별도). S2-3 시작 전까지 | 사용자 | 02 §6, 명세 체크리스트 |
-| P2 | **설정 키 추가** — api 스키마는 `DATABASE_URL`·`API_PORT` 에 더해 S2-2 가 `SESSION_COOKIE_NAME`·`COOKIE_SECURE`·`SESSION_TTL_DAYS` 를 가진다(`apps/api/src/config.ts`) — 나머지 키는 아직 없다. `PUBLIC_ORIGIN`·`SESSION_COOKIE_NAME`·`SESSION_TTL_DAYS`·`GITHUB_CLIENT_ID/SECRET`·`GITHUB_REDIRECT_URI`·`OAUTH_STATE_SECRET`(32B 이상, 비밀)·`ADMIN_GITHUB_IDS`(숫자 ID) | S2-1·S2-3·S2-4 가 각자 | 01 §8 |
+| P2 | **설정 키 추가** — api 스키마는 `DATABASE_URL`·`API_PORT` 에 더해 S2-2 가 `SESSION_COOKIE_NAME`·`COOKIE_SECURE`·`SESSION_TTL_DAYS` 를, S2-3 이 OAuth 키(`GITHUB_*`·`OAUTH_STATE_SECRET`)를, S2-4 가 `ADMIN_GITHUB_IDS` 를 더해 가진다(`apps/api/src/config.ts`). `PUBLIC_ORIGIN`·`SESSION_COOKIE_NAME`·`SESSION_TTL_DAYS`·`GITHUB_CLIENT_ID/SECRET`·`GITHUB_REDIRECT_URI`·`OAUTH_STATE_SECRET`(32B 이상, 비밀)·`ADMIN_GITHUB_IDS`(숫자 ID) | S2-1·S2-3·S2-4 가 각자 | 01 §8 |
 | P3 | **TD-6 이월분** — B3 어댑터 스키마 객체 대조, `port-kinds.json`·`cqrs-exceptions.json` 형식 확정(실제 모듈이 처음 쓴다), B6 조립 경로 모호점 | S2-1 | [tech-debt TD-6](../domains/tech-debt.md), DV-005 |
 | P4 | **분류 맵 등록** — `identity.session`·`user_account`·`request_key` 의 컬럼 등급을 `classification.ts` 에 먼저 올린다(없으면 `check:classification` 이 실패) **(2026-11-30 올림 — 판정은 S2-1 `schema.ts` 부터)** | S2-1 | S1-13, ADR-026 |
 | P5 | **PR 흐름 시작** — S2 부터는 `feat/…` 브랜치 → PR → squash. 첫 PR 에서 `migration-immutable`(PR 전용)이 처음 돈다 | 사용자 | 09 §4, TD-4 |
@@ -142,7 +142,7 @@ S0 의 측정·결정은 아래를 뺀 전부 끝났다(G2~G5·G7 ①②·G10·G
 | S2-2 | `GET /api/me`(`GetMe`) — 쿠키 없음→익명 세션 발급, 있음→유지. 쿠키 이름 운영 `__Host-sid`·개발 `sid`, `HttpOnly`·`Secure`(운영)·`SameSite=Lax`·`Path=/`·`Max-Age=7d` | 인증 조회는 읽기 포트로 쓰기 표를 읽는 "인증 조회 예외"(F10 §2.3). 첫 `apps/api` 라우트라 라우트 조립·오류→HTTP 매핑이 처음 실사용된다 | 발급·유지·속성 일치, 만료 쿠키는 새 익명 세션 |
 | S2-5 | 가드 체인 — Origin(쓰기만, 세션 조회 전)→Session→RateLimit(세션)→Schema→Authorization 순서 | 03 §7.1 순서도. `RateLimiter` 포트는 S1-8 의 메모리 어댑터(`MemoryRateLimiter`)를 쓴다 — Postgres `RateLimiter` 어댑터는 코드에 없다. 속도 제한 수치 확정은 S6-4 | 분기마다 시험: `403 origin_mismatch`·`401`·`429`·`400`·`403` |
 | S2-3 | GitHub 로그인: `BeginGithubLogin`(state+PKCE S256, 서명된 임시 쿠키 10분)·`CompleteGithubLogin`(콜백 검증·세션 회전)·`HmacOAuthStateCodec`·`HttpGithubClient` + `Logout`(즉시 만료·쿠키 만료, `Idempotency-Key` 면제)·`UpdateProfile`(`DisplayNamePolicy`, `request_key` 멱등) | 외부 호출은 트랜잭션 밖. 로그인 시 새 세션 발급 + 이전 익명 세션 즉시 만료(세션 고정 방지), 익명 글 귀속은 하지 않는다. `github_id` UNIQUE 로 동시 첫 로그인 한 건. IP·이메일·GitHub 토큰 미저장 | 06 §3.2 콜백 분기 전부(GitHub 은 대역), 동시 첫 로그인, `returnTo` 오픈 리다이렉트 차단, `timingSafeEqual`(길이 다르면 예외라 먼저 해시) |
-| S2-4 | `AdminPolicy`·`RequireAdmin` (`RequireLogin` 은 S2-3 이 구현했다 — `RequireAdmin.allows` 는 S2-4 까지 던지는 스텁이다) | 관리자 여부는 DB 에 저장하지 않고 `ADMIN_GITHUB_IDS`(숫자 ID)를 요청마다 판정 | 허용목록에 있으면 통과·없으면 403, 로그인 이름이 같아도 ID 가 다르면 거절 |
+| S2-4 | `AdminPolicy`·`RequireAdmin` (`RequireLogin` 은 S2-3 이, `RequireAdmin` 은 S2-4 가 구현했다 — `allows` 는 `actor.isAdmin` 을 돌려주고, `SessionGuard` 가 `ADMIN_GITHUB_IDS` 로 만든 `AdminPolicy` 를 부른다) | 관리자 여부는 DB 에 저장하지 않고 `ADMIN_GITHUB_IDS`(숫자 ID)를 요청마다 판정 | 허용목록에 있으면 통과·없으면 403, 로그인 이름이 같아도 ID 가 다르면 거절 |
 | S2-6 (C층·후순위) | `RevokeSessions` + `worker admin revoke-sessions`(`--all`\|`--user`\|`--session`, `--dry-run`, `--yes`), 감사 `admin.sessions_revoked` | S1-14 의 `AuditWriter` 를 처음 실제 usecase 에 연결(AC-020 의 "시험이 만든 표" 한계가 여기서 풀린다). private WS `4401` 은 ws-gateway 가 생기는 S4 에서 완결 | 폐기 후 기존 쿠키는 새 익명 세션, 롤백 시 감사 행 없음, 멱등 |
 
 **결정(2026-11-28, 사용자 확정):** F10 의 **ID-07 로그아웃**(`POST /api/auth/logout`)과 **ID-08 표시 이름 변경**(`PUT /api/me/profile`, 로그인 전용·`Idempotency-Key`)은 배정된 행이 없던 계획 공백이었고, **S2-3 행에 포함**한다. 둘 다 `session`·`user_account`·`request_key` 만 만지고, 로그인만 있고 로그아웃이 없는 상태는 공개할 수 없으므로 A층에 속한다. ID-10(만료 세션 정리·익명화)은 S6-6 이 맡는다.
@@ -177,7 +177,7 @@ S0 의 측정·결정은 아래를 뺀 전부 끝났다(G2~G5·G7 ①②·G10·G
 ### S5 — 웹 UI
 | ID | 내용 | 의존 | 완료 기준 | 요구 |
 |---|---|---|---|---|
-| S5-1 | Next 셸, `next-intl`(ko/en), 레이아웃, 다크/라이트, 디자인 토큰, **CSP(요청별 nonce, `proxy.ts`)** | S0-3, S1 | 두 로케일 전환·유지, 누락 키 검사 통과, CSP 위반 없음(10 §2) | FR-004 |
+| S5-1 | Next 셸, `next-intl`(ko/en), 레이아웃, 다크/라이트, 디자인 토큰, **CSP(요청별 nonce, `proxy.ts`)** — **부분 구현(2026-12-18 최소판)**: 한국어 단일·테마 1종의 셸, 로그인·로그아웃 메뉴, 요청별 nonce CSP 만 있고 `next-intl`·다크/라이트·디자인 토큰·상태 라이브러리는 없다([TD-17](../domains/tech-debt.md) 17-4). 로컬 브라우저에서 CSP 위반 0 을 확인했고 운영 확인은 대기([런북](19-live-deploy-runbook.md) L4-4) | S0-3, S1 | 두 로케일 전환·유지, 누락 키 검사 통과, CSP 위반 없음(10 §2). **최소판은 이 판정 중 CSP 항목만 충족한다** | FR-004 |
 | S5-2 | 자기소개·아키텍처·저장소 링크/배지·**개인정보 안내(`/privacy`)** 페이지(정적) + **`content:check`**(사이트 변수 스키마, 릴리스는 `CONTENT_STRICT=1`) | S5-1 | 정적 빌드 산출, 콘텐츠 슬롯(12), 변수 비면 경고·릴리스에서 실패. 검색·공유 메타(robots·sitemap·OG)와 오류 화면(404·403·500·점검)은 S5-1·S5-2 에 포함해 만든다(design/14) | FR-001~003, FR-080, FR-120, FR-121, AC-037, AC-038 |
 | S5-3 | 방명록 목록·작성 폼, 낙관적 갱신, 오류 표시 | S3-6, S5-1 | 작성→즉시 표시→WS 병합 시 중복 없음 | FR-020 |
 | S5-4 | WS 클라이언트(`ConnectionManager`: public 즉시·private 은 세션 확인 후, 연결별 독립 재접속, `SeqTracker`, `StoreBridge`) | S4-3, S5-3 | 연결 끊김→복구 시 누락 없음(통합 E2E, **AC-008**) | FR-050, FR-051, AC-008 |
@@ -215,14 +215,14 @@ S0 의 측정·결정은 아래를 뺀 전부 끝났다(G2~G5·G7 ①②·G10·G
 ### S8 — 운영 경화
 | ID | 내용 | 의존 | 완료 기준 | 요구 |
 |---|---|---|---|---|
-| S8-1 | 라이브 compose + nginx(realip·정규화·**정적 보안 헤더**; CSP 는 web 이 설정 — S5-1) + Tailscale Funnel 노출(호스트 `tailscaled`, 평문 로컬 포트로 프록시) + 쓰기 잠금 운영 런북(OB-13) | S0-1, S0-6 | 외부에서 HTTPS·WSS 동작, 주소 헤더 위조 무시 시험 · **호스트 확인**: 실제 `pf` 사용자로 아카이브/백업이 `PF_LOG_DIR`·`STATUS_DIR` 에 쓰기 가능, systemd 유닛 `ReadWritePaths` 절대 경로 치환 후 `systemd-analyze verify` 경고 0, docker 그룹 대안(소켓 프록시/journald/rootless) 중 결정 | AC-014 일부 |
+| S8-1 | 라이브 compose + nginx(realip·정규화·**정적 보안 헤더**; CSP 는 web 이 설정 — S5-1) + Tailscale Funnel 노출(호스트 `tailscaled`, 평문 로컬 포트로 프록시) + 쓰기 잠금 운영 런북(OB-13) — **부분 구현(2026-12-18 최소판)**: 운영 compose(`infra/compose/compose.live.yaml`)·nginx(`infra/nginx/`)·배포 런북은 있고 서버 기동·Funnel 노출은 실행되지 않았다(대기 — [런북](19-live-deploy-runbook.md) U5~U7). 쓰기 잠금 런북은 없다([TD-17](../domains/tech-debt.md) 17-11) | S0-1, S0-6 | 외부에서 HTTPS·WSS 동작, 주소 헤더 위조 무시 시험 · **호스트 확인**: 실제 `pf` 사용자로 아카이브/백업이 `PF_LOG_DIR`·`STATUS_DIR` 에 쓰기 가능, systemd 유닛 `ReadWritePaths` 절대 경로 치환 후 `systemd-analyze verify` 경고 0, docker 그룹 대안(소켓 프록시/journald/rootless) 중 결정 | AC-014 일부 |
 | S8-2 | 정적 폴백 1단계(nginx, `build:fallback` 산출) | S5-2, S8-1 | 앱 컨테이너 중지 시 소개·아키텍처 페이지 제공, 데모 영역 '점검 중' | FR-070, **AC-010** |
 | S8-3 | 별도 주소 정적 호스팅 + 수동 전환 대체 페이지·런북 | S8-2 | **G11**: 호스트 다운에도 별도 주소에서 정적 페이지 응답, 앱 주소 링크·복구 안내 포함, 카드 요건 확인(design/16). (G13 Worker 절체는 도메인 확보 시 후속, 보류) | FR-070, **FR-122**, **AC-039** |
 | S8-4 | 백업(`pg_dump` → `age` 스트리밍 일/주, 제외 목록 방식·`tables.json` 분류 CI 검사, 시스템 디스크와 다른 물리 NVMe) + 마이그레이션 직전 백업 + 복구 시험(주간 자동 점검 포함) + 외부 보관 | S8-1 | **G12**: 빈 DB 복원 후 무결성 검사 통과, 절차 문서화 | ADR-023, AC-028, FR-081, FR-102 |
 | S8-5 | k3d + Gateway API + Envoy Gateway 매니페스트 | S8-1 | **G8**: `/api`·`/ws`·`/` 라우팅, 롤링 배포 중 재접속 복구 (ADR-002 검증, AC-014 가 아님) | ADR-002 |
 | S8-7 | 로그 아카이브(`archive-logs.sh`)·조회(`logq.sh`)·nginx 접근 로그 형식(`pf_json`, `$uri`·`rid`)·컨테이너 로깅 옵션(20m×10)·**systemd 유닛 3종**(`infra/systemd`: archive-logs 03:10, backup 03:30, pull-deploy 5분, `Persistent=true`)·`install-systemd.sh`·`PF_LOG_DIR`/`STATUS_DIR` 권한·`pf_log_*` 지표·경보 | S8-1 | 접근 로그에 쿼리·IP 부재, 7일 지난 아카이브 삭제, `rid`↔`req_id` 연결, 24시간 미성공 경보 | ADR-027, OB-15, AC-021, FR-092, FR-093 |
 | S8-8 | 비밀 회전·사고 대응 리허설: design/13 §10 체크리스트 전 항목 실행(구 비밀 거부·새 비밀 동작·소요 시간 기록), 증거 보존 명령 실제 실행, 런북 수정 | S8-1, S7-6, S2-6, S6-10 | 체크리스트 9개 항목 통과, 막힌 단계는 13 에 반영 | ADR-028, AC-035, FR-111 |
-| S8-6 | 이미지 빌드·GHCR·pull 배포 + 릴리스 게이트(`CONTENT_STRICT=1 content:check`) | S1-6, S8-1 | 태그 푸시 → 호스트가 새 이미지로 교체(09), worker 는 `/healthz`·나머지는 `/readyz` 게이트 | — |
+| S8-6 | 이미지 빌드·GHCR·pull 배포 + 릴리스 게이트(`CONTENT_STRICT=1 content:check`) — **부분 구현(2026-12-18 최소판)**: `build.yml` 이 이미지 2종을 빌드·스모크·스캔하고 main 에서만 GHCR 에 푸시한다(첫 CI 실행 대기). 서버는 사람이 pull 하는 수동 배포이고 릴리스 게이트·자동 교체는 없다([TD-17](../domains/tech-debt.md) 17-2) | S1-6, S8-1 | 태그 푸시 → 호스트가 새 이미지로 교체(09), worker 는 `/healthz`·나머지는 `/readyz` 게이트 | — |
 
 ### S9 — 인수
 | ID | 내용 | 완료 기준 |

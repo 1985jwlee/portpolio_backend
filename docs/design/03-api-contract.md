@@ -175,7 +175,7 @@ type Me = {
 |---|---|---|---|---|
 | `GET /api/auth/github?returnTo=` | 없음 | 쿼리 `returnTo`(같은 출처 상대 경로만) | `302` → GitHub 인가 URL, `Set-Cookie` OAuth 임시 쿠키 | 상태를 바꾸지 않음. `Idempotency-Key` 면제 ([06](06-auth.md) §3) |
 | `GET /api/auth/github/callback` | 없음 | 쿼리 `code`, `state` | `302` → `returnTo`, `Set-Cookie` 새 세션 | 검증 실패는 `400 oauth_state_invalid`/`oauth_state_expired`, 상류 실패는 `502 github_unavailable`/`github_rejected` |
-| `POST /api/auth/logout` | 로그인 | (없음) | `200` `{}` | **`Idempotency-Key` 면제**(재호출해도 같은 결과). `Origin` 검사는 적용 |
+| `POST /api/auth/logout` | 로그인 | (없음 — 본문이 없어도 `Content-Type: application/json` 필수, §1 쓰기 헤더) | `200` `{}` | **`Idempotency-Key` 면제**(재호출해도 같은 결과). `Origin` 검사는 적용. 헤더가 없으면 `400 validation_failed`(`SchemaGuard`) — 웹은 `{}` 본문과 JSON 헤더를 보낸다(`apps/web/src/lib/me.ts` `logoutInit`) |
 
 #### 4.2.1 방명록 명령
 
@@ -372,7 +372,7 @@ classDiagram
     class SchemaGuard
     class AuthorizationGuard {
         <<abstract>>
-        #allows(actor, resource) bool
+        #allows(actor) bool
     }
     class RequireLogin
     class RequireAdmin

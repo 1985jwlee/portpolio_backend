@@ -38,7 +38,7 @@ flowchart TD
 |---|---|
 | `infra/compose/compose.yaml` | 공통 정의: 모든 서비스(이미지·헬스체크·네트워크·볼륨) |
 | `infra/compose/compose.dev.yaml` | 개발 오버라이드: 앱 서비스 비활성(`profiles: ["apps"]`), 포트 공개, proxy 가 호스트 앱으로 |
-| `infra/compose/compose.live.yaml` | 라이브 오버라이드: GHCR 이미지, `restart`, 포트 비공개(`proxy` 는 127.0.0.1 로만 바인딩), 비밀 파일 마운트 (Funnel 은 호스트의 `tailscaled` 가 맡아 compose 서비스가 아니다) |
+| `infra/compose/compose.live.yaml` | 라이브 오버라이드: GHCR 이미지, `restart`, 포트 비공개(`proxy` 는 127.0.0.1 로만 바인딩), 비밀 파일 마운트 (Funnel 은 호스트의 `tailscaled` 가 맡아 compose 서비스가 아니다). **최소 공개 사이트 구현(2026-12-18)은 비밀 파일 마운트가 아니라 서버 `~/pf/.env` 의 키를 서비스마다 필요한 것만 넘긴다**(`compose.live.yaml` 머리 주석, `NAME_FILE` 규약 미적용 — DV-068, TD-17 17-10). 키 이름과 견본은 `infra/compose/live.env.example` |
 
 | 서비스 | 이미지(고정 방침) | 컨테이너 포트 → 호스트(개발) | 볼륨 | 헬스체크 |
 |---|---|---|---|---|
@@ -50,7 +50,17 @@ flowchart TD
 | `web` · `api` · `ws-gateway` · `worker` | `ghcr.io/<owner>/pf-web` · `pf-server` | 3000 · 3001 · 3002 · 3003 | — | `/readyz` (worker 는 `/healthz`) |
 | `backup` | 호스트 cron 또는 컨테이너 (ADR-023) | — | `backups` (DB 볼륨과 **다른 경로**) | 마지막 성공 시각 지표 |
 
-- **현재 구현(S1-7)**: `compose.yaml`·`compose.dev.yaml` 은 `postgres` 하나만 담는다(나머지 서비스는 그 서비스를 만드는 행이 더한다 — DV-028). 비밀번호는 `.env` 의 `PF_DEV_DB_PASSWORD` 하나이고(슈퍼유저·역할 공통, 없으면 `compose:up` 이 실패), 최초 기동 때 `infra/compose/init/01-roles.sh` 가 `packages/db/roles.json` 의 역할과 `pf_migrator`(DB `CREATE` 권한)를 만든다 — 표 권한은 `db:migrate` 가 적용한다(TD-8 8-8). `bun run compose:up` / `compose:down` 이 `--env-file .env` 를 붙여 부른다.
+- **현재 구현(S1-7)**: `compose.yaml`·`compose.dev.yaml` 은 `postgres` 하나만 담는다(나머지 서비스는 그 서비스를 만드는 행이 더한다 — DV-028). 비밀번호는 `.env` 의 `PF_DEV_DB_PASSWORD` 하나이고(슈퍼유저·역할 공통, 없으면 `compose:up` 이 실패), 최초 기동 때 `infra/compose/init/01-roles.sh` 가 `packages/db/roles.json` 의 역할과 `pf_migrator`(DB `CREATE` 권한)를 만든다 — 표 권한은 `db:migrate` 가 적용한다(TD-8 8-8). `bun run compose:up` / `compose:down` 이 `--env-file .env.dev` 를 붙여 부른다(2026-12-19: 개발 환경파일은 `.env` 가 아니라 **`.env.dev`** 다 — 루트 `.env` 는 운영 값이 개발 PC 에 남지 않게 두지 않는다. [런북 2절](19-live-deploy-runbook.md), `package.json` 의 `--env-file=.env.dev`).
+
+**로컬 실기 검증(2026-12-19)**: 사람의 개발 DB 와 따로, 일회용 스택으로 api·worker·web 을 띄워 보는 도구가 있다.
+
+| 항목 | 값 |
+|---|---|
+| 사람의 dev DB | compose 프로젝트 기본, 호스트 **55432**(`bun run compose:up`) |
+| 일회용 검증 DB | WSL docker, compose 프로젝트 `pf-localverify`, 호스트 **55434**. `verify:local` 이 만들고 지운다 |
+| 같은 출처 개발 proxy | `bun run dev:proxy`(`scripts/dev-proxy.ts`, `localhost:8080`) — nginx 가 아니라 `pf.conf` 의 경로 규칙만 흉내 낸다(DV-065). 상류는 api 3001·web 3000 |
+| 웹 | standalone 은 `HOSTNAME=127.0.0.1` 로 띄운다 |
+| 검증 | `bun run verify:local [--images] [--hold] [--check-fresh] [--base-commit <sha>]` — 단계·인자·한계는 [런북 7-1절](19-live-deploy-runbook.md) |
 - 호스트 포트 `55432`·`3030` 은 충돌 회피용 **기본 제안값**이다(로컬에 이미 PostgreSQL/다른 3000 서비스가 있을 수 있다). 바꾸면 `.env` 의 `DATABASE_URL_*` 4개도 같이 바꾼다.
 - 이미지 태그는 메이저(+마이너) 고정이고 확정 버전은 구현 시작 시 재조회한다(tech-stack.md §12).
 - 네트워크는 compose 기본 브리지 하나. **`postgres`·`prometheus`·`grafana` 는 라이브에서 호스트 포트를 열지 않는다**(proxy 를 거치거나 내부 전용).
@@ -193,6 +203,7 @@ GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
 GITHUB_REDIRECT_URI=http://localhost:8080/api/auth/github/callback
 OAUTH_STATE_SECRET=
+# 본인 GitHub 숫자 ID(쉼표 목록). 비워 두면 api 기동이 종료 코드 78 로 멈춘다.
 ADMIN_GITHUB_IDS=
 SESSION_COOKIE_NAME=sid
 SESSION_TTL_DAYS=7

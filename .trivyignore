@@ -1,0 +1,8 @@
+# Trivy 예외 — 근거와 만료일이 있는 것만 둔다. 만료일이 지나면 다시 걸리고, 수정판이 이미지에 반영되면 이 항목을 지운다.
+# 대상은 nginx:1.30-alpine(digest 고정)의 busybox 3건이다. 2026-12-19 현재 nginx 공식 태그(1.30·1.30.2·1.31·stable)
+# 어느 것에도 수정판(busybox 1.37.0-r32~r35)이 반영되지 않았다(CI 와 로컬 trivy 0.77.0 으로 확인). 이 프로젝트의 nginx 는
+# nginx 바이너리만 쓰고 busybox 의 wget(FTP)·httpd·ash 필드 분리를 외부 입력으로 실행하지 않는다(런북·compose 에 해당 사용 없음).
+# 닫는 방법: 다음 nginx 이미지 재빌드가 나오면 digest 를 갱신하고(build.yml NGINX_IMAGE 와 compose.live.yaml 두 곳), 이 항목을 지운다. → TD-18
+CVE-2026-124747 exp:2027-02-28
+CVE-2026-140044 exp:2027-02-28
+CVE-2026-38754 exp:2027-02-28

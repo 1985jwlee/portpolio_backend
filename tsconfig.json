@@ -13,6 +13,7 @@
 		{ "path": "./modules/identity" },
 		{ "path": "./modules/observability" },
 		{ "path": "./apps/api" },
-		{ "path": "./apps/worker" }
+		{ "path": "./apps/worker" },
+		{ "path": "./apps/web" }
 	]
 }
