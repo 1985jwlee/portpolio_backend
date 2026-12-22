@@ -152,6 +152,10 @@ describe("identitySettings", () => {
 				thrown = error;
 			}
 			expect(exitCodeOf(thrown)).toBe(EXIT_CODES.CONFIG);
+			// AI 수정: 다른 설정 검사가 던진 78 로도 초록이 되지 않게 오리진 검사의 메시지를 단언한다(리뷰 제안).
+			expect((thrown as Error).message).toContain(
+				"GITHUB_REDIRECT_URI 의 오리진",
+			);
 		}
 		expect(() =>
 			identitySettings({ ...base, SESSION_TTL_DAYS: 7 }),
