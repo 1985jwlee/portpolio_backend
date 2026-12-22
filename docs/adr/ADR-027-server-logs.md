@@ -10,7 +10,7 @@
 
 ## 결정
 1. 서버 기록을 4종으로 나눈다. ① 앱 로그 ② 접근 로그(nginx) ③ 감사 로그(Postgres `events.audit_log`) ④ 운영 상태 파일(백업, 배포).
-2. ①②는 컨테이너 stdout JSON을 호스트 아카이브 파일(일 단위 gzip, 7일 보관) 로 모은다. 별도 집계 시스템(Loki 등)은 M1에 두지 않는다(사용자 선택).
+2. ①②는 컨테이너 stdout JSON을 호스트 아카이브 파일(일 단위 gzip, 7일 보관)로 모은다. 별도 집계 시스템(Loki 등)은 M1에 두지 않는다(사용자 선택).
 3. ③ 감사 로그는 DB 표이고, 행위와 **같은 트랜잭션**에서 쓴다(ADR-025). 추가만 한다.
 4. 어떤 기록에도 **IP, 본문, 토큰, 쿠키, 쿼리스트링을 남기지 않는다.** 기록끼리는 `trace_id`(앱·감사)와 `req_id`(접근·앱)로 잇는다.
 
@@ -101,7 +101,7 @@ log_format pf_json escape=json
 |---|---|---|---|
 | 1 | 호스트 작업 실행 수단 | systemd 타이머(`infra/systemd/`): archive-logs 03:10, backup 03:30, pull-deploy 5분, `Persistent=true`, `RandomizedDelaySec`, `User=pf`. systemd가 없는 호스트에서는 cron으로 대신한다 | 이 호스트의 init이 systemd임을 확인했다. 놓친 실행을 보충하고 journald에 기록이 남는다. 세 작업을 같은 방식으로 돌린다 |
 | 2 | 로그 경로·권한 | `PF_LOG_DIR`(기본 `/var/log/pf`) `pf:pf` 0750, 파일 0640, `STATUS_DIR`(기본 `/var/lib/pf/status`). rootless Docker면 `~/.local/state/pf/` + `systemctl --user` | 결정 당시 확인한 호스트는 rootful Docker였다. `docker` 그룹은 root와 같은 권한이라 `pf` 사용자는 로그인을 막는다(10 §5) |
-| 3 | 아카이브 상태 지표 | 작업마다 매 실행 `status/<job>/last_run.json`(job, started_at, finished_at, ok, detail, version, 확장 필드 `last_success_at`)을 쓴다. worker의 `StatusFileCollector` 가 읽기 전용으로 읽어 `pf_ops_last_success_timestamp{job}`·`pf_ops_last_run_ok{job}`·`pf_ops_status_age_seconds{job}`을 노출한다. 이전에 정한 `pf_log_archive_last_success_timestamp`는 이것으로 대체한다 | Pushgateway나 node_exporter 없이 백업, 배포, 아카이브를 한 규약으로 다룬다. 매 실행 기록하므로 타이머가 멈춘 것도 잡힌다 |
+| 3 | 아카이브 상태 지표 | 작업마다 매 실행 `status/<job>/last_run.json`(job, started_at, finished_at, ok, detail, version, 확장 필드 `last_success_at`)을 쓴다. worker의 `StatusFileCollector`가 읽기 전용으로 읽어 `pf_ops_last_success_timestamp{job}`·`pf_ops_last_run_ok{job}`·`pf_ops_status_age_seconds{job}`을 노출한다. 이전에 정한 `pf_log_archive_last_success_timestamp`는 이것으로 대체한다 | Pushgateway나 node_exporter 없이 백업, 배포, 아카이브를 한 규약으로 다룬다. 매 실행 기록하므로 타이머가 멈춘 것도 잡힌다 |
 | 4 | 감사 보관 | `auth` 7일, `admin`·`system` 90일로 확정 | `auth`는 ADR-008의 세션·로그 7일과 같게 맞췄고, 관리 조치는 분기 검토 주기에 맞췄다. 운영해 보고 조정할 수 있다 |
 | 5 | 로그인 실패 경보 | `sum(increase(pf_auth_login_failed_total[10m])) >= 10`이면 warn. 따로 `github_unavailable`가 5분에 3회면 warn. 아카이브·백업 정체 경보는 26시간(24h + 유예 2h) | 동시 접속 50 규모에서 정상 실패는 시간당 1건이 안 된다고 봤다. 측정하지 않은 추정이라 운영해 보고 조정한다 |
 | 6 | 알림 채널 | Discord 웹훅(Grafana 연락처). 시크릿 `DISCORD_WEBHOOK_URL`은 grafana 컨테이너에만 넣는다. `repeat_interval` 4h, 해소 알림 켬, `info`는 대시보드에만 보인다 | 사용자 선택. 무료이고 카드가 필요 없다. 컨테이너를 아끼려고 Alertmanager는 두지 않는다 |
@@ -160,4 +160,4 @@ ADR-007, ADR-008, ADR-023, ADR-025, ADR-026
 
 ## 개정 이력
 - 2026-11-05: 위험 표의 디스크 사용량 지표가 약속만 있고 정의가 없던 공백을 `pf_host_disk_used_ratio`·`HostDiskHigh`(F17 §16.2.1)로 메웠다.
-- 2026-12-22: 구현 현황을 적고 문장을 다듬었다. 제목의 대시를 괄호로 바꿨다. `login_failed`의 `reason_code`에 `user_denied`를 더하고 `detail.providerError` 규칙을 적었다(DV-061, F10 §9, `complete-github-login.ts`). 운영 서버가 rootless Docker로 정해진 사실(ADR-054, 런북 5-1절)을 후속 결정의 검증 상태에 반영했다. 기록 4종 표의 감사 보관에 붙어 있던 "(제안)"을 후속 결정 4에 맞춰 지웠다. 앱 로그의 `req_id` 출처와 요청 로그 경로 필드가 설계와 다르다는 점(`request-logger.ts`)과 지표 미노출(DV-030)을 적었다. `req_id`와 경로 필드 차이는 편차 로그에 아직 행이 없다. 2차 점검에서 기록 4종 표 ④의 `status/backup/last_success.json`을 후속 결정 3의 규약 `status/<job>/last_run.json`으로 고쳤다(F17 §13·백업 절, design/11 S7-5, ADR-023 §9가 모두 `last_run.json`을 쓴다).
+- 2026-12-22: 구현 현황을 적었다. `login_failed`의 `reason_code`에 `user_denied`를 더했다(DV-061). 백업 상태 파일 경로를 후속 결정 3의 규약 `status/<job>/last_run.json`으로 바로잡았다.

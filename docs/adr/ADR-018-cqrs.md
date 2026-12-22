@@ -107,4 +107,4 @@ ADR-005(outbox), ADR-017(DB 규약), ADR-019(계층), ADR-020(inbox), ADR-049(HC
 
 ## 개정 이력
 - 2026-11-06: 반응 집계 카운터 `reaction_count`를 guestbook 쓰기 모델 상태로 두었다(ADR-049 HC-5, 불변식 I-R1).
-- 2026-12-22: 구현 현황을 적고 문장을 다듬었다. 내용상 바꾼 것은 다음과 같다. 안전장치에 필드 묶음별 순번을 더했다(database-schema.md §5). M1 범위 표에 구현된 `identity.request_key`·`events.audit_log`를 더하고, `identity`의 "조회 없음"을 예외 X4로 바로잡았다(phases/00, `modules/cqrs-exceptions.json`, DV-037). 문서화된 예외 절을 새로 두었다. 위험 표와 검증 방법의 구조 검사를 실제 수단인 B3(`check-cqrs`, DV-004·DV-043)로 고쳤다. 2차 점검에서 대안 절이 대체된 ADR-006을 근거로 들던 것을 ADR-024·ADR-031로 바꿨다.
+- 2026-12-22: 구현 현황을 적었다. `identity`의 "조회 없음"을 예외 X4로 바로잡고(DV-037), 읽기 모델 안전장치에 필드 묶음별 순번을 더했다(database-schema.md §5).

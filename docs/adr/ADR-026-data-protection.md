@@ -68,7 +68,7 @@ sequenceDiagram
     M->>A: GET /api/admin/reports/{id}/note
     A->>D: report.note_enc 조회 (쓰기 모델, 명령 쪽 읽기 예외)
     A->>C: decrypt(note_enc, 같은 문맥)
-    A-->>M: note (관리자만, 접근 로그에는 reportId 만)
+    A-->>M: note (관리자만, 접근 로그에는 reportId만)
 ```
 
 - 컬럼은 `note`가 아니라 `note_enc`(text, 봉투)다. 평문 컬럼은 없다. 길이 제한(200자)은 암호화하기 전에 앱에서 검사한다.
@@ -121,4 +121,4 @@ Phase 1~6 설계로 ENC 필드가 M1의 1개에서 논리 필드 7개(컬럼 8�
 ADR-008, ADR-022, ADR-023, ADR-024, ADR-025
 
 ## 개정 이력
-- 2026-12-22: 구현 현황을 적고 문장을 다듬었다. 제목의 대시를 없애고 '데이터 보호를 위한 분류와 암호화'로 고쳤다. 코드와 맞지 않던 서술을 고쳤다. 포트 경로와 인자 이름은 `packages/kernel/src/ports/field-cipher.ts`의 `encrypt(plain, aad)`로, 세션 토큰 비교 서술은 "DB 동등 조회라 상수 시간 비교가 필요 없고, `timingSafeEqual`은 OAuth `state` 비교에 쓴다"(F10 §3.1, `oauth-state-codec.ts`)로 고쳤다. 운영 서버의 비밀 전달 방식(DV-068, TD-17 17-10 ②)과 DB 역할의 현재 범위(`roles.json`, TD-17 17-10 ③)를 적었다. 메모 끝의 "U14는 사용자 확정 대기"를 2026-11-05 확정으로 고쳤다.
+- 2026-12-22: 구현 현황을 적었다. 포트를 `packages/kernel/src/ports/field-cipher.ts`의 `encrypt(plain, aad)`로 고치고, 세션 토큰은 DB 동등 조회라 상수 시간 비교가 필요 없다고 바로잡았다(F10 §3.1). U14가 2026-11-05에 확정됐다고 고쳤다.

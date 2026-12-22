@@ -11,8 +11,8 @@ ADR-006은 "Phase 2 착수 전 측정"을 요구했다. 그런데 Phase 2의 소
 ## 결정
 1. **정본은 Postgres outbox + inbox다.** 모든 이벤트는 같은 트랜잭션에서 먼저 outbox에 기록된다(ADR-005).
 2. `EventTransport` 어댑터는 소비자 단위로 고른다(`transport: postgres | streams`, 기본값 `postgres`). 같은 이벤트가 소비자마다 다른 경로를 탈 수 있다.
-3. **Streams 채택 판정은 Phase 3의 `deal` 버스트 부하 시험으로 미룬다.** Phase 1~2는 Postgres만 쓴다.
-4. 채택하면 `TransportReconciler`로 Redis 유실을 복구한다(outbox가 정본이다). Streams는 측정 합격선에 못 미칠 때만 채택하고, 기본은 Postgres 폴링이다(U9 확정 2026-11-05). 합격 기준을 채우지 못하면 Postgres를 유지하고 Streams 어댑터는 포트 뒤에 남겨 둔다.
+3. **Streams 채택 판정은 Phase 3의 `deal` 버스트 부하 시험으로 미룬다.** 그 판정이 나기 전까지 모든 소비자는 Postgres만 쓴다.
+4. 채택하면 `TransportReconciler`로 Redis 유실을 복구한다(outbox가 정본이다). 기본은 Postgres 폴링이다. Postgres 폴링이 측정 합격선에 못 미치는 소비자만 Streams로 옮긴다(U9 확정 2026-11-05). 그때도 Streams가 합격 기준(phases/00 §4.6)을 채우지 못하면 Postgres를 유지하고 Streams 어댑터는 포트 뒤에 남겨 둔다.
 5. Kafka는 기각한다(재검토 조건은 phases/00 §4.7).
 6. Redis는 Phase 3에 단일 인스턴스 하나로 들인다. 용도는 키 접두사 `pf:stock:`·`pf:evt:`·`pf:rl:`로 나누고, `noeviction`으로 두며, 스트림이 아닌 키에는 모두 TTL을 건다. `redis-stock`/`redis-stream`으로 컨테이너·접속을 나누는 것은 장애 영역을 나눠야 할 트리거가 측정되면 Phase 4에서 다시 본다(P0 D6).
 7. Phase 2의 분석 큐는 Postgres inbox 선점이다. 큐 작업은 ledger의 `reward.pending_created`를 소비해서 만든다(P0 D23·§8.3).
@@ -59,4 +59,4 @@ ADR-005, ADR-006, ADR-010, ADR-020, ADR-021, ADR-024
 
 ## 개정 이력
 - 2026-11-05: 사용자 일괄 확정(U1)으로 Accepted가 됐다. ADR-006을 대체하고, ADR-006은 같은 날 `Superseded by ADR-031`로 표시했다.
-- 2026-12-22: 구현 현황을 적고 문장을 다듬었다. 지금 있는 `PostgresEventTransport`의 동작과 S3로 넘어간 몫을 설계 상세에 적었다(근거: `packages/infra/src/postgres/postgres-event-transport.ts`, 11-plan S1-8·S3-3·S3-4). 위험 표의 "합격 기준 충족 전 Accepted 금지"는 Streams 채택을 뜻하므로 그렇게 풀어 썼다. 2차 점검에서 "디스패처 트랜잭션"을 "디스패처가 넘긴 트랜잭션(F13 §3.1의 수신 tx T3, 발행완료 tx T4와 다름)"으로 고쳤다. 원래 표현이 T3와 T4를 한 트랜잭션으로 읽히게 해서 F13 §3.1과 부딪쳤다(근거: F13 §3.1·EV-02 시퀀스, `postgres-event-transport.ts`는 받은 `tx`만 쓴다). 근거 줄의 "ADR-006(Proposed)"는 ADR-006이 이 ADR로 대체됐으므로 고쳤다.
+- 2026-12-22: 구현 현황을 적었다. "디스패처 트랜잭션"을 "디스패처가 넘긴 트랜잭션"으로 고쳐 수신 tx(T3)와 발행완료 tx(T4)를 구분했다(F13 §3.1).

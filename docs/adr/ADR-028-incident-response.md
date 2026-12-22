@@ -112,4 +112,4 @@ flowchart TD
 ADR-008, ADR-023, ADR-026, ADR-027
 
 ## 개정 이력
-- 2026-12-22: 구현 현황을 적고 문장을 다듬었다. 제목의 대시를 괄호로 바꿨다. 공개 경로가 Cloudflare Tunnel이 아니라 Tailscale Funnel(ADR-003)이므로 사다리 5단계와 자산 표의 "Tunnel"을 Funnel과 Tailscale 노드·계정으로 고쳤다(design/13 §5·§6.8). 빈 허용목록이면 api가 기동하지 않는 점(DV-063), `OAUTH_STATE_SECRET`을 개발과 운영이 같이 쓰는 점(DV-070), pre-commit 훅의 안내형 동작(`.githooks/pre-commit`), 비밀 스캔 검출 시험 결과와 오탐 처리(design/13 §10, DV-035)를 적었다.
+- 2026-12-22: 구현 현황을 적었다. 공개 경로가 Tailscale Funnel(ADR-003)이라 사다리 5단계와 자산 표의 Tunnel을 Funnel과 Tailscale 노드·계정으로 고쳤다(design/13 §5·§6.8).

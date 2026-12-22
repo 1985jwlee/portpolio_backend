@@ -1,15 +1,15 @@
 # ADR-024: Redis는 M1에서 빼고 도입 이음새만 둔다
 - 상태: Accepted
 - 날짜: 2026-11-04
-- 구현: 2026-12-22 기준 이음새는 S1-8에서 만들었다. 포트 4종이 `packages/kernel/src/ports`에, 메모리 어댑터 4종과 `PostgresEventTransport`가 `packages/infra/src`에 있다. Redis 어댑터와 compose의 `redis` 프로필 서비스는 아직 없다(Phase 3).
+- 구현: 2026-12-22 기준 이음새는 S1-8에서 만들었다. 포트 4종이 `packages/kernel/src/ports`에, 메모리 어댑터 4종과 `PostgresEventTransport`가 `packages/infra/src`에 있다. Redis 어댑터와 compose의 `redis` 프로필 서비스는 Phase 3에서 만든다.
 - 근거: 사용자 선택("M1 제외 + 도입 이음새 설계") / ADR-006(전달 계층, 당시 Proposed. 지금은 ADR-031로 대체) · ADR-010(재고 선점) · ADR-021(선점은 DB 안에서) / ADR-022(M1 스택)
 - 관련 문서: [design/00](../design/00-system-overview.md) §4.2, [design/01](../design/01-repository-structure.md), [tech-stack.md](../domains/tech-stack.md)
 
 ## 맥락
-M1은 Redis를 쓰지 않는다(ADR-022). 그런데 그 자리를 무엇이 대신하는지, 나중에 Redis를 붙일 때 무엇을 바꾸는지가 설계에 없었다. Phase 2(전달 계층 측정)와 Phase 3(타임딜 Lua 선점)이 Redis를 요구하므로, 지금 이음새를 정해 두지 않으면 그때 가서 코드 여기저기를 고쳐야 한다.
+M1은 Redis를 쓰지 않는다(ADR-022). 그런데 그 자리를 무엇이 대신하는지, 나중에 Redis를 붙일 때 무엇을 바꾸는지가 설계에 없었다. Phase 3의 전달 계층 측정과 타임딜 Lua 선점이 Redis를 요구하므로, 지금 이음새를 정해 두지 않으면 그때 가서 코드 여기저기를 고쳐야 한다.
 
 ## 결정
-1. M1에는 Redis 컨테이너를 두지 않는다. compose에는 `redis` 서비스를 프로필(`redis`)로 정의만 해 두고 기본 기동에서 뺀다(ADR-002).
+1. M1에는 Redis 컨테이너를 두지 않는다. compose의 `redis` 서비스는 Phase 3에서 Redis를 들일 때 프로필(`redis`)로 정의하고, 기본 기동에서는 뺀다(ADR-002).
 2. Redis가 맡을 만한 기능은 포트(인터페이스) 뒤에 둔다. M1 구현은 메모리/Postgres 어댑터이고, Redis 어댑터는 포트 구현만 더하면 붙는다. usecase·service·domain은 바뀌지 않는다.
 3. **정본은 Redis에 두지 않는다.** 선점·멱등·이력의 정본은 Postgres다(ADR-021). Redis는 휘발성 보조(카운터·캐시·전달 파이프)와 Phase 3의 재고 선점에만 쓴다.
 4. 도입 여부는 측정으로 정한다(아래 도입 기준). Redis와 Valkey 중에서는 Redis로 확정했다(U8, 2026-11-05). 최신 버전의 라이선스 조건은 Phase 3을 시작할 때 공식 문서로 확인한다.
@@ -114,4 +114,4 @@ M1은 Redis를 쓰지 않는다(ADR-022). 그런데 그 자리를 무엇이 대�
 ADR-002, ADR-006, ADR-010, ADR-020, ADR-021, ADR-022
 
 ## 개정 이력
-- 2026-12-22: 구현 현황을 적고 문장을 다듬었다. 포트·구현 경로를 실제 경로(`packages/kernel/src/ports`, `packages/infra/src/{memory,postgres}`)로 고쳤다. '지금 있는 어댑터' 절을 더해, 세 포트는 Postgres 어댑터 없이 메모리 구현과 testkit 대역이 계약 스위트를 돈다는 점을 적었다(DV-021). 의존 규칙을 실제 검사인 B10(`@pf/infra`는 조립 코드에서만)으로 적고, 위험·검증 방법의 '메모리·Postgres 두 어댑터' 서술을 같은 근거로 고쳤다. 근거: DV-021, `.dependency-cruiser.cjs`, `packages/infra/test/contract/`. 앞뒤 점검: 근거 줄과 포트 표, `EventTransport` 설명에서 대체된 ADR-006을 정본처럼 인용하던 곳을 ADR-031로 바꿨다. 익명 세션 발급 전역 버킷은 ADR-003·051에 맞춰 "과부하 대응으로 남아 있고 미구현"이라고 고쳤다. `RateLimitGuard`가 아직 라우트에 붙지 않았다는 사실을 ADR-008과 맞췄다.
+- 2026-12-22: 구현 현황을 적었다. 세 포트(`RateLimiter`·`PresenceCounter`·`KeyValueCache`)는 Postgres 어댑터 없이 메모리 구현과 testkit 대역이 같은 계약 스위트를 돈다고 고쳤다(DV-021). 결정 1을 'compose에 `redis` 프로필을 미리 정의해 둔다'에서 'Phase 3에서 정의한다'로 바꿨다(사용자 결정 2026-12-22).

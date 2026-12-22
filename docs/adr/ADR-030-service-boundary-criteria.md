@@ -6,7 +6,7 @@
 - 관련 문서: [phases/00 §2~3](../design/phases/00-platform-evolution.md)
 
 ## 맥락
-Phase 1~6에서는 모듈이 많이 는다(game, chat, analysis, ledger, catalog, deal, order, payment, escrow, settlement, pricefeed, inventory, fulfillment, support). 어느 것을 서비스로 떼고 어느 것을 모듈로 둘지 기준이 없으면 영역마다 다르게 판단하게 된다. 무료 호스팅(단일 호스트)에서는 서비스 하나를 늘릴 때 드는 비용(계약, 분산 장애, 메모리)이 크다.
+Phase 1~6에서는 모듈이 많이 는다(game, chat, analysis, ledger, catalog, deal, order, payment, escrow, settlement, pricefeed, inventory, fulfillment, support). 어느 것을 서비스로 떼고 어느 것을 모듈로 둘지 기준이 없으면 영역마다 판단이 달라진다. 무료 호스팅(단일 호스트)에서는 서비스 하나를 늘릴 때 드는 비용(계약, 분산 장애, 메모리)이 크다.
 
 ## 결정
 1. **기본값은 분리하지 않는 것이다.** 모놀리스 안의 모듈로 둔다(ADR-001 유지).
@@ -73,4 +73,4 @@ ADR-001, ADR-009, ADR-012, ADR-021, ADR-022, ADR-052
 
 ## 개정 이력
 - 2026-11-05: 사용자 일괄 확정(U1)으로 Accepted가 됐다.
-- 2026-12-22: 구현 현황을 적고 문장을 다듬었다. 결정 5의 긴 문장을 항목으로 나눴다. B12 정본 파일이 아직 없고 지금은 B4·B13·B14와 B5가 모듈 경계를 검사한다는 사실을 설계 상세에 적었다(근거: design/01 §5 B12 '구현하지 않음', `.dependency-cruiser.cjs`, `scripts/arch.ts`). 관련 ADR에 ADR-052를 더했다. 2차 점검에서 허용 쌍 목록의 `escrow→ledger`를 정본 표 쌍 #8(escrow `ReleaseEscrow` → ledger `PostJournalsInTx`·order `MarkCompletedInTx`)에 맞춰 `escrow→ledger·order`로 고쳤다(phases/00 §2.4).
+- 2026-12-22: 구현 현황을 적었다. 허용 쌍 목록의 `escrow→ledger`를 정본 표 쌍 #8에 맞춰 `escrow→ledger·order`로 고쳤다(phases/00 §2.4).

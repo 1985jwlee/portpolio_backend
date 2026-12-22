@@ -120,4 +120,4 @@ AC-003(같은 이벤트를 다시 전달해도 효과 1회)은 S3-4의 완료 �
 ADR-005, ADR-006(ADR-031로 대체), ADR-018, ADR-019, ADR-021, ADR-023, ADR-031
 
 ## 개정 이력
-- 2026-12-22: 구현 현황을 적고 문장을 다듬었다. 내용상 바꾼 것은 다음과 같다. 테이블 형태에 database-schema.md §4-5의 봉투 메타 컬럼(`schema_version`·`occurred_at`·`aggregate_type`·`aggregate_version`·`aggregate_id`·`trace_id`·`owner_key`)과 부분 인덱스를 더하고, `message_id` 칸의 "유일 키(소비자 구분이 필요하면 복합)" 설명을 PK (`consumer`, `message_id`)와 맞췄다. 수신 흐름에 `inbox_new` 신호와 S1-8 `PostgresEventTransport`의 동작(DV-020)을 적었다. 관련 ADR에 ADR-023·031을 더했다. 2차 점검에서 수신 트랜잭션(T3)과 발행완료 트랜잭션(T4)이 다르다는 것을 수신 흐름에 적어 ADR-005·031과 맞췄고(F13 §3.1), 관련 ADR의 ADR-006에 대체됐다는 표시를 붙였다.
+- 2026-12-22: 구현 현황을 적었다. 테이블에 database-schema.md §4-5의 봉투 메타 컬럼을 더하고 키를 PK (`consumer`, `message_id`)로 맞췄다. 수신 트랜잭션(T3)과 발행완료 트랜잭션(T4)이 다르다는 것을 적었다(F13 §3.1).

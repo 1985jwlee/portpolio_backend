@@ -28,11 +28,11 @@
 ### 추적 범위 (2026-12-22 기준)
 | 구분 | 대상 |
 |---|---|
-| 추적한다 | `.claude/`의 설정과 프로젝트 고유 데이터(`settings.json`, `check-rules.json`, `regression-replay.json`, `file-index-ignore`), 파이프라인 지식 DB `.claude/kb/pipeline-kb.db`, `CLAUDE.md`. 검증 데이터는 `docs/domains/verification.json`으로 옮겨 추적한다 |
+| 추적한다 | `.claude/`의 설정과 프로젝트 고유 데이터(`settings.json`, `check-rules.json`, `regression-replay.json`, `file-index-ignore`), `CLAUDE.md`. 검증 데이터는 `docs/domains/verification.json`으로 옮겨 추적한다 |
 | 추적하지 않는다 | 에이전트·스킬·규약·스크립트 같은 엔진 본체(`.claude/agents`, `commands`, `agent-rules`, `reference`, `rules`, `scripts`, `skills`), `.agents/`, `.codex/`, 실측 기록(`agent-system-measurements.md`) |
-| 로컬 전용 | 에이전트 운영 가이드 `AGENT.md`. 추적하지 않고 공개 저장소에 두지 않는다(사용자 결정 2026-11-06, 에이전트 파이프라인은 공개하지 않는다는 방침을 다시 확인). 지금은 저장소 밖 `~/.claude/rules/AGENT.md`에 두고 `CLAUDE.md`가 그 경로를 가리킨다 |
+| 로컬 전용 | 파이프라인 지식 DB `.claude/kb/pipeline-kb.db`. 작업 기록이라 공개 저장소에서 추적하지 않는다(사용자 결정 2026-12-22). 예전 커밋에는 남아 있다. 에이전트 운영 가이드 `AGENT.md`. 추적하지 않고 공개 저장소에 두지 않는다(사용자 결정 2026-11-06, 에이전트 파이프라인은 공개하지 않는다는 방침을 다시 확인). 지금은 저장소 밖 `~/.claude/rules/AGENT.md`에 두고 `CLAUDE.md`가 그 경로를 가리킨다 |
 
-엔진 본체는 다른 프로젝트에서 다시 가져와 쓴다. `.gitignore`가 `.claude/*`를 막고 추적 대상만 예외로 연다. `.claude/kb/pipeline-kb.db`는 예외 목록에 없어 `git add -f`로 넣었다.
+엔진 본체는 다른 프로젝트에서 다시 가져와 쓴다. `.gitignore`가 `.claude/*`를 막고 추적 대상만 예외로 연다. `.claude/kb/pipeline-kb.db`는 S1-1(`10afad2`)부터 `git add -f`로 넣어 추적했지만, 2026-12-22에 추적을 멈췄다. 파일은 로컬에 두고 `.claude/*` 규칙으로 계속 무시된다.
 
 ## 대안과 기각 이유
 - **Architect / Tech Lead 포지션**: 스타트업에서는 설득력이 약하다.
@@ -69,4 +69,5 @@ ADR-004, ADR-008, ADR-011
 | 날짜 | 변경 | 이유 |
 |---|---|---|
 | 2026-11-06 | 추적 대상 목록에서 `.claude/AGENT.md`를 뺐다. `AGENT.md`는 로컬 전용(추적하지 않음, 공개 저장소에 두지 않음)이다. 이미 커밋된 이력의 제거는 문서 밖 별도 작업으로 처리한다 | 사용자 결정 2026-11-06. 에이전트 파이프라인을 공개하지 않기로 다시 확인했다 |
-| 2026-12-22 | 구현 현황을 적고 문장을 다듬었다. 추적 범위를 실제 저장소에 맞췄다. ① `verification.json`은 `docs/domains/`로 옮겨졌다 ② `.claude/kb/pipeline-kb.db`는 S1-1부터 추적한다(이전 표는 `.claude/kb`를 미추적으로 적었다) ③ `AGENT.md`는 전역 경로 `~/.claude/rules/AGENT.md`에 있다. `settings.json`의 훅이 빠져 '클론 직후 훅이 깨진다'는 결과·위험 서술을 고쳤다 | 커밋 `10afad2`(S1-1, 지식 DB 강제 추가), 커밋 `be3eca6`(#18, verification.json 이동·전역 경로 전환·`settings.json` 비움), `CLAUDE.md`, README 저장소 구성 표 |
+| 2026-12-22 | 구현 현황을 적었다. 추적 범위를 실제 저장소에 맞추고(`verification.json`은 `docs/domains/`로 이동, `AGENT.md`는 전역 경로), `settings.json`에서 훅이 빠진 사실에 맞춰 '클론 직후 훅이 깨진다'는 서술을 고쳤다 | 커밋 `be3eca6`(#18), `CLAUDE.md` |
+| 2026-12-22 | `.claude/kb/pipeline-kb.db`의 추적을 멈추고 로컬 전용으로 옮겼다. 이력은 다시 쓰지 않았다 | 사용자 결정 2026-12-22(작업 기록 DB를 공개 저장소에 두지 않는다) |

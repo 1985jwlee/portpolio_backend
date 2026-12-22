@@ -108,4 +108,4 @@ ADR-001 · ADR-030 · ADR-043 · ADR-022 · ADR-050
 
 ## 개정 이력
 - 2026-11-11: 사용자 결정 1~3과 제안 1~6을 모두 확정해 Accepted가 됐다. 결정 7(모듈별 마이그레이션)은 G10b로 가능성을 확인했다(개발 PC, 합성 스키마). G11에서 기준 4 FAIL을 보고 추출 게이트에 격리 타입체크를 필수로 넣었다.
-- 2026-12-22: 구현 현황을 적고 문장을 다듬었다. '결정 (제안)' 제목을 '결정'으로 바꾸고, 맥락 표가 결정 당시 상태라는 것을 밝혔다. '구현 현황' 절을 더해 S1-18 결과와 남은 일을 결정별로 적었다. 결정 3의 버전 게이트 대상에 `packages/protocol`이 들어간 것(DV-032), 결정 2가 규칙으로만 실현된 것(DV-032), `db:generate` 미배선(TD-12 12-3)을 반영했다. 위험 표의 'B13 규칙 작성은 구현 단계 0'을 작성 완료로 고쳤다. G10b 기준을 고정한 위치를 실제 경로(`spikes/g10b-module-migrations/README.md`)로 고쳤다(이전 표기는 `spikes/g4-g10-db/`). 근거: `.dependency-cruiser.cjs`, `scripts/check-*.ts`, `.github/workflows/ci.yml`, DV-005·DV-017·DV-032·DV-039, TD-12 12-3, `packages/kernel/src/ports/use-case.ts`. 결정 6의 order→ledger 함수 이름을 phases/00 §2.4 쌍 #3 정본에 맞춰 `PostJournalsInTx`로 고쳤다.
+- 2026-12-22: 구현 현황을 적었다. 결정 3의 버전 게이트 대상에 `packages/protocol`이 들어간 것과 결정 2가 규칙으로만 실현된 것을 반영했다(DV-032). 결정 6의 order→ledger 함수 이름을 `PostJournalsInTx`로 고쳤다.

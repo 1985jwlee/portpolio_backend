@@ -29,7 +29,7 @@ F14는 `SocketRuntime` 경계 아래에 `ElysiaRuntime`과 `BunServeRuntime` 중
 
 ## 결과 (얻는 것 / 치르는 것)
 - 얻는 것: 공개 API만으로 연결 상태와 버퍼를 확인할 수 있다. 비공개 구조에 기대지 않는다.
-- 치르는 것: `/metrics` 같은 부가 라우팅과 요청 지표 계측을 `fetch` 안에 직접 써야 한다. G5는 Elysia 훅으로 시험했으므로 **`Bun.serve`용 계측은 아직 검증하지 않았다**. 클라이언트 메시지 검증도 직접 한다. api와 ws-gateway가 서로 다른 HTTP 계층을 쓰게 된다.
+- 치르는 것: `/metrics` 같은 부가 라우팅과 요청 지표 계측을 `fetch` 안에 직접 써야 한다. G5는 Elysia 훅으로 시험했으므로 **`Bun.serve`용 계측은 아직 검증하지 않았다**. 클라이언트 메시지 검증도 직접 한다. api와 ws-gateway가 서로 다른 HTTP 계층을 쓴다.
 
 ## 위험과 완화
 | 위험 | 완화 |
@@ -52,4 +52,4 @@ ADR-001 · ADR-022 · ADR-052 · ADR-050
 
 ## 개정 이력
 - 2026-11-11: 작성. G2 Elysia 대 `Bun.serve` 비교 결과를 보고 사용자가 권장안을 받아들여 Accepted.
-- 2026-12-22: 구현 현황을 적고 문장을 다듬었다. 위험과 완화의 "호스트 재측정(S0-2 잔여)에서 같은 시나리오를 다시 돌린다"를 현재 계획에 맞게 고쳤다. 호스트 G2는 2026-11-11에 PASS했고, Elysia 비교의 호스트 재측정은 `Bun.serve` 구현이 기준을 못 넘을 때만 한다(design/11 S0 잔여 항목, `spikes/host-remeasure/README.md`). 클라이언트 메시지 스키마가 이미 `packages/protocol`에 있다는 것을 적었다.
+- 2026-12-22: 구현 현황을 적었다. Elysia 비교의 호스트 재측정은 `Bun.serve` 구현이 기준을 못 넘을 때만 한다고 고쳤다(호스트 G2는 2026-11-11 PASS, `spikes/host-remeasure/README.md`).
