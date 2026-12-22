@@ -65,7 +65,7 @@ docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/co
 - **최초 기동**: `pfc pull` → `pfc up -d postgres` → `pfc ps` 로 healthy 확인 → `pfc run --rm migrate`(출력 `db:migrate: 적용 events, identity`) → `pfc up -d` → `pfc ps`.
 - **업데이트(새 이미지)**: 새 `<SHA>` 는 **main 커밋**이어야 한다(그 밖의 태그는 GHCR 에 없다). U4 반입을 새 `<SHA>` 로 다시 한다(설정이 바뀌었을 수 있다) → `.env` 의 `PF_IMAGE_TAG` 교체 → `pfc pull` → `pfc run --rm migrate` → `pfc up -d`. proxy 는 다시 만들 필요가 없다 — nginx 가 상류 이름을 10초 주기로 다시 푼다(`infra/nginx/conf.d/pf.conf` 의 `resolve`, 최초 기동 때 L4-10 으로 확인). 그래도 업데이트 직후 502·503 이 계속되면 `pfc restart proxy` 를 한 번 하고 그 사실을 기록한다(재해석 실패 신호, R-2). nginx 설정 파일이 바뀐 업데이트면 마운트 내용 변경을 compose 가 감지하지 못하므로 `pfc restart proxy` 를 붙인다.
 - **마이그레이션 정책**: 마이그레이션은 앞으로만 호환이라는 정책이 있으나 강제 장치가 없다(`docs/design/09-ci-cd.md:138`, TD-17 17-2). 직전 백업도 아직 없다(17-10). 첫 배포는 빈 DB 라 영향이 없고, 두 번째 마이그레이션을 올리기 전에 이 장치를 정한다.
-- **`0001_display_name_length_check` 적용 전 확인**: 이것이 위에서 말한 두 번째 마이그레이션이다(TD-19). 위의 두 장치(17-2·17-10)는 2026-12-23 기준 아직 정해지지 않았으므로, 정하기 전에는 운영에 적용하지 않는다. 적용할 때는 **업데이트에서만** `pfc run --rm migrate` 전에 아래가 `0` 인지 본다(최초 기동은 표가 아직 없어 건너뛴다). 앱은 20자까지만 저장하지만 손으로 넣은 행이 있을 수 있다. 0 이 아니면 적용이 실패하고 표는 바뀌지 않는다. 그 행의 이름을 줄일지는 사람이 정한 뒤 다시 적용한다.
+- **`0001_display_name_length_check` 적용 전 확인**: 이것이 위에서 말한 두 번째 마이그레이션이다([TD-19](../domains/tech-debt.md) 19-1). 위의 두 장치(17-2·17-10)는 2026-12-23 기준 아직 정해지지 않았으므로, 정하기 전에는 운영에 적용하지 않는다. 적용할 때는 **업데이트에서만** `pfc run --rm migrate` 전에 아래가 `0` 인지 본다(최초 기동은 표가 아직 없어 건너뛴다). 앱은 20자까지만 저장하지만 손으로 넣은 행이 있을 수 있다. 0 이 아니면 적용이 실패하고 표는 바뀌지 않는다. 그 행의 이름을 줄일지는 사람이 정한 뒤 다시 적용한다.
   ```
   pfc exec -T postgres psql -U postgres -d pf -Atc "select count(*) from identity.user_account where char_length(display_name) > 40"
   ```

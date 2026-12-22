@@ -46,7 +46,7 @@ log_format pf_json escape=json
 | 금지 | 본문, 표시 이름, 세션·행위자 ID 원문(대신 `conn_id`·`req_id`), IP, 신고 메모 |
 | 용량 | 컨테이너당 최대 약 200MB(20m×10). 넘으면 오래된 것부터 지운다 |
 
-지금 코드는 두 군데가 위 설계와 다르다. 앱이 `req_id`를 직접 만들고 `X-Request-Id`를 읽지 않아서 접근 로그 `rid`와 앱 로그가 아직 이어지지 않는다. 또 요청 로그에 `route` 템플릿 대신 실제 `path`를 싣는다(`modules/observability/src/request-logger.ts`). 지금 라우트에는 경로 변수가 없어서 값이 새지는 않는다. 두 가지는 [TD-19](../domains/tech-debt.md) 19-2로 추적하고 코드에서 고친다.
+코드는 2026-12-23에 위 설계와 맞췄다([TD-19](../domains/tech-debt.md) 19-2). 앱은 nginx가 넘긴 `X-Request-Id`를 `req_id`로 그대로 쓰고, 값이 없거나 16진 32자가 아니면 새로 만든다. 요청 로그에는 라우터가 고른 `route` 템플릿을 싣고, 맞는 라우트가 없으면 `unmatched`로 적는다(`modules/observability/src/request-logger.ts`). 운영 서버에는 새 이미지를 올려야 반영된다.
 
 ### 아카이브 (7일 시간 기준 보관)
 `infra/scripts/archive-logs.sh`를 하루에 한 번 호스트 cron이나 타이머로 돌린다.
@@ -161,3 +161,4 @@ ADR-007, ADR-008, ADR-023, ADR-025, ADR-026
 ## 개정 이력
 - 2026-11-05: 위험 표의 디스크 사용량 지표가 약속만 있고 정의가 없던 공백을 `pf_host_disk_used_ratio`·`HostDiskHigh`(F17 §16.2.1)로 메웠다.
 - 2026-12-22: 구현 현황을 적었다. `login_failed`의 `reason_code`에 `user_denied`를 더했다(DV-061). 백업 상태 파일 경로를 후속 결정 3의 규약 `status/<job>/last_run.json`으로 바로잡았다. 요청 로그 `req_id`와 `route` 템플릿이 설계와 다른 것을 TD-19 19-2로 올렸다.
+- 2026-12-23: 요청 로그가 nginx 요청 ID와 `route` 템플릿을 쓰게 고쳐 TD-19 19-2를 닫았다(PR #39).
