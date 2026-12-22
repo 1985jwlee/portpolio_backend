@@ -51,7 +51,7 @@
 | 2026-11-04 | [ADR-022](ADR-022-tech-stack-definition.md) | 전체 기술 스택 확정과 구현 초기 관문 G2~G14(G1은 Funnel로 바꾸며 폐기) | Accepted | 일부(S1·S2·최소 사이트) |
 | 2026-11-03 | [ADR-021](ADR-021-concurrency-control.md) | 동시성. 처리 전 `processing` 선점(CAS), 임대, 토큰, 낙관적 버전 | Accepted | 일부(S1·S2) |
 | 2026-11-03 | [ADR-020](ADR-020-inbox.md) | Inbox. 받은 메시지를 먼저 저장하고 선점해서 한 번만 처리한다 | Accepted | 미구현(S3) |
-| 2026-11-03 | [ADR-019](ADR-019-layered-architecture.md) | 모듈 내부 구조는 domain, service, usecase(usecase → service → domain) | Accepted | 구현 |
+| 2026-11-03 | [ADR-019](ADR-019-layered-architecture.md) | 모듈 내부 구조는 domain, service, usecase(usecase → service → domain) | Accepted | 대부분 구현(`usecase/event/`는 S3-4) |
 | 2026-11-03 | [ADR-018](ADR-018-cqrs.md) | CQRS. 명령/조회 모델 분리, 읽기 모델은 프로젝션 테이블 | Accepted | 일부(검사만, 읽기 모델은 S3) |
 | 2026-11-03 | [ADR-017](ADR-017-database-conventions.md) | DB 규약. 모듈별 쓰기/읽기 스키마, 스키마 간 FK 없음, inbox·선점 컬럼·version | Accepted | 일부(S1·S2) |
 | 2026-11-03 | [ADR-016](ADR-016-payments-and-extensions.md) | 결제·정산(모의)과 Phase 6 확장은 순서대로, 독립 DoD로 | Accepted (부분 대체: ADR-039~041·032·042~047) | 미구현(Phase 5·6) |
