@@ -28,16 +28,23 @@ function portFrom(
 	return port;
 }
 
+/** 상류로 넘길 헤더 — 들어온 헤더를 복사해 nginx 가 덮는 값만 바꾼다. */
+export function upstreamHeaders(incoming: Headers): Headers {
+	const headers = new Headers(incoming);
+	headers.delete("x-forwarded-for"); // pf.conf:73 — 빈 값으로 덮는 것과 같다
+	// pf.conf:74 의 $request_id 와 같은 모양(16진 32자) — 다른 모양이면 api 가 버리고 새로 발급한다.
+	headers.set("x-request-id", crypto.randomUUID().replaceAll("-", ""));
+	headers.set("accept-encoding", "identity"); // Bun fetch 의 자동 해제와 헤더가 어긋나지 않게
+	return headers;
+}
+
 /** 요청 한 건을 상류로 넘긴다. api·web 은 `X-Forwarded-*` 를 읽지 않으므로(보고서 근거) 넣지 않는다. */
 async function forward(
 	req: Request,
 	upstreamOrigin: string,
 ): Promise<Response> {
 	const url = new URL(req.url);
-	const headers = new Headers(req.headers);
-	headers.delete("x-forwarded-for"); // pf.conf:73 — 빈 값으로 덮는 것과 같다
-	headers.set("x-request-id", crypto.randomUUID().replaceAll("-", "")); // pf.conf 의 $request_id 와 같은 모양(16진 32자)
-	headers.set("accept-encoding", "identity"); // Bun fetch 의 자동 해제와 헤더가 어긋나지 않게
+	const headers = upstreamHeaders(req.headers);
 	const hasBody = req.method !== "GET" && req.method !== "HEAD";
 	try {
 		const upstream = await fetch(
