@@ -86,7 +86,6 @@ describe("trace_id", () => {
 			"request",
 		]);
 	});
-
 });
 
 describe("req_id", () => {
