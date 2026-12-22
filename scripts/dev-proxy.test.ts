@@ -24,11 +24,18 @@ describe("upstreamHeaders", () => {
 		const incoming = new Headers({
 			"x-request-id": "client-sent",
 			"x-forwarded-for": "203.0.113.5",
+			"accept-encoding": "gzip",
 			origin: "http://localhost:8080",
 		});
 		const headers = upstreamHeaders(incoming);
 		expect(headers.get("x-request-id")).toMatch(/^[0-9a-f]{32}$/);
 		expect(headers.get("x-forwarded-for")).toBeNull();
 		expect(headers.get("origin")).toBe("http://localhost:8080");
+		expect(headers.get("accept-encoding")).toBe("identity");
+	});
+
+	test("x-request-id 는 요청마다 다르다", () => {
+		const idOf = () => upstreamHeaders(new Headers()).get("x-request-id");
+		expect(idOf()).not.toBe(idOf());
 	});
 });
