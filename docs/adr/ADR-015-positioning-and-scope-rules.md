@@ -32,16 +32,23 @@
 | 추적하지 않는다 | 에이전트·스킬·규약·스크립트 같은 엔진 본체(`.claude/agents`, `commands`, `agent-rules`, `reference`, `rules`, `scripts`, `skills`), `.agents/`, `.codex/`, 실측 기록(`agent-system-measurements.md`) |
 | 로컬 전용 | 파이프라인 지식 DB `.claude/kb/pipeline-kb.db`. 작업 기록이라 공개 저장소에서 추적하지 않는다(사용자 결정 2026-12-22). 예전 커밋에는 남아 있다. 에이전트 운영 가이드 `AGENT.md`. 추적하지 않고 공개 저장소에 두지 않는다(사용자 결정 2026-11-06, 에이전트 파이프라인은 공개하지 않는다는 방침을 다시 확인). 지금은 저장소 밖 `~/.claude/rules/AGENT.md`에 두고 `CLAUDE.md`가 그 경로를 가리킨다 |
 
-엔진 본체는 다른 프로젝트에서 다시 가져와 쓴다. `.gitignore`가 `.claude/*`를 막고 추적 대상만 예외로 연다. `.claude/kb/pipeline-kb.db`는 S1-1(`10afad2`)부터 `git add -f`로 넣어 추적했지만, 2026-12-22에 추적을 멈췄다. 파일은 로컬에 두고 `.claude/*` 규칙으로 계속 무시된다. 이 파일을 아직 추적하던 체크아웃에서 이 변경을 pull하면 로컬 파일이 지워지거나(수정한 상태면) pull이 거부된다. 그래서 pull 전에 파일을 복사해 두고 되돌린다. 로컬 브랜치에 커밋이 더 있어 병합 커밋이 생기는 경우까지 시험한 절차는 이렇다.
+엔진 본체는 다른 프로젝트에서 다시 가져와 쓴다. `.gitignore`가 `.claude/*`를 막고 추적 대상만 예외로 연다. `.claude/kb/pipeline-kb.db`는 S1-1(`10afad2`)부터 `git add -f`로 넣어 추적했지만, 2026-12-22에 추적을 멈췄다. 파일은 로컬에 두고 `.claude/*` 규칙으로 계속 무시된다. 이 파일을 아직 추적하던 체크아웃에서 이 변경을 pull하면, 파일이 깨끗할 때는 로컬 파일이 지워지고 고친 상태일 때는 pull이 거부된다. 그래서 pull 전에 `.claude/kb` 폴더를 통째로 복사해 두고, pull 뒤에 되돌린다. 아래 절차는 `main` 브랜치에서 sh(Linux, macOS, WSL, Git Bash)로 돌린다. 시작하기 전에 지식 DB를 쓰는 파이프라인을 멈춘다. 폴더째 복사하는 것은 `-wal`·`-shm` 파일까지 같이 남기려는 것이다.
 
 ```sh
-cp .claude/kb/pipeline-kb.db ~/pipeline-kb.db.bak
-git checkout -- .claude/kb/pipeline-kb.db
-git pull
-mkdir -p .claude/kb && cp ~/pipeline-kb.db.bak .claude/kb/pipeline-kb.db
+git fetch origin && \
+test -z "$(git log --oneline origin/main..HEAD -- .claude/kb/pipeline-kb.db)" && \
+test ! -e ~/pipeline-kb.bak && \
+cp -a .claude/kb ~/pipeline-kb.bak && \
+git checkout -- .claude/kb/pipeline-kb.db && \
+git pull --no-rebase --no-edit && \
+mkdir -p .claude/kb && cp -a ~/pipeline-kb.bak/. .claude/kb/
 ```
 
-pull 전에 `git rm --cached`로 인덱스에서만 빼는 방법은 앞으로 감기(fast-forward)일 때만 통하고, 로컬 커밋이 있어 병합해야 하면 pull이 거부된다.
+- 각 줄은 `&&`로 이어져 있어서 한 단계가 실패하면 거기서 멈춘다. 백업 복사가 실패하면 `git checkout`까지 가지 않는다.
+- 둘째 줄은 로컬 커밋이 이 파일을 건드렸는지 본다. 건드렸으면 pull이 `CONFLICT (modify/delete)`로 멈추므로, 이 절차를 쓰지 말고 그 커밋부터 정리한다.
+- 셋째 줄은 백업 위치 `~/pipeline-kb.bak`이 이미 있으면 멈춘다. 이전 백업을 덮거나 그 안에 폴더를 겹쳐 만들지 않게 하려는 것이다.
+- 임시 저장소에서 다섯 경우를 시험했다. 깨끗한 경우, 고친 경우, 이 파일과 상관없는 로컬 커밋이 있어 병합 커밋이 생기는 경우에는 파일 내용과 `-wal`이 남았고 추적되지 않은 상태로 끝났다. 로컬 커밋이 이 파일을 건드린 경우와 백업 복사가 실패한 경우에는 아무것도 바꾸지 않고 멈췄다. 시험 파일은 더미였고 실제 SQLite 파일로 돌려 보지는 않았다.
+- `git rm --cached`로 인덱스에서만 빼는 방법은 앞으로 감기(fast-forward)일 때만 통하고, 병합이 필요하면 pull이 거부된다.
 
 ## 대안과 기각 이유
 - **Architect / Tech Lead 포지션**: 스타트업에서는 설득력이 약하다.
