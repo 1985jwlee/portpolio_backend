@@ -36,30 +36,32 @@
 
 ```sh
 git fetch origin && \
+! git rev-parse -q --verify MERGE_HEAD >/dev/null && \
 test -f .claude/kb/pipeline-kb.db && \
 test -z "$(git status --porcelain --untracked-files=no -- . ':(exclude).claude/kb/pipeline-kb.db')" && \
 kblog=$(git log --oneline origin/main..HEAD -- .claude/kb/pipeline-kb.db) && test -z "$kblog" && \
 test ! -e ~/pipeline-kb.bak && \
 cp -a .claude/kb ~/pipeline-kb.bak && \
 git checkout HEAD -- .claude/kb/pipeline-kb.db && \
-{ git pull --no-rebase --no-edit || { if git rev-parse -q --verify MERGE_HEAD >/dev/null; then git merge --abort; fi; cp -a ~/pipeline-kb.bak/. .claude/kb/; false; }; } && \
+{ git pull --no-rebase --no-edit || { if git rev-parse -q --verify MERGE_HEAD >/dev/null; then git merge --abort; fi; mkdir -p .claude/kb; cp -a ~/pipeline-kb.bak/. .claude/kb/; false; }; } && \
 mkdir -p .claude/kb && cp -a ~/pipeline-kb.bak/. .claude/kb/ && \
 echo "완료: 확인한 뒤 rm -rf ~/pipeline-kb.bak" || { echo "중단: 아래 '멈췄을 때'를 본다"; false; }
 ```
 
 - 각 줄은 `&&`로 이어져 있어서 한 단계가 실패하면 거기서 멈추고 `중단`을 출력한다. 이때 종료 코드도 1이라 다른 명령과 이어 써도 뒤 명령이 돌지 않는다. 백업 복사가 실패하면 `git checkout`까지 가지 않는다.
-- 둘째 줄은 `.claude/kb/pipeline-kb.db`가 있는지 본다. 없으면 `-wal`·`-shm`만 복원되는 일을 막으려고 멈춘다.
-- 셋째 줄은 `pipeline-kb.db` 말고 다른 추적 파일에 커밋하지 않은 변경이 있으면 멈춘다. pull과 겹치지 않는 변경이어도 막는다. 겹치는지 미리 알 수 없어서 보수적으로 막는 것이다.
-- 넷째 줄은 로컬 커밋이 이 파일을 건드렸는지 본다. 건드렸으면 pull이 `CONFLICT (modify/delete)`로 멈추므로 이 절차를 쓰지 말고 그 커밋부터 정리한다. `git log` 자체가 실패해도(예: `origin/main`이 없을 때) 여기서 멈춘다.
-- 다섯째 줄은 백업 위치 `~/pipeline-kb.bak`이 이미 있으면 멈춘다. 이전 백업을 덮거나 그 안에 폴더를 겹쳐 만들지 않게 하려는 것이다.
+- 둘째 줄은 병합이 진행 중이면(`MERGE_HEAD`가 있으면) 아무것도 하지 않고 멈춘다. 직접 시작한 병합을 절차가 끊어 버리지 않게 하려는 것이다.
+- 셋째 줄은 `.claude/kb/pipeline-kb.db`가 있는지 본다. 없으면 `-wal`·`-shm`만 복원되는 일을 막으려고 멈춘다.
+- 넷째 줄은 `pipeline-kb.db` 말고 다른 추적 파일에 커밋하지 않은 변경이 있으면 멈춘다. pull과 겹치지 않는 변경이어도 막는다. 겹치는지 미리 알 수 없어서 보수적으로 막는 것이다.
+- 다섯째 줄은 로컬 커밋이 이 파일을 건드렸는지 본다. 건드렸으면 pull이 `CONFLICT (modify/delete)`로 멈추므로 이 절차를 쓰지 말고 그 커밋부터 정리한다. `git log` 자체가 실패해도(예: `origin/main`이 없을 때) 여기서 멈춘다.
+- 여섯째 줄은 백업 위치 `~/pipeline-kb.bak`이 이미 있으면 멈춘다. 이전 백업을 덮거나 그 안에 폴더를 겹쳐 만들지 않게 하려는 것이다.
 - `git checkout HEAD --`는 인덱스에 올려 둔(`git add`) 변경까지 HEAD 버전으로 되돌려서, 그 때문에 pull이 거부되지 않게 한다. 편집본은 이미 백업에 있다. 대신 되돌린 뒤에는 `git add` 상태가 풀리고 내용만 남는다.
 - pull이 실패하면(네트워크, 같은 이름의 추적되지 않은 파일, 로컬 커밋과 겹치는 병합 충돌 등) 절차가 먼저 진행 중인 병합을 `git merge --abort`로 끊고, 그다음 백업을 `.claude/kb`에 되돌려 놓고 멈춘다. 순서가 반대면 abort가 db를 HEAD 버전으로 다시 덮는다.
 
-**멈췄을 때.** `중단`이 나오면 먼저 `.claude/kb/pipeline-kb.db`가 고친 내용 그대로인지 본다. 병합 충돌로 멈췄어도 `git merge --abort`를 손으로 치지 않는다. 절차가 이미 끊었다. `git status`에 병합 중이라고 나오면(abort가 실패한 경우) 백업 `~/pipeline-kb.bak`이 남아 있는지 먼저 확인하고, `git merge --abort` 뒤에 `cp -a ~/pipeline-kb.bak/. .claude/kb/`로 다시 되돌린다. 멈춘 원인(다른 파일의 변경, 겹치는 로컬 커밋, 네트워크 등)을 정리한 뒤 `rm -rf ~/pipeline-kb.bak`으로 백업을 지우고 처음부터 다시 돌린다. 백업을 지우지 않으면 다섯째 줄에서 다시 멈춘다.
+**멈췄을 때.** `중단`이 나오면 백업 `~/pipeline-kb.bak`은 그대로 두고, 먼저 `.claude/kb/pipeline-kb.db`가 고친 내용 그대로인지 본다. 파일이 없거나 HEAD 버전으로 돌아가 있으면(되돌리는 `cp`가 실패한 경우) `cp -a ~/pipeline-kb.bak/. .claude/kb/`로 다시 되돌린다. 이번 실행이 백업까지 갔다가 멈췄다면 이 명령은 몇 번 쳐도 안전하다. 병합 충돌로 멈췄어도 `git merge --abort`를 손으로 치지 않는다. 절차가 이미 끊었다. `git status`에 병합 중이라고 나오면(abort가 실패한 경우) 백업이 남아 있는지 먼저 확인하고, `git merge --abort` 뒤에 같은 `cp`로 되돌린다. 백업은 db가 고친 내용과 같다는 것을 확인한 뒤에만 지운다. 멈춘 원인(진행 중이던 병합, 다른 파일의 변경, 겹치는 로컬 커밋, 네트워크 등)을 정리하고 `rm -rf ~/pipeline-kb.bak`으로 백업을 지운 뒤 처음부터 다시 돌린다. 백업을 지우지 않으면 여섯째 줄에서 다시 멈춘다.
 
 **끝났을 때.** `완료`가 나오면 지식 DB가 열리는지 확인한 뒤 `rm -rf ~/pipeline-kb.bak`으로 백업을 지운다.
 
-- 임시 저장소에서 열한 경우를 시험했다(더미 파일, 실제 SQLite는 아님). 깨끗한 경우, 고친 경우, 고친 파일을 `git add`한 경우, 이 파일과 상관없는 로컬 커밋으로 병합 커밋이 생기는 경우는 `완료`, 종료 코드 0이었고 파일 내용과 `-wal`이 남고 추적되지 않았다. 로컬 커밋이 이 파일을 건드린 경우, 백업 위치가 이미 있는 경우, 다른 추적 파일에 고친 것이 있는 경우, db 파일이 없는 경우는 아무것도 바꾸지 않고 `중단`, 종료 코드 1이었다. pull이 실패한 경우와 로컬 커밋이 README처럼 원격과 같은 파일을 바꿔 병합이 충돌한 경우는 병합이 끝난 상태(MERGE_HEAD 없음)에서 db와 `-wal`이 편집본으로 돌아온 채 종료 코드 1로 멈췄다. `origin/main`이 없는 경우는 넷째 줄에서 멈췄다.
+- 임시 저장소에서 열네 경우를 시험했다(더미 파일, 실제 SQLite는 아님). 깨끗한 경우, 고친 경우, 고친 파일을 `git add`한 경우, 이 파일과 상관없는 로컬 커밋으로 병합 커밋이 생기는 경우는 `완료`, 종료 코드 0이었고 파일 내용과 `-wal`이 남고 추적되지 않았다. 로컬 커밋이 이 파일을 건드린 경우, 백업 위치가 이미 있는 경우, 다른 추적 파일에 고친 것이 있는 경우, db 파일이 없는 경우는 아무것도 바꾸지 않고 `중단`, 종료 코드 1이었다. pull이 실패한 경우와 로컬 커밋이 README처럼 원격과 같은 파일을 바꿔 병합이 충돌한 경우는 병합이 끝난 상태(MERGE_HEAD 없음)에서 db와 `-wal`이 편집본으로 돌아온 채 종료 코드 1로 멈췄다. `origin/main`이 없는 경우는 다섯째 줄에서 멈췄다. `git merge --no-commit`으로 병합을 시작해 둔 경우는 둘째 줄에서 멈췄고, 병합 상태와 스테이지한 내용이 그대로 남았다. 되돌리는 `cp`만 실패하게 만든 두 경우(깨끗한 pull, 충돌한 pull)는 `중단`, 종료 코드 1로 멈추고 백업이 남았으며, 위의 `cp` 명령을 한 번 치자 db와 `-wal`이 편집본으로 돌아왔다.
 - `git rm --cached`로 인덱스에서만 빼는 방법은 앞으로 감기(fast-forward)일 때만 통하고, 병합이 필요하면 pull이 거부된다.
 
 ## 대안과 기각 이유
