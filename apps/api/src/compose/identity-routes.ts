@@ -159,16 +159,17 @@ export function identitySettings(
 			"설정 SESSION_COOKIE_NAME 이 __Host- 로 시작하면 COOKIE_SECURE 가 참이어야 한다",
 		);
 	}
-	// 상태 쿠키는 Path=/api/auth 로 브라우저가 오리진 단위로 보낸다 — 콜백 오리진이 다르면 쿠키가 콜백에 실리지 않는다.
-	if (
-		new URL(config.GITHUB_REDIRECT_URI).origin !==
-		new URL(config.PUBLIC_ORIGIN).origin
-	) {
+	// 직접 작성(H): 불투명 오리진("null")끼리 같다고 보는 결함을 막는다 (TD-15 15-1)
+	// 모든 접근은 PUBLIC_ORIGIN 한 출처로 들어온다 — 호스트가 다르면 상태 쿠키가 콜백에 실리지 않고, 포트 스킴이 달라도 프록시 Origin 검사와 어긋난다.
+	const callbackOrigin = new URL(config.GITHUB_REDIRECT_URI).origin;
+	const publicOrigin = new URL(config.PUBLIC_ORIGIN).origin;
+	if (callbackOrigin === "null" || callbackOrigin !== publicOrigin) {
 		throw new ExitCodeError(
 			EXIT_CODES.CONFIG,
-			"설정 GITHUB_REDIRECT_URI 의 오리진이 PUBLIC_ORIGIN 과 같아야 한다 — 다르면 상태 쿠키가 콜백에 실리지 않는다",
+			"설정 GITHUB_REDIRECT_URI 의 오리진이 PUBLIC_ORIGIN 과 같아야 한다 — 단일 오리진 설계라 콜백도 같은 오리진이어야 한다",
 		);
 	}
+	// 직접 작성 끝
 	const admin = adminPolicyOf(config.ADMIN_GITHUB_IDS);
 	return {
 		policy: policy.value,
