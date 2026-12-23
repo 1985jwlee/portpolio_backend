@@ -1,14 +1,14 @@
 # G11 측정 환경과 결과 (2026-11-11)
 
-기준은 [README.md](README.md)(시험 전에 고정, 커밋 `c312248`), 결정은 [ADR-052](../../docs/adr/ADR-052-extractable-monolith.md) 결정 1~6. **합성 모듈**이며 제품 코드가 아니다.
+기준은 [README.md](README.md)(시험 전에 고정, 커밋 `a31aa4a`), 결정은 [ADR-052](../../docs/adr/ADR-052-extractable-monolith.md) 결정 1~6. **합성 모듈**이며 제품 코드가 아니다.
 
 ## 환경
 | 항목 | 값 |
 |---|---|
 | 장비 | 개발 PC WSL2(커널 6.18.33.2-microsoft-standard-WSL2), i5-12400 |
 | Bun / TypeScript(`bunx tsc`) | 1.4.4 / 5.9.3 |
-| 첫 실행 | `results/2026-11-11T02-55-52-401Z-g11.json` (코드 커밋 `c312248`) |
-| 두 번째 실행 | `results/2026-11-11T02-56-36-633Z-g11.json` (보완 기준 4b·4c 추가 후, 코드 커밋 `cae8812`) |
+| 첫 실행 | `results/2026-11-11T02-55-52-401Z-g11.json` (코드 커밋 `a31aa4a`) |
+| 두 번째 실행 | `results/2026-11-11T02-56-36-633Z-g11.json` (보완 기준 4b·4c 추가 후, 코드 커밋 `75af200`) |
 
 ## 결과 — 사전 고정 판정: **FAIL** (기준 4)
 | # | 기준 | 결과 |
@@ -42,6 +42,6 @@
 - 개발 PC 한 곳. 이 시험은 호스트에서 돌리지 않았다.
 
 ## 호스트 재측정 (2026-11-11 실행, 2026-11-12 기록)
-호스트(집 서버 qdServer): Xeon Bronze 3204 6코어 1.9GHz, Ubuntu 24.04, 커널 6.8.0-149(재부팅 후), Docker 29.1.3, Bun 1.4.4(`oven/bun:1.4.4` 컨테이너), 소스 커밋 `e714a39`. 서버에 코드를 두지 않고 `spikes/host-remeasure/run.sh` 로 컨테이너에서 실행했다. 원시 결과: `spikes/host-remeasure/results/`(커밋 `0a0d520`). 개발 PC 결과와 교차 비교하지 않는다 — 합격/불합격만 말한다.
+호스트(집 서버 qdServer): Xeon Bronze 3204 6코어 1.9GHz, Ubuntu 24.04, 커널 6.8.0-149(재부팅 후), Docker 29.1.3, Bun 1.4.4(`oven/bun:1.4.4` 컨테이너), 소스 커밋 `ea1b131`. 서버에 코드를 두지 않고 `spikes/host-remeasure/run.sh` 로 컨테이너에서 실행했다. 원시 결과: `spikes/host-remeasure/results/`(커밋 `b180479`). 개발 PC 결과와 교차 비교하지 않는다 — 합격/불합격만 말한다.
 - **G11: 사전 고정 판정 FAIL(기준 4, 3회 모두)** — 개발 PC 와 같은 기준에서 같게 실패한다. 기준 1·2·3·5·6·7 은 3회 모두 PASS, 기준 8(반복 동일성)은 기준 4 때문에 FAIL. 발견 후 추가한 4b(런타임 임포트가 있는 guestbook-client 는 계약 없이 빌드 실패)·4c(격리 타입체크: 계약 없으면 TS2307)는 PASS. 시작 시 loadavg 0.94/0.61/0.30. `host-remeasure/results/g11-module-extraction/2026-11-11T12-47-42-999Z-g11.json`
 - 의미: ‘`bun build` 만으로는 type-only 의존 누락을 못 잡는다’는 발견이 다른 환경에서도 재현된다. 설계 함의(격리 `tsc` 타입체크 필수)는 그대로다.

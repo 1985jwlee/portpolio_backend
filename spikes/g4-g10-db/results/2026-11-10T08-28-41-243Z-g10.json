@@ -1,6 +1,6 @@
 {
   "at": "2026-11-10T08:28:41.249Z",
-  "commit": "991846d639a062781365acf7299afa221536f151",
+  "commit": "244afdcf8249fb3fcb273a9ba007167c7dcf68b9",
   "bun": "1.4.4",
   "docker": "29.8.0",
   "drizzleKit": "drizzle-kit: v0.31.11\ndrizzle-orm: v0.45.4",

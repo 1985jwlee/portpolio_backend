@@ -3,7 +3,7 @@
 - 날짜: 2026-11-10
 - 구현: 2026-12-22 기준 결정 3만 구현했다. `infra/nginx/conf.d/pf.conf`가 `X-Forwarded-For`만 `realip`로 받고, 2026-12-19 운영 확인(런북 L4-6)에서 방문자마다 속도 제한이 따로 걸리는 것을 봤다. 결정 1·2(재접속, 하트비트 25초)는 ws-gateway를 만드는 S4에서, 결정 5(동시 접속 50명 상한)는 S6-13에서, 결정 6(AC-013 판정)은 S9-2에서 적용한다.
 - 근거: tech-stack §11 G14 ①~⑧ · ADR-003(Funnel 노출, 미검증 세 건) · ADR-008(원 접속 주소 신뢰) · ADR-022(관문 G14) · ADR-049(대역폭이 먼저 터질 가능성, HC-8) · ADR-050(증거 규칙) · ADR-033(호스트 프로필, 공유 호스트)
-- 증거: [`spikes/g14-funnel/`](../../spikes/g14-funnel/). 스크립트(`server.ts`, `client.ts`), 원시 결과(`results/*.json`), 환경(`ENV.md`), 원문 기록(`results/notes.md`)이 있다. 표기는 ADR-050 범례를 따른다. 스크립트와 1차 원시 결과는 커밋 `33eea7b`, 휴대폰 페이지는 `5e1ffb8`, 2차 원시 결과는 `98bf45a`에 있다(`ENV.md` 맨 아래). 측정 도중 스크립트를 보강했고 결과 파일 하나가 덮어써졌다. 그 한계는 `ENV.md`에 적었다.
+- 증거: [`spikes/g14-funnel/`](../../spikes/g14-funnel/). 스크립트(`server.ts`, `client.ts`), 원시 결과(`results/*.json`), 환경(`ENV.md`), 원문 기록(`results/notes.md`)이 있다. 표기는 ADR-050 범례를 따른다. 스크립트와 1차 원시 결과는 커밋 `175a0b4`, 휴대폰 페이지는 `75b8562`, 2차 원시 결과는 `b58c75e`에 있다(`ENV.md` 맨 아래). 측정 도중 스크립트를 보강했고 결과 파일 하나가 덮어써졌다. 그 한계는 `ENV.md`에 적었다.
 - 관련 문서: [tech-stack §11](../domains/tech-stack.md) · [design/18](../design/18-hot-cache-and-surge-control.md) §8·§12
 
 ## 맥락

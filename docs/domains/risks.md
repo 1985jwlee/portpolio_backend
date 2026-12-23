@@ -73,7 +73,7 @@
 | **왜 아직 확인이 안 됐나** | Bun 의 YAML 파서로는 병합이 풀렸지만 `docker compose config` 는 이 호스트에서 돌리지 못했다. 병합 키 처리는 구현체마다 다를 수 있다 |
 | **확인 방법** | L3 — `build` 워크플로 `config-check` 잡이 `docker compose ... config` 출력을 `jq` 로 보고 여섯 서비스 모두에 `mem_limit`·`pids_limit`·`json-file` 20m×10 이 있는지 검사한다. 이 잡의 첫 결과가 판정이다 |
 | **틀렸을 때 영향** | 병합이 풀리지 않으면 자원 상한·로그 회전·`cap_drop`·`read_only` 가 해당 서비스에서 빠진다. CI 검사가 상한과 로그 회전은 잡지만 `cap_drop`·`read_only` 는 jq 검사 대상이 아니면 조용히 빠질 수 있다(`확인 필요` — jq 조건식의 대상 키를 이 문서 작성 중 확인하지 않았다) |
-| **상태** | **확인됨(문제 없음)** (2026-12-19). `main`(`08c2695`) 의 `build` `config-check` 잡에서 `compose 설정 검사(더미 값)`·`nginx -t`·상류 재해석 시험이 모두 통과했다. 운영 서버에서는 같은 파일로 `pfc config -q` 가 종료 0 이었고 다섯 컨테이너의 `mem_limit`·`pids_limit`·`json-file 20m × 10` 이 `docker inspect` 로 확인됐다(런북 8-5절 L4-11·L4-12) |
+| **상태** | **확인됨(문제 없음)** (2026-12-19). `main`(`b98c34b`) 의 `build` `config-check` 잡에서 `compose 설정 검사(더미 값)`·`nginx -t`·상류 재해석 시험이 모두 통과했다. 운영 서버에서는 같은 파일로 `pfc config -q` 가 종료 0 이었고 다섯 컨테이너의 `mem_limit`·`pids_limit`·`json-file 20m × 10` 이 `docker inspect` 로 확인됐다(런북 8-5절 L4-11·L4-12) |
 
 ## R-4 — Docker 빌드 안의 `bun install --filter '!@pf/web'`
 
@@ -150,7 +150,7 @@
 | **왜 아직 확인이 안 됐나** | gitleaks·Trivy·Docker 가 리뷰 호스트에 없었다. 엔트로피 판정은 규칙마다 달라 손으로 판정하지 못한다 |
 | **확인 방법** | L3 — PR 의 `ci`(`secret-scan` PR 범위 단계)와 `build`(**`nginx-scan` 잡**의 nginx 이미지 스캔, `image` 잡의 앱 이미지 Trivy 단계) 첫 결과. nginx 스캔은 2026-12-19 이후 `config-check` 가 아니라 `nginx-scan` 잡에 있다. nginx CVE 가 나오면 `config-check` 는 초록이고 `nginx-scan` 만 빨강이며 푸시만 막힌다(`PUSH_ALLOWED`, `:145`). 머지 후 main 의 `secret-scan` 전체 이력 단계는 런북 L4-9 |
 | **틀렸을 때 영향** | gitleaks 가 걸리면 `ci` 가 빨강이라 머지가 막히고, 고치는 커밋을 더해도 이력에 남은 커밋 때문에 허용 목록이 다시 필요하다. Trivy 가 걸리면 main 푸시가 막혀 이미지가 생기지 않는다(계획 K16 — 베이스 digest 를 올리는 PR 이 해법) |
-| **상태** | **확인됨** (2026-12-19). ① gitleaks: PR #28 과 `main`(`08c2695`) 의 `secret-scan` 이 "140 commits scanned, no leaks found" 로 통과했다. ② Trivy: PR 첫 `build` 에서 **실제로 걸렸다** — nginx(busybox 3건)·`oven/bun`(Debian 14건)·server 이미지의 Go `tsc`(20건). `apt-get upgrade`·`tsc` 제거·만료일 있는 `.trivyignore` 로 고쳤고 이후 `build` 가 통과했다([TD-18](tech-debt.md) 18-14). `nginx-scan` 분리는 의도대로 동작했다(nginx 가 실패해도 앱 이미지는 빌드·스모크·스캔됨) |
+| **상태** | **확인됨** (2026-12-19). ① gitleaks: PR #28 과 `main`(`b98c34b`) 의 `secret-scan` 이 "140 commits scanned, no leaks found" 로 통과했다. ② Trivy: PR 첫 `build` 에서 **실제로 걸렸다** — nginx(busybox 3건)·`oven/bun`(Debian 14건)·server 이미지의 Go `tsc`(20건). `apt-get upgrade`·`tsc` 제거·만료일 있는 `.trivyignore` 로 고쳤고 이후 `build` 가 통과했다([TD-18](tech-debt.md) 18-14). `nginx-scan` 분리는 의도대로 동작했다(nginx 가 실패해도 앱 이미지는 빌드·스모크·스캔됨) |
 
 ## R-11 — `load: true` 이미지의 `docker tag`·`push`
 
@@ -161,7 +161,7 @@
 | **왜 아직 확인이 안 됐나** | 푸시는 main 에서만 실행되고 `nginx-scan` 이 성공했을 때만 열린다(`PUSH_ALLOWED`, `:145`). 머지 전에는 검증할 수단이 없는 구조다 |
 | **확인 방법** | L3 — main 머지 직후 `build` 실행의 푸시 단계. GHCR 에 `sha-<7자>`·`main` 태그가 두 패키지(`pf-server`·`pf-web`) 모두에 생겼는지 |
 | **틀렸을 때 영향** | 이미지가 생기지 않는다. 서버는 이전 태그로 남고 실패가 CI 에서 시끄럽게 드러나 국소적이다. 고치는 방법은 fix-forward PR |
-| **상태** | **확인됨(문제 없음)** (2026-12-19). `main`(`08c2695`) 의 `build` 푸시 단계가 `sha-08c2695`·`main` 태그를 두 이미지 모두에 올렸다(`image (server)` 로그의 `digest: sha256:9e28e1e6…`). 서버는 같은 태그를 공개 GHCR 에서 로그인 없이 받아 기동했다. 이미지는 스모크·Trivy 를 거친 바로 그 로컬 이미지를 태그만 달아 올린 것이다 |
+| **상태** | **확인됨(문제 없음)** (2026-12-19). `main`(`b98c34b`) 의 `build` 푸시 단계가 `sha-08c2695`(태그 이름은 빌드 당시 해시)·`main` 태그를 두 이미지 모두에 올렸다(`image (server)` 로그의 `digest: sha256:9e28e1e6…`). 서버는 같은 태그를 공개 GHCR 에서 로그인 없이 받아 기동했다. 이미지는 스모크·Trivy 를 거친 바로 그 로컬 이미지를 태그만 달아 올린 것이다 |
 
 ## R-12 — proxy matcher 의 접두 일치 (사이클 2 M-1)
 

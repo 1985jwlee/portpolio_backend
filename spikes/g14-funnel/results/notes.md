@@ -78,7 +78,7 @@ upload: 12128774 bytes/s  time: 4.122428s
 ### 실행 방법과 커밋
 저장소를 서버 호스트가 아니라 Docker 볼륨(`g14src`)에 `git clone --depth 1` 로 받아 읽기 전용으로 붙였다. 실행 코드의 커밋:
 ```
-5e1ffb82e1ef93b3639297c0a7ef78f59a8c1900
+75b856200201339fe0d0de8a2308b35e479d2693
 ```
 서버 쪽 Bun 은 1.3.11(`oven/bun:1`), 개발 PC 는 1.4.4. Funnel 을 다시 켠 시각은 04:14 UTC(서버 셸 출력의 컨테이너 시작 `04:14:27.236Z`).
 
@@ -139,7 +139,7 @@ upload: 12140519 bytes/s  time: 4.118440s
 
 
 ## 3차 측정 (2026-11-12 14:47~14:58 UTC) — 시간 변동 관찰
-서버: 이 PC 의 `git archive HEAD spikes/g14-funnel` 을 ssh 로 `docker cp` 해 `oven/bun:1`(1.3.11) 컨테이너 `g14-echo` 로 띄웠다(서버에 저장소를 받지 않음, `HEAD` = `c2f6069`). Funnel 은 서버에서 `sudo tailscale funnel --bg --https=443 http://127.0.0.1:28080` 로 켰다. 토큰 없는 요청은 404, 있는 요청은 응답했다. 서버 loadavg 는 시작 0, 14:50 에 0.42/0.10/0.03.
+서버: 이 PC 의 `git archive HEAD spikes/g14-funnel` 을 ssh 로 `docker cp` 해 `oven/bun:1`(1.3.11) 컨테이너 `g14-echo` 로 띄웠다(서버에 저장소를 받지 않음, `HEAD` = `4c9e717`). Funnel 은 서버에서 `sudo tailscale funnel --bg --https=443 http://127.0.0.1:28080` 로 켰다. 토큰 없는 요청은 404, 있는 요청은 응답했다. 서버 loadavg 는 시작 0, 14:50 에 0.42/0.10/0.03.
 
 ### 개발 PC(이 PC, 한국 회선) — 원시 `results/2026-11-12T14-4*·14-50*-throughput-*.json`
 | 시작(UTC) | 조건 | 합계 MB/s | 비고 |

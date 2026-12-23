@@ -1,6 +1,6 @@
 {
   "at": "2026-11-10T15:08:13.245Z",
-  "commit": "3e4a823+작업트리(verify.ts,diag-sigterm.ts)",
+  "commit": "61301cf+작업트리(verify.ts,diag-sigterm.ts)",
   "bun": "1.4.4",
   "docker": "없음",
   "runs": 3,

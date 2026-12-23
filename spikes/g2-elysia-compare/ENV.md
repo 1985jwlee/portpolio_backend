@@ -1,6 +1,6 @@
 # S0-2 Elysia 대 Bun.serve WebSocket 비교 — 측정 환경과 결과 (2026-11-11)
 
-ADR-050 의 ‘실측’ 조건(스크립트·원시 결과·환경·커밋 해시)을 채우는 기록이다. 판정 기준은 [README.md](README.md)(시험 전에 고정, 커밋 `c5a5870`).
+ADR-050 의 ‘실측’ 조건(스크립트·원시 결과·환경·커밋 해시)을 채우는 기록이다. 판정 기준은 [README.md](README.md)(시험 전에 고정, 커밋 `2baeacb`).
 
 ## 환경
 | 항목 | 값 |
@@ -8,7 +8,7 @@ ADR-050 의 ‘실측’ 조건(스크립트·원시 결과·환경·커밋 해�
 | 장비 | 개발 PC WSL2(커널 6.18.33.2-microsoft-standard-WSL2), i5-12400 6코어 (`results/…-full/meta.json`) |
 | Bun / Elysia | 1.4.4 / 1.4.30 |
 | 구성 | 게이트웨이와 부하 생성기가 같은 장비(loopback). 호스트(집 서버) 재측정은 하지 않았다 |
-| 코드 커밋 | `c5a5870` |
+| 코드 커밋 | `2baeacb` |
 | 결과 | `results/2026-11-11T00-45-30-389Z-full/` (`runs/*/run.json` 34개, `summary.json`, `meta.json`, `stdout.log`) |
 
 34회 모두 유효(무효·재시도 0). 부하 생성기 CPU 0.08~0.25코어.

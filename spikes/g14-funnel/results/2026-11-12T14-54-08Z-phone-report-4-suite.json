@@ -1,7 +1,7 @@
 {
   "source": "서버 로그(docker logs g14-echo)의 ev=report 줄을 그대로 옮김",
   "loggedAt": "2026-11-12T14:54:48.843Z",
-  "commit": "ad4840f 이후 작업 트리의 g14-funnel (서버에는 git archive HEAD 로 올림, 3차 측정)",
+  "commit": "1fd612a 이후 작업 트리의 g14-funnel (서버에는 git archive HEAD 로 올림, 3차 측정)",
   "report": {
     "ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1",
     "conn": null,

@@ -163,7 +163,7 @@ L4-2·L4-10 의 운영 직접 `live:check` 를 위 로컬 확인으로 바꿨다
 
 ### 8-3. 공개 전 비밀 스캔
 
-`docs/design/11-implementation-plan.md` §7.1 "A층 공개 게이트 선행 항목" 표의 FR-110 행에 전체 이력 스캔 기록을 남긴다. 2026-12-16 main `7cfca87` 실행 `49827820825` 에서 138 commits, no leaks(gitleaks 8.30.1)였다는 기록이 계획에 있다. 배포 커밋 `<SHA>` 의 main 실행 `<run id>` 결과는 머지 후 사람이 채운다. 저장소는 이 시점 이전부터 공개 상태였다. `.env.dev` 는 `.gitignore` 의 `.env.*` 로 추적되지 않아 스캔 대상이 아니다.
+`docs/design/11-implementation-plan.md` §7.1 "A층 공개 게이트 선행 항목" 표의 FR-110 행에 전체 이력 스캔 기록을 남긴다. 2026-12-16 main `90a99fe` 실행 `49827820825` 에서 138 commits, no leaks(gitleaks 8.30.1)였다는 기록이 계획에 있다. 배포 커밋 `<SHA>` 의 main 실행 `<run id>` 결과는 머지 후 사람이 채운다. 저장소는 이 시점 이전부터 공개 상태였다. `.env.dev` 는 `.gitignore` 의 `.env.*` 로 추적되지 않아 스캔 대상이 아니다.
 
 ### 8-4. 운영 로그 → 이슈 등재 (`ops-log:issues`, 사람이 손으로 돌린다)
 
@@ -188,7 +188,7 @@ L4-2·L4-10 의 운영 직접 `live:check` 를 위 로컬 확인으로 바꿨다
 
 ### 8-5. 2026-12-19 운영 확인 기록
 
-서버 qdServer(Ubuntu 24.04.5), pf 전용 rootless Docker 29.1.3(네트워크 vpnkit, 포트 builtin), compose 2.40.3, cgroup v2 + systemd(`cpu memory pids` 위임), 이미지 `sha-08c2695`(main `08c2695`), Funnel `https://qd.tail91f132.ts.net` → `127.0.0.1:28080`.
+서버 qdServer(Ubuntu 24.04.5), pf 전용 rootless Docker 29.1.3(네트워크 vpnkit, 포트 builtin), compose 2.40.3, cgroup v2 + systemd(`cpu memory pids` 위임), 이미지 `sha-08c2695`(main `b98c34b`, 태그 이름은 빌드 당시 해시), Funnel `https://qd.tail91f132.ts.net` → `127.0.0.1:28080`.
 
 | 항목 | 결과 |
 |---|---|
@@ -198,7 +198,7 @@ L4-2·L4-10 의 운영 직접 `live:check` 를 위 로컬 확인으로 바꿨다
 | L4-5 보안 헤더·내부 경로 | **서버 loopback 에서만 통과** — `/` 응답에 nonce CSP·`Strict-Transport-Security`·`X-Content-Type-Options`·`Referrer-Policy`·`Permissions-Policy`·`Cross-Origin-Opener-Policy`·`X-Frame-Options`, `/healthz`·`/readyz`·`/metrics` 는 404. 공개 주소 검사(L4-2b)는 대기 |
 | 세션 쿠키 | **통과** — `__Host-sid`, `Path=/`, `HttpOnly`, `SameSite=Lax`, `Secure`, `Domain` 없음 |
 | L4-8 stderr 예외 | **통과** — `pfc logs web` 에 `error`·`unhandledRejection` 없음 |
-| L4-9 비밀 스캔 | **통과** — main `08c2695` 의 `ci` 성공(`secret-scan` 포함) |
+| L4-9 비밀 스캔 | **통과** — main `b98c34b` 의 `ci` 성공(`secret-scan` 포함) |
 | L4-11 자원 상한 | **통과** — api·worker 512MiB·256, web 1GiB·256, proxy 128MiB·128, postgres 1GiB·512 가 `docker inspect` 에 걸려 있다. 기동 직후 `docker stats`: web 46.9MiB, api 23.5MiB, worker 14.1MiB, proxy 2.2MiB, postgres 65MiB |
 | L4-12 로그 회전 | **통과** — 다섯 컨테이너 모두 `json-file` `max-size:20m max-file:10` |
 | L4-2b 공개 주소 `live:check` | **통과(6/6)** — nonce·ssr·no-page-cache·security-headers·session-cookie·internal-blocked 전부 통과(2026-12-19, 개발 PC 에서 공개 주소로 GET 만) |

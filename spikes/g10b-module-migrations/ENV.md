@@ -1,6 +1,6 @@
 # G10b 측정 환경과 결과 (2026-11-11)
 
-ADR-050 의 ‘실측’ 조건(스크립트·원시 결과·환경·커밋 해시)을 채우는 기록이다. 기준은 [README.md](README.md)(시험 전에 고정, 커밋 `dc4bbe8`), 결정은 [ADR-052](../../docs/adr/ADR-052-extractable-monolith.md) 결정 7.
+ADR-050 의 ‘실측’ 조건(스크립트·원시 결과·환경·커밋 해시)을 채우는 기록이다. 기준은 [README.md](README.md)(시험 전에 고정, 커밋 `5ddc47d`), 결정은 [ADR-052](../../docs/adr/ADR-052-extractable-monolith.md) 결정 7.
 
 ## 환경
 | 항목 | 값 |
@@ -8,7 +8,7 @@ ADR-050 의 ‘실측’ 조건(스크립트·원시 결과·환경·커밋 해�
 | 장비 | 개발 PC WSL2(Ubuntu 24.04, 커널 6.18.33.2-microsoft-standard-WSL2), i5-12400 6코어. 시작 시 loadavg 3.14/1.81/2.57 |
 | Bun / Docker / Postgres | 1.4.4 / 29.8.0 / `postgres:18` |
 | drizzle-orm / drizzle-kit | 0.45.4 / 0.31.11 |
-| 코드 커밋 | `dc4bbe8` (`dirty=false`) |
+| 코드 커밋 | `5ddc47d` (`dirty=false`) |
 | 결과 | `results/2026-11-11T02-47-37-656Z-g10b.json` |
 
 ## 결과 — 판정 PASS
@@ -33,5 +33,5 @@ ADR-050 의 ‘실측’ 조건(스크립트·원시 결과·환경·커밋 해�
 - 모듈별 `drizzle-kit generate` 는 저장소 루트에서 `--config` 로 실행했다. 모듈 폴더 안에서 실행하는 경우의 상대 경로는 확인하지 않았다.
 
 ## 호스트 재측정 (2026-11-11 실행, 2026-11-12 기록)
-호스트(집 서버 qdServer): Xeon Bronze 3204 6코어 1.9GHz, Ubuntu 24.04, 커널 6.8.0-149(재부팅 후), Docker 29.1.3, Bun 1.4.4(`oven/bun:1.4.4` 컨테이너), 소스 커밋 `e714a39`. 서버에 코드를 두지 않고 `spikes/host-remeasure/run.sh` 로 컨테이너에서 실행했다. 원시 결과: `spikes/host-remeasure/results/`(커밋 `0a0d520`). 개발 PC 결과와 교차 비교하지 않는다 — 합격/불합격만 말한다.
+호스트(집 서버 qdServer): Xeon Bronze 3204 6코어 1.9GHz, Ubuntu 24.04, 커널 6.8.0-149(재부팅 후), Docker 29.1.3, Bun 1.4.4(`oven/bun:1.4.4` 컨테이너), 소스 커밋 `ea1b131`. 서버에 코드를 두지 않고 `spikes/host-remeasure/run.sh` 로 컨테이너에서 실행했다. 원시 결과: `spikes/host-remeasure/results/`(커밋 `b180479`). 개발 PC 결과와 교차 비교하지 않는다 — 합격/불합격만 말한다.
 - **G10b: PASS** — 기준 1~8, 기준 2~7 이 3회 모두 통과. 시작 시 loadavg 0.93/0.61/0.30. `host-remeasure/results/g10b-module-migrations/2026-11-11T12-47-37-666Z-g10b.json`

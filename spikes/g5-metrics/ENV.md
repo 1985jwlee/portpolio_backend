@@ -14,8 +14,8 @@ ADR-050 의 ‘실측’ 조건(스크립트·원시 결과·환경·커밋 해�
 ## 실행한 시험과 코드 버전
 | 시험 | 결과 파일 | 코드 커밋 | 판정 |
 |---|---|---|---|
-| 첫 실행 | `results/2026-11-10T08-51-46-192Z-verify.json`, `results/2026-11-10-first-run.stdout-stderr.log` | `b7f5dec` | 기준 1~9·11 PASS 였으나 **stderr 에 `NaN` 예외 3,000건 이상**(404 지연 미기록 결함) |
-| 재실행 | `results/2026-11-10T08-54-27-638Z-verify.json` | `796b89e` | 기준 1~9·11·12 PASS, 3회 반복 |
+| 첫 실행 | `results/2026-11-10T08-51-46-192Z-verify.json`, `results/2026-11-10-first-run.stdout-stderr.log` | `1ab9d9f` | 기준 1~9·11 PASS 였으나 **stderr 에 `NaN` 예외 3,000건 이상**(404 지연 미기록 결함) |
+| 재실행 | `results/2026-11-10T08-54-27-638Z-verify.json` | `3148837` | 기준 1~9·11·12 PASS, 3회 반복 |
 
 - 첫 실행 결과는 지우지 않고 그대로 둔다. 기준 12 는 결과를 본 뒤 추가했으므로 ‘발견 후 추가’ 로 표시했다(README).
 - 기준 10(`nodejs_eventloop_lag_seconds` 가 항상 0 인가 등)은 관찰이며 판정이 아니다.
@@ -25,6 +25,6 @@ ADR-050 의 ‘실측’ 조건(스크립트·원시 결과·환경·커밋 해�
 - 단일 프로세스·단일 앱. 앱별 `app` 레이블과 Prometheus 스크레이프는 S7 통합 때 확인한다. 로깅은 범위 밖(S7).
 
 ## 호스트 재측정 (2026-11-11 실행, 2026-11-12 기록)
-호스트(집 서버 qdServer): Xeon Bronze 3204 6코어 1.9GHz, Ubuntu 24.04, 커널 6.8.0-149(재부팅 후), Docker 29.1.3, Bun 1.4.4(`oven/bun:1.4.4` 컨테이너), 소스 커밋 `e714a39`. 서버에 코드를 두지 않고 `spikes/host-remeasure/run.sh` 로 컨테이너에서 실행했다. 원시 결과: `spikes/host-remeasure/results/`(커밋 `0a0d520`). 개발 PC 결과와 교차 비교하지 않는다 — 합격/불합격만 말한다.
+호스트(집 서버 qdServer): Xeon Bronze 3204 6코어 1.9GHz, Ubuntu 24.04, 커널 6.8.0-149(재부팅 후), Docker 29.1.3, Bun 1.4.4(`oven/bun:1.4.4` 컨테이너), 소스 커밋 `ea1b131`. 서버에 코드를 두지 않고 `spikes/host-remeasure/run.sh` 로 컨테이너에서 실행했다. 원시 결과: `spikes/host-remeasure/results/`(커밋 `b180479`). 개발 PC 결과와 교차 비교하지 않는다 — 합격/불합격만 말한다.
 - **G5: PASS** — 기준 1~9·12 가 3회 모두 통과(스크레이프 지연 p95 ≤ 50ms 포함), 기준 11 통과. `host-remeasure/results/g5-metrics/2026-11-11T12-46-58-766Z-verify.json`
 - 한계: 스크레이프 지연·이벤트 루프 값은 장비 종속이라 ‘기준 안에 들어왔다’ 이상을 말하지 않는다. 결과 JSON 에 loadavg 가 없다.

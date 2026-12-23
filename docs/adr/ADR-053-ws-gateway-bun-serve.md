@@ -3,7 +3,7 @@
 - 날짜: 2026-11-11
 - 구현: 2026-12-22 기준 아직 구현하지 않았다. `apps/ws-gateway`가 없고 S4-2에서 만든다. 클라이언트 메시지 스키마(`hello`, `ping`)만 `packages/protocol/src/ws/client-messages.ts`에 먼저 들어가 있다.
 - 근거: S0-2 G2 Elysia 대 Bun.serve 비교(34회) · F14 §3.1(`SocketRuntime` 경계, D4) · ADR-022(G2) · ADR-052(`ActorContext` 주입)
-- 증거: [`spikes/g2-elysia-compare/ENV.md`](../../spikes/g2-elysia-compare/ENV.md). 스크립트, 원시 결과, 환경, 커밋 `c5a5870`(코드)/`5f1c0e7`(결과)이 있다. 표기는 ADR-050 범례를 따른다.
+- 증거: [`spikes/g2-elysia-compare/ENV.md`](../../spikes/g2-elysia-compare/ENV.md). 스크립트, 원시 결과, 환경, 커밋 `2baeacb`(코드)/`c05d5c3`(결과)이 있다. 표기는 ADR-050 범례를 따른다.
 - 관련 문서: [design/features/14-realtime.md](../design/features/14-realtime.md) §3.1 · [design/04](../design/04-ws-protocol.md) · [tech-stack §11.1](../domains/tech-stack.md)
 
 ## 맥락
