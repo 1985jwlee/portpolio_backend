@@ -74,8 +74,9 @@ flowchart TD
 | `unit` | `bun test` (DB 없음, L2) | |
 | `integration` | PostgreSQL 18 서비스 컨테이너로 `test:integration` (outbox/inbox 동시성, 08) | |
 | `migration reproduce` | 빈 DB 에서 마이그레이션 전부 적용 + 스키마 대조 (G10) | |
-| `migration n-1` | **새 스키마에서 직전 릴리스 이미지 통합 시험**: 직전 릴리스 태그의 `pf-server` 이미지로 핵심 usecase 통합 시험을 돌리되 DB 는 이번 변경의 마이그레이션까지 적용한 상태로 둔다(§4 "한 버전 동안 호환"을 기계로 확인, F16 §순방향 호환). 마이그레이션이 없는 PR 은 건너뛴다 | 머지 불가 |
-| `migration lint` | 위험 DDL 정적 검사 — 큰 테이블 `NOT NULL` 추가·기본값 없는 컬럼 추가·컬럼 삭제/이름 변경·`CONCURRENTLY` 없는 인덱스 등을 거부. 도구는 `squawk` 등을 **후보**로 두며 도입 시 Postgres 18 구문 지원을 확인한다(**도구명 미검증**). 의도된 예외는 PR 에 이유를 적는다 | 머지 불가 |
+| `migration n-1` | **(미구현 — 기존 표를 바꾸는 다음 마이그레이션 때 만든다, TD-17 17-2)** **새 스키마에서 직전 릴리스 이미지 통합 시험**: 직전 릴리스 태그의 `pf-server` 이미지로 핵심 usecase 통합 시험을 돌리되 DB 는 이번 변경의 마이그레이션까지 적용한 상태로 둔다(§4 "한 버전 동안 호환"을 기계로 확인, F16 §순방향 호환). 마이그레이션이 없는 PR 은 건너뛴다 | 머지 불가 |
+| `migration additive` | **새 마이그레이션이 "추가만" 하는지** 본다(§4 의 앞으로 호환, TD-17 17-2). merge-base 뒤에 더한 `modules/<m>/migrations/*.sql` 에서 새 스키마·표·유일하지 않은 인덱스, 비워도 되거나 기본값이 있는 새 컬럼, 같은 파일에서 만든 표의 변경만 통과한다. 나머지는 문장 바로 위에 `-- compat: <직전 코드가 새 스키마에서도 도는 이유>`(10자 이상)가 있어야 통과하고, 이유는 로그에 남는다. 규칙 ID `MA-statement`·`MA-alter-existing`·`MA-column`. 로컬 실행 `bun run check:migration-additive [--base <ref>]`. 필수 검사인 `migration-immutable` 잡의 셋째 단계다(2026-12-23). SQL 모양만 보므로 이유가 맞는지는 리뷰가 본다 | 머지 불가 |
+| `migration lint` | **(미구현 — 컬럼 삭제·이름 변경·기본값 없는 NOT NULL 은 위 `migration additive` 가 먼저 맡았고, 잠금 위험만 남았다)** 위험 DDL 정적 검사 — 큰 테이블 `NOT NULL` 추가·기본값 없는 컬럼 추가·컬럼 삭제/이름 변경·`CONCURRENTLY` 없는 인덱스 등을 거부. 도구는 `squawk` 등을 **후보**로 두며 도입 시 Postgres 18 구문 지원을 확인한다(**도구명 미검증**). 의도된 예외는 PR 에 이유를 적는다 | 머지 불가 |
 | `migration immutable` | **적용된 마이그레이션이 바뀌지 않았는지** 확인한다(tech-stack §11.1 운영 규칙 ③·④; Drizzle 은 적용된 파일의 해시를 검사하지 않아 고쳐도 오류 없이 무시된다 — 스파이크 G10 관찰 8). ① 기준 브랜치(main)와의 merge-base 대비 `modules/<m>/migrations/*.sql` 은 **추가만** 허용하고 수정·삭제·이름 변경이 있으면 실패(`git diff --name-status --no-renames`). ② `modules/<m>/migrations/meta/_journal.json` 의 `when` 이 항목 순서대로 증가하고, 새 항목이 기준 브랜치의 마지막 `when` 보다 크지 않으면 실패(과거 `when` 은 조용히 건너뛰어진다). 이미 적용된 항목의 (idx·tag·when) 이 바뀌어도 실패한다. **로컬 실행: `bun run migration:immutable [--base <ref>]`** — 규칙 ID `MI-sql-modified`·`MI-sql-deleted`·`MI-journal-deleted`·`MI-journal-rewritten`·`MI-journal-order`·`MI-journal-stale`, 출력은 `arch` 와 같은 `<규칙> <경로> (<사유>)` 줄과 요약 한 줄, 종료 0/1(S1-4. CI 잡은 S1-6 에서 배선됨 — 잡 id 는 YAML 키라 공백 대신 하이픈인 `migration-immutable`, `--base origin/<PR 대상 브랜치>`, checkout 은 merge-base 가 나오게 `fetch-depth: 0`, TD-4 H-5). 마이그레이션이 없는 PR 은 건너뛴다. 의도된 예외(아직 어디에도 적용되지 않은 파일을 고치는 경우)는 PR 에 이유를 적는다. **이 잡의 둘째 단계 `bun run check:migration-isolation`**(S1-18, B14 SQL 절) — 모듈 마이그레이션 SQL 이 다른 모듈의 스키마 객체(`<스키마>.<객체>` 한정 이름)를 참조하면 실패한다. 이력은 보지 않지만 이 잡의 PR 한정 조건을 따른다 | 머지 불가 |
 | (로컬) pre-commit 훅 | 커밋 전에 같은 스캐너를 돌린다: `.githooks/pre-commit`(`gitleaks git --pre-commit --staged --redact --config .gitleaks.toml`) + `git config core.hooksPath .githooks`. **gitleaks 가 없으면 안내를 stderr 에 내고 통과시킨다** — 저장소가 안내만 하고 강제하지 않는다(CI `secret-scan` 이 최종 방어). 훅은 실행 비트(100755)로 커밋한다. 시험: `scripts/pre-commit-hook.test.ts`(가짜 gitleaks 로 인자·종료 코드 전달) | |
 | `audit` | `bun audit --audit-level=high --prod` — Bun 1.4.4 에서 존재·동작 실측 확인. 높음/치명 취약점이면 실패, 낮음은 경고 | 예외는 이유를 PR 에 기록 |
@@ -157,7 +158,7 @@ sequenceDiagram
 | 커밋 메시지 | 한국어 서술형 한 줄 제목(무엇을·왜), 본문은 선택. 기존 이력의 스타일을 따른다 |
 | 버전 | SemVer 태그 `vMAJOR.MINOR.PATCH`. **M1 완료 전은 `v0.x`**, M1 DoD 통과 시 `v0.1.0` 이후 마일스톤마다 마이너 증가 |
 | 릴리스 단위 | 태그 = 라이브에 올릴 후보. 태그는 `main` 의 커밋에만 붙인다. **릴리스 태그 빌드는 `CONTENT_STRICT=1 bun run content:check` 를 통과해야 한다**(공개 변수가 비어 있으면 실패, 12 §1.1) |
-| DB 마이그레이션 | 앞으로 호환(forward-only) — 새 버전 코드는 이전 스키마에서, 이전 코드는 새 스키마에서 **한 버전 동안** 동작해야 한다(롤백 가능성, ADR-014). 컬럼 삭제·이름 변경은 두 릴리스에 걸쳐 |
+| DB 마이그레이션 | 앞으로 호환(forward-only) — 새 버전 코드는 이전 스키마에서, 이전 코드는 새 스키마에서 **한 버전 동안** 동작해야 한다(롤백 가능성, ADR-014). 컬럼 삭제·이름 변경은 두 릴리스에 걸쳐. CI 의 `migration additive`(§2)가 새 파일을 검사한다 |
 | 핫픽스 | `fix/` → PR → main → 새 PATCH 태그. 릴리스 브랜치는 만들지 않는다 |
 
 ## 5. 이미지 태그 규칙
@@ -211,7 +212,7 @@ sequenceDiagram
 |---|---|---|
 | 확인 주기 | 5분 간격 폴링 — **systemd 타이머 `pf-pull-deploy.timer`**(`infra/systemd/`, F17 §16.1.1)로 확정. 매 실행마다 `status/pull_deploy/last_run.json` 을 쓴다(변경 없음도 `ok=true`) | 확정(2026-11-04). 웹훅은 집 PC 가 수신해야 하므로 제외 |
 | 교체 순서 | worker(소비자) → api → ws-gateway → web. ws-gateway 교체 시 단절이 생기며 클라이언트가 재접속·복구 (ADR-014: Compose 는 "짧은 단절 후 복구") | 확정(ADR-014) |
-| 마이그레이션 | 교체 전 일회성 컨테이너로 `db:migrate`(**`pf_migrator` 역할로만** 실행, 상주 서비스의 역할은 DDL 불가, 10 §5.1). 실패하면 교체하지 않는다. **새 마이그레이션이 있으면 직전에 `pg_dump -Fc \| age` 로 전체 DB(감사 로그 포함)를 시스템 디스크가 아닌 백업 디스크의 `pre-migrate/` 에 뜨고(최근 3개 유지, 평문 비기록), 덤프가 실패하면 마이그레이션하지 않는다**(앞으로 호환이라 롤백이 스키마를 되돌리지 못하므로 데이터 손상 시 복원 지점이 된다) | 제안(2026-11-05 아키텍처 검토 반영, 구현 시 확정) |
+| 마이그레이션 | 교체 전 일회성 컨테이너로 `db:migrate`(**`pf_migrator` 역할로만** 실행, 상주 서비스의 역할은 DDL 불가, 10 §5.1). 실패하면 교체하지 않는다. **새 마이그레이션이 있으면 직전에 `pg_dump -Fc \| age` 로 전체 DB(감사 로그 포함)를 시스템 디스크가 아닌 백업 디스크의 `pre-migrate/` 에 뜨고(최근 3개 유지, 평문 비기록), 덤프가 실패하면 마이그레이션하지 않는다**(앞으로 호환이라 롤백이 스키마를 되돌리지 못하므로 데이터 손상 시 복원 지점이 된다) | 제안(2026-11-05 아키텍처 검토 반영). **수동 배포용으로 직전 백업 부분만 구현(2026-12-23)**: `infra/scripts/migrate-with-backup.sh`. 새 마이그레이션이 없어도 백업하고, 오래된 파일은 지우지 않으며, `pf_backup_ro` 역할이 아직 없어 `postgres` 로 덤프한다 |
 | 시계 정지(`clock_freeze`) | 바둑 대국 시계·에스크로 기한이 재배포 중에도 흐르지 않게, **교체 직전에 정비 구간 시작을 기록하고(`clock_freeze` 시작) 헬스 게이트 통과 후 종료를 기록**한다. 종료 시점에 api 가 진행 중 대국의 `deadline_at`·`turn_started_at` 을 정지 구간만큼 이동한다(P0 §10.1, F17 §15). 스크립트가 중간에 죽어 종료가 기록되지 않으면 worker 가 단절 구간을 감지해 같은 보정을 한다 | 제안(Phase 1 착수 시 구현) |
 | 헬스 게이트 | 서비스별 헬스 통과 후 다음 서비스 — **worker 는 `/healthz`**(readyz 없음, F17 §5.1), api·ws-gateway·web 은 `/readyz` | 확정 |
 | 상태 기록 | 결과를 `status/pull_deploy/last_run.json` `{job, started_at, finished_at, ok, detail, version, last_success_at}` 로 남기고 worker 가 `pf_ops_*` 지표로 노출, 실패(`ok=false`)는 `DeployFailed` 경보(F17 §16.2·§17) | 확정 |
