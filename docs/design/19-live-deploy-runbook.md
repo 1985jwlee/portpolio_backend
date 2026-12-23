@@ -237,7 +237,7 @@ L4-2·L4-10 의 운영 직접 `live:check` 를 위 로컬 확인으로 바꿨다
 | 첫 백업(`--backup-only`) | 성공. `/raid/pf-backup/pre-migrate/` 에 `.dump.age`·`.sha256` |
 | 복원 확인(개발 PC WSL, `postgres:18-alpine` 일회용 컨테이너) | sha256 일치, `pg_restore` 종료 0, 사용자 수 1 = 운영 1, `request_key` 0행 |
 | `0001` 적용 | 40자 초과 0건 → 직전 백업 → `migrate` 성공, `user_account_display_name_length_check`(`<= 40`) 확인 |
-| 확인하지 않은 것 | 업데이트 뒤 브라우저의 GitHub 로그인·로그아웃 |
+| 업데이트 뒤 GitHub 로그인·로그아웃 | 잘 됨(2026-12-24, 사람이 확인해 알려 줌) |
 
 **부딪힌 것.** ① 개발 PC 의 `age` 1.4.0 이 만든 `age1pq1…` 공개키를 서버의 1.1.1 이 `age-plugin-pq` 를 찾다가 실패했다. 스크립트가 `migrate` 전에 멈췄고 파일은 남지 않았다. `-pq=false` 키로 바꿨다. ② `pf` 셸에서 `sudo` 를 치면 `password for pf` 를 묻고 통과할 수 없다.
 
