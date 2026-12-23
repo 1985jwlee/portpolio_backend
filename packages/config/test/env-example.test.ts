@@ -15,6 +15,8 @@ const devDatabaseKeys = [
 // 앱 전용 키(각 앱의 config.ts 가 정의 — 이 패키지는 앱을 임포트할 수 없다)와 compose 전용 키(앱이 읽지 않는다).
 const appKeys = ["API_PORT", "WORKER_PORT"];
 const composeKeys = ["PF_DEV_DB_PASSWORD"];
+// 앱이 읽지 않고 운영 스크립트(infra/scripts/migrate-with-backup.sh)만 읽는 키.
+const scriptKeys = ["BACKUP_AGE_RECIPIENT"];
 
 const repoRoot = new URL("../../../", import.meta.url);
 
@@ -40,6 +42,7 @@ describe(".env.example 일치", () => {
 			...devDatabaseKeys,
 			...appKeys,
 			...composeKeys,
+			...scriptKeys,
 		]);
 		const extra = [...(await exampleKeys())].filter((key) => !known.has(key));
 		expect(extra).toEqual([]);
@@ -52,6 +55,7 @@ describe(".env.example 일치", () => {
 			...devDatabaseKeys,
 			...appKeys,
 			...composeKeys,
+			...scriptKeys,
 		].filter((name) => !keys.has(name));
 		expect(absent).toEqual([]);
 	});
