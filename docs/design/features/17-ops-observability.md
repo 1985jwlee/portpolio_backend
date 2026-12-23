@@ -686,7 +686,9 @@ flowchart TD
 | `module` | 선택 | 예: `guestbook` |
 | `usecase` | 선택 | 예: `PostEntry` |
 | `trace_id` | 선택 | 흐름 추적 단위(design/00). 요청 응답 `X-Trace-Id` 와 같은 값 |
-| `req_id` | 선택 | 요청 단위 임시 id(디버깅용, 지표 레이블 금지) |
+| `req_id` | 선택 | 요청 단위 임시 id(디버깅용, 지표 레이블 금지). nginx 가 넘긴 `X-Request-Id`(16진 32자)를 그대로 쓰고, 없거나 모양이 다르면 앱이 발급한다 |
+| `method` | 선택 | HTTP 메서드(요청 종료 로그) |
+| `route` | 선택 | 매칭된 라우트 템플릿(예: `/api/entries/:id`). 매칭 실패는 `unmatched` 하나다. **실제 경로는 싣지 않는다**(ADR-027) |
 | `status` | 선택 | HTTP 상태 |
 | `duration_ms` | 선택 | 처리 시간 |
 | `err.code` | 선택 | `AppError.code` |

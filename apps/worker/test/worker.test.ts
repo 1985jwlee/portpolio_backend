@@ -15,7 +15,7 @@ import { workerSchema } from "../src/config.ts";
 const TRACE = "00000000-0000-7000-8000-000000000001";
 const URL_WITH_SECRET = "postgres://u:SENTINEL-PW@127.0.0.1:1/none";
 
-function makeRoot() {
+function makeRoot(lines: Record<string, unknown>[] = []) {
 	return new WorkerRoot({
 		config: {
 			APP_ENV: "test",
@@ -25,7 +25,7 @@ function makeRoot() {
 		},
 		clock: { now: () => new Date("2026-11-26T00:00:00.000Z") },
 		ids: { next: () => TRACE },
-		sink: { write: () => undefined },
+		sink: { write: (line) => lines.push(JSON.parse(line)) },
 	});
 }
 
@@ -55,6 +55,20 @@ describe("worker 라우트", () => {
 				error: { code: "not_found", message: "Not Found", traceId: TRACE },
 			});
 		}
+	});
+});
+
+describe("worker 요청 로그", () => {
+	test("route 는 /healthz 이거나 unmatched 이고 실제 경로는 남지 않는다", async () => {
+		const lines: Record<string, unknown>[] = [];
+		const root = makeRoot(lines);
+		await root.handle(request("/healthz"));
+		await root.handle(request("/SENTINEL-PATH"));
+		expect(lines.map((line) => [line.status, line.route])).toEqual([
+			[503, "/healthz"],
+			[404, "unmatched"],
+		]);
+		expect(JSON.stringify(lines)).not.toContain("SENTINEL-PATH");
 	});
 });
 

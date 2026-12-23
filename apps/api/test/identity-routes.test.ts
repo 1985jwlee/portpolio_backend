@@ -842,7 +842,10 @@ describe("인증 라우트 — 체인과 오류 응답", () => {
 		const { deps, issueCookie } = authDeps(overrides);
 		const app = createApiApp({
 			health: {} as never,
-			requests: { recordFailure: () => undefined } as never,
+			requests: {
+				recordFailure: () => undefined,
+				recordRoute: () => undefined,
+			} as never,
 			traceId: () => "trace",
 			identity: () => deps,
 		});
@@ -956,7 +959,10 @@ describe("인증 라우트 — 체인과 오류 응답", () => {
 		});
 		const app = createApiApp({
 			health: {} as never,
-			requests: { recordFailure: () => undefined } as never,
+			requests: {
+				recordFailure: () => undefined,
+				recordRoute: () => undefined,
+			} as never,
 			traceId: () => "trace",
 			identity: () => ({
 				...deps,

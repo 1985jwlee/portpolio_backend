@@ -76,6 +76,7 @@ export class WorkerRoot extends CompositionRoot {
 		});
 		this.#routes = createWorkerRoutes({
 			health: this.health,
+			requests: this.#requests,
 			traceId: () => context.current().traceId ?? options.ids.next(),
 		});
 		this.#http = new HttpServerComponent({

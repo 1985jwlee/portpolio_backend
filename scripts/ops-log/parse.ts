@@ -141,7 +141,8 @@ export function toEvent(parsed: ParsedLine): LogEvent | null {
 	const msg = oneLine(str(rec["msg"]) ?? "");
 	const errKind = errField(rec, "kind");
 	const errCode = errField(rec, "code");
-	const path = str(rec["path"]);
+	// 요청 로그는 라우트 템플릿을 `route` 로 싣는다. `path` 는 그 전 형식의 줄이다.
+	const path = str(rec["route"]) ?? str(rec["path"]);
 	const stack =
 		errKind === "unexpected" ? stackFrames(errField(rec, "stack")) : [];
 	return {

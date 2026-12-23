@@ -91,10 +91,16 @@ function reportResponse(report: HealthReport): Response {
 export function createApiApp(deps: ApiAppDeps) {
 	const { health, requests, traceId, identity } = deps;
 	return new Elysia()
-		.onError(({ code, error: raised, request }) => {
+		.onTransform(({ request, route }) => {
+			// 검증보다 먼저 돌아 스키마 400 도 템플릿을 남긴다(본문 파싱 실패는 아래 onError 가 남긴다). 구조 분해로 받아야 Elysia 가 본문까지 쓴다고 추론하지 않는다.
+			requests.recordRoute(request, route);
+		})
+		.onError(({ code, error: raised, request, route }) => {
 			if (code === "NOT_FOUND") {
 				return errorResponse(404, "not_found", "Not Found", traceId());
 			}
+			// 본문 파싱 실패는 onTransform 전에 끊긴다 — 매칭된 템플릿을 여기서도 남긴다.
+			requests.recordRoute(request, route);
 			// 스키마 검증 실패 — Elysia 의 메시지·값은 입력을 메아리치므로 cause 로만 남기고 분류된 400 으로 바꾼다.
 			const error =
 				code === "VALIDATION" || code === "PARSE"

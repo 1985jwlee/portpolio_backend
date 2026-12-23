@@ -66,7 +66,7 @@ Postgres 스키마 설계. **M1 은 테이블 단위로 상세히, Phase 1~5 는
 | `id` | uuid | PK |
 | `github_id` | bigint | UNIQUE NOT NULL. 불변 식별자(로그인 이름은 바뀔 수 있어 키로 쓰지 않는다) |
 | `login` | text | 표시용 스냅샷 |
-| `display_name` | text | NOT NULL |
+| `display_name` | text | NOT NULL. 길이 `CHECK (char_length(display_name) <= 40)` — 앱 상한 20자의 2배(ADR-023) |
 | `created_at`, `last_login_at` | timestamptz | |
 
 관리자 여부는 **저장하지 않는다.** 허용목록(설정값)에 `github_id` 가 있는지 요청마다 판정 → 권한 상승을 DB 조작으로 만들 수 없다.

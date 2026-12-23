@@ -1,4 +1,4 @@
-// 요청 하나의 로그 판정(F17 §6.5)과 추적 id 결정(가정 G-5).
+// 요청 하나의 로그 판정(F17 §6.5)과 추적 id(가정 G-5)·요청 id(ADR-027) 결정.
 import type { IdGenerator } from "@pf/kernel";
 import type { LogLevel } from "./logger.ts";
 
@@ -34,5 +34,21 @@ export function resolveTraceId(
 	const candidate = header?.trim();
 	return candidate !== undefined && UUID_PATTERN.test(candidate)
 		? candidate.toLowerCase()
+		: ids.next();
+}
+
+// nginx 의 `$request_id` 모양 — 16바이트 난수를 소문자 16진 32자로 쓴 값이다.
+const REQUEST_ID_PATTERN = /^[0-9a-f]{32}$/;
+
+/**
+ * nginx 가 넘긴 `X-Request-Id` 를 그대로 쓴다 — 접근 로그의 `rid` 와 글자까지 같아야 두 로그가 이어진다(ADR-027).
+ * 헤더가 없거나(프록시를 거치지 않은 헬스체크 등) 모양이 다르면 새로 발급한다. 임의 문자열은 로그에 들어가지 않는다.
+ */
+export function resolveRequestId(
+	header: string | null | undefined,
+	ids: IdGenerator,
+): string {
+	return typeof header === "string" && REQUEST_ID_PATTERN.test(header)
+		? header
 		: ids.next();
 }

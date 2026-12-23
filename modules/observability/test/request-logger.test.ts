@@ -5,9 +5,11 @@ import {
 	LogContext,
 	Logger,
 	type LogSink,
+	REQUEST_ID_HEADER,
 	Redactor,
 	RequestLogger,
 	TRACE_HEADER,
+	UNMATCHED_ROUTE,
 } from "@pf/observability";
 
 const lines: Record<string, unknown>[] = [];
@@ -84,32 +86,79 @@ describe("trace_id", () => {
 			"request",
 		]);
 	});
+});
 
-	test("요청마다 req_id 가 다르다", async () => {
+describe("req_id", () => {
+	// nginx $request_id 모양의 고정 표본이다.
+	const RID = "0123456789abcdef0123456789abcdef";
+
+	test("nginx 가 넘긴 X-Request-Id 를 글자 그대로 쓰고 처리기 안의 줄도 같은 값이다", async () => {
+		const { requests, log } = setup();
+		await requests.handle(request("/x", { [REQUEST_ID_HEADER]: RID }), () => {
+			log.info("inside");
+			return new Response("ok");
+		});
+		expect(lines.map((line) => line.req_id)).toEqual([RID, RID]);
+	});
+
+	test("헤더가 없으면 요청마다 새로 발급한다", async () => {
 		const { requests } = setup();
 		await requests.handle(request("/a"), () => new Response("ok"));
 		await requests.handle(request("/b"), () => new Response("ok"));
+		expect(lines[0]?.req_id).toMatch(/^00000000-0000-7000-8000-/);
 		expect(lines[0]?.req_id).not.toBe(lines[1]?.req_id);
+	});
+
+	test.each([
+		["빈 값", ""],
+		["짧은 값", RID.slice(1)],
+		["긴 값", `${RID}0`],
+		["대문자", RID.toUpperCase()],
+		["16진이 아닌 글자", `${RID.slice(1)}g`],
+		["IP", "203.0.113.5"],
+		["헤더 두 줄", `${RID}, ${RID}`],
+	])("모양이 다른 값은 버리고 새로 발급한다: %s", async (_name, value) => {
+		const { requests } = setup();
+		await requests.handle(
+			request("/x", { [REQUEST_ID_HEADER]: value }),
+			() => new Response("ok"),
+		);
+		expect(lines[0]?.req_id).toMatch(/^00000000-0000-7000-8000-/);
 	});
 });
 
 describe("종료 로그", () => {
-	test("2xx 는 info 한 줄이고 쿼리 문자열은 싣지 않는다", async () => {
+	test("2xx 는 info 한 줄이고 라우트 템플릿만 싣는다 — 실제 경로와 쿼리 문자열은 없다", async () => {
 		const { requests } = setup();
 		await requests.handle(
-			request("/entries?token=SENTINEL-QUERY"),
-			() => new Response("ok"),
+			request("/entries/SENTINEL-ID?token=SENTINEL-QUERY"),
+			(req) => {
+				requests.recordRoute(req, "/entries/:id");
+				return new Response("ok");
+			},
 		);
 		expect(lines.length).toBe(1);
 		expect(lines[0]).toMatchObject({
 			level: "info",
 			msg: "request",
 			method: "GET",
-			path: "/entries",
+			route: "/entries/:id",
 			status: 200,
 		});
 		expect(typeof lines[0]?.duration_ms).toBe("number");
-		expect(JSON.stringify(lines)).not.toContain("SENTINEL-QUERY");
+		expect(lines[0]).not.toHaveProperty("path");
+		expect(JSON.stringify(lines)).not.toContain("SENTINEL");
+	});
+
+	test("매칭된 라우트가 없으면 route 는 unmatched 하나이고 실제 경로는 싣지 않는다", async () => {
+		const { requests } = setup();
+		await requests.handle(
+			request("/SENTINEL-PATH"),
+			() => new Response("no", { status: 404 }),
+		);
+		expect(UNMATCHED_ROUTE).toBe("unmatched");
+		expect(lines[0]).toMatchObject({ route: UNMATCHED_ROUTE, status: 404 });
+		expect(JSON.stringify(lines)).not.toContain("SENTINEL-PATH");
 	});
 
 	test.each(["/healthz", "/readyz", "/metrics"])(

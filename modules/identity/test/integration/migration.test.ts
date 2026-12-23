@@ -71,7 +71,7 @@ afterAll(async () => {
 	await testDb?.stop();
 });
 
-test("S2-1 DDL — 적용 결과: 표 셋과 인덱스가 생기고 이력 행은 저널 항목 수(1)다", async () => {
+test("S2-1 DDL — 적용 결과: 표 셋과 인덱스가 생기고 이력 행은 저널 항목 수(2)다", async () => {
 	const [tables] =
 		await reader`select to_regclass('identity.user_account') is not null as user_account, to_regclass('identity.session') is not null as session, to_regclass('identity.request_key') is not null as request_key`;
 	expect(tables).toEqual({
@@ -82,12 +82,12 @@ test("S2-1 DDL — 적용 결과: 표 셋과 인덱스가 생기고 이력 행�
 	const [index] =
 		await reader`select count(*)::int as n from pg_indexes where schemaname = 'identity' and indexname = 'session_expires_at_idx'`;
 	expect(Number(index?.n)).toBe(1);
-	expect(await identityHistoryCount()).toBe(1);
+	expect(await identityHistoryCount()).toBe(2);
 });
 
-test("S2-1 DDL — 재적용해도 무변경이다: ok 이고 이력 행 수는 그대로 1", async () => {
+test("S2-1 DDL — 재적용해도 무변경이다: ok 이고 이력 행 수는 그대로 2", async () => {
 	await applyMigrations();
-	expect(await identityHistoryCount()).toBe(1);
+	expect(await identityHistoryCount()).toBe(2);
 });
 
 test("S2-1 DDL — 유효한 행은 들어간다(대조): 아래 두 거부 시험이 무엇을 넣어도 거부로 초록인 것이 아님을 보인다", async () => {
@@ -116,4 +116,19 @@ test("S2-1 DDL — status 가 pending 이면 23514 · request_key_status_check �
 		);
 	expect(sqlState(failure)).toBe(CHECK_VIOLATION);
 	expect(messageOf(failure)).toContain("request_key_status_check");
+});
+
+test("TD-19 DDL — 표시 이름 40자는 들어가고 41자는 23514 · user_account_display_name_length_check 로 거부한다", async () => {
+	// 앱 상한(DisplayName 20자)의 2배인 보조선이다(ADR-023). 한글로 채워 바이트가 아니라 글자 수로 세는 것도 함께 본다.
+	const insert = (githubId: number, name: string) =>
+		reader`insert into identity.user_account (id, github_id, login, display_name, created_at, last_login_at) values (gen_random_uuid(), ${githubId}, 'octocat', ${name}, now(), now())`;
+	await insert(1, "가".repeat(40));
+	const failure = await insert(2, "가".repeat(41)).then(
+		() => null,
+		(error: unknown) => error,
+	);
+	expect(sqlState(failure)).toBe(CHECK_VIOLATION);
+	expect(messageOf(failure)).toContain(
+		"user_account_display_name_length_check",
+	);
 });
