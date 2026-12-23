@@ -9,6 +9,7 @@
 // 한계:
 //  - SQL 모양만 본다. 예외의 이유가 맞는지, 직전 코드가 정말 도는지는 사람이 본다(직전 코드로 돌리는 `migration n-1` 은 아직 없다).
 //  - 새 표가 기존 표를 외래키로 참조하면 직전 코드의 삭제가 막힐 수 있는데 이것은 못 본다.
+//  - 기본값은 `NULL`·`(NULL)`·`CAST(NULL AS …)` 만 없는 것으로 본다. `nullif('a','a')` 처럼 계산해야 NULL 인 식은 못 가린다.
 //  - 잠금 시간은 보지 않는다(기존 표의 CREATE INDEX 는 쓰기를 막는다).
 // 종료 코드: 0 위반 없음 · 1 위반 있음 또는 git 실패. 출력은 arch.ts 와 같은 `<규칙> <경로>:<줄> (<사유>)` 줄 + 요약 한 줄.
 import { fileURLToPath } from "node:url";
@@ -17,7 +18,7 @@ import { mustGit, parseNameStatus } from "./check-migration-immutable.ts";
 import {
 	IDENT,
 	normalizeIdent,
-	stripSql,
+	stripMigration,
 } from "./check-migration-isolation.ts";
 
 export type AdditiveFinding = {
@@ -59,10 +60,13 @@ const ADD_COLUMN = new RegExp(
 );
 const HARMLESS = /^(?:CREATE\s+SCHEMA|COMMENT\s+ON)\b/i;
 const ATTACHES = /\b(?:PARTITION\s+OF|INHERITS)\b/i;
+// 새 표에 하는 변경이어도 상대 표가 바뀐다.
+const JOINS_EXISTING = /\bATTACH\s+PARTITION\b|(?<!\bNO\s+)\bINHERIT\b/i;
 const COLUMN_CONSTRAINT =
 	/\b(?:UNIQUE|CHECK|REFERENCES|PRIMARY|GENERATED|CONSTRAINT)\b/i;
 const NOT_NULL = /\bNOT\s+NULL\b/i;
-const HAS_DEFAULT = /\bDEFAULT\b(?!\s+NULL\b)/i;
+// `DEFAULT (NULL)`·`DEFAULT CAST(NULL AS …)` 도 기본값이 없는 것이다.
+const HAS_DEFAULT = /\bDEFAULT\b(?![\s(]*(?:CAST[\s(]+)?NULL\b)/i;
 
 /** 큰따옴표 식별자의 속을 같은 길이로 가린다 — 이름 속의 `;`·`,`·예약어가 문법으로 읽히지 않게 한다. */
 function maskQuoted(sql: string): string {
@@ -112,7 +116,7 @@ function readReason(lead: string, isFirst: boolean): string | null {
 }
 
 function splitStatements(sql: string): Statement[] {
-	const stripped = stripSql(sql, { blankDollarBodies: true });
+	const stripped = stripMigration(sql, { blankDollarBodies: true });
 	const masked = maskQuoted(stripped);
 	const statements: Statement[] = [];
 	let start = 0;
@@ -207,6 +211,12 @@ function judgeStatement(
 	const alter = ALTER_TABLE.exec(masked);
 	if (alter !== null) {
 		const target = nameAt(statement, alter);
+		if (JOINS_EXISTING.test(masked)) {
+			return {
+				rule: "MA-alter-existing",
+				detail: `${target} 에 다른 표를 파티션·상속으로 잇는다`,
+			};
+		}
 		return created.has(target)
 			? null
 			: judgeAlter(target, masked.slice(alter[0].length));

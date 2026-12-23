@@ -131,6 +131,109 @@ describe("막는 문장", () => {
 	}
 });
 
+describe("문장 경계와 기본값", () => {
+	// drizzle 은 이 표시에서 파일을 갈라 조각마다 실행한다 — 앞 문장에 `;` 가 없어도 다른 문장이다.
+	for (const first of [
+		"CREATE TABLE alpha.n (x int)",
+		"ALTER TABLE alpha.t ADD COLUMN c text",
+		"COMMENT ON TABLE alpha.t IS 'x'",
+		"CREATE INDEX i ON alpha.t (c)",
+	]) {
+		test(`; 없이 statement-breakpoint 로 나눈 ${first} 뒤의 문장도 검사한다`, () => {
+			const found = judge(
+				`${first}\n--> statement-breakpoint\nDROP TABLE alpha.t;`,
+			);
+			expect(found.map((f) => [f.rule, f.line])).toEqual([["MA-statement", 3]]);
+		});
+	}
+
+	test("statement-breakpoint 와 같은 줄에 붙은 문장도 주석으로 지우지 않는다", () => {
+		for (const sql of [
+			"--> statement-breakpoint DROP TABLE alpha.t;",
+			"-- n --> statement-breakpoint DROP TABLE alpha.t;",
+		]) {
+			expect(rules(sql)).toEqual(["MA-statement"]);
+		}
+	});
+
+	test("줄바꿈으로 이어 붙인 E 문자열은 조각마다 백슬래시 규칙을 쓴다", () => {
+		expect(
+			rules(
+				"COMMENT ON TABLE alpha.t IS E'x'\n'\\''; DROP TABLE alpha.t; --';",
+			),
+		).toEqual(["MA-statement"]);
+	});
+
+	for (const tail of ["·", "😀"]) {
+		test(`비ASCII 문자 ${tail} 로 끝나는 이름 뒤의 $$ 는 달러 인용이 아니다`, () => {
+			expect(
+				rules(
+					`CREATE TABLE alpha.x${tail}$$ (i int); DROP TABLE alpha.t; CREATE TABLE alpha.y${tail}$$ (i int);`,
+				),
+			).toEqual(["MA-statement"]);
+		});
+	}
+
+	// PostgreSQL 은 ASCII 밖의 문자를 모두 이름·달러 태그의 글자로 읽는다. 마지막은 조합 문자(NFD)다.
+	for (const mark of ["·", "😀", "e\u0301"]) {
+		test(`달러 태그 $${mark}$ 의 본문이 뒤의 문장을 삼키지 않는다`, () => {
+			expect(
+				rules(
+					`COMMENT ON TABLE alpha.t IS $${mark}$'$${mark}$; DROP TABLE alpha.t; --'`,
+				),
+			).toEqual(["MA-statement"]);
+		});
+
+		test(`이름 alpha.t${mark} 는 alpha.t 와 다른 표다`, () => {
+			expect(
+				rules(
+					`CREATE TABLE alpha.t${mark} (i int); ALTER TABLE alpha.t DROP COLUMN n;`,
+				),
+			).toEqual(["MA-alter-existing"]);
+		});
+	}
+
+	for (const action of [
+		"ATTACH PARTITION alpha.t FOR VALUES FROM (0) TO (10)",
+		"INHERIT alpha.t",
+	]) {
+		test(`새 표의 ${action} 는 기존 표를 바꾼다`, () => {
+			expect(
+				rules(
+					`CREATE TABLE alpha.p (n int) PARTITION BY RANGE (n); ALTER TABLE alpha.p ${action};`,
+				),
+			).toEqual(["MA-alter-existing"]);
+		});
+	}
+
+	test("새 표의 NO INHERIT 제약은 막지 않는다", () => {
+		expect(
+			rules(
+				"CREATE TABLE alpha.p (n int); ALTER TABLE alpha.p ADD CONSTRAINT k CHECK (n > 0) NO INHERIT;",
+			),
+		).toEqual([]);
+	});
+
+	test("CR 만 쓰는 줄 끝에서도 줄 주석은 끝난다", () => {
+		expect(rules("-- note\rDROP TABLE alpha.t;")).toEqual(["MA-statement"]);
+	});
+
+	for (const value of [
+		"(NULL)",
+		"((null))",
+		"(NULL::text)",
+		"CAST(NULL AS text)",
+	]) {
+		test(`NOT NULL DEFAULT ${value} 는 기본값이 없는 것과 같다`, () => {
+			expect(
+				rules(
+					`ALTER TABLE alpha.t ADD COLUMN c text NOT NULL DEFAULT ${value};`,
+				),
+			).toEqual(["MA-column"]);
+		});
+	}
+});
+
 describe("-- compat: 예외", () => {
 	const DROP = "ALTER TABLE alpha.t DROP COLUMN n;";
 

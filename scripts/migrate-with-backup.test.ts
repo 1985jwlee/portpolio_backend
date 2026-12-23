@@ -129,6 +129,40 @@ describe("migrate-with-backup.sh", () => {
 		});
 	}
 
+	test(".env 값을 감싼 따옴표는 값에 넣지 않는다", async () => {
+		await Bun.write(
+			join(work, ".env"),
+			"BACKUP_AGE_RECIPIENT=\"age1example\" # 공개키\nBACKUP_DIR='backup'\n",
+		);
+		const quoted = await run();
+		expect(quoted.stderr).toBe("");
+		const [file] = quoted.saved;
+		expect(
+			await Bun.file(join(work, "backup", "pre-migrate", `${file}`)).text(),
+		).toBe("age-encryption.org/v1 -r age1example\n");
+	});
+
+	test(".env 값의 줄 끝 주석은 값에 넣지 않는다", async () => {
+		await Bun.write(
+			join(work, ".env"),
+			"BACKUP_AGE_RECIPIENT=age1example # 공개키\nBACKUP_DIR=backup  # 폴더\n",
+		);
+		expect((await run()).stderr).toBe("");
+	});
+
+	test(".env 는 export·콜론·구분자 주변 공백 표기도 읽는다", async () => {
+		await Bun.write(
+			join(work, ".env"),
+			"export BACKUP_AGE_RECIPIENT = age1example\nBACKUP_DIR: backup\n",
+		);
+		const result = await run();
+		expect(result.stderr).toBe("");
+		const [file] = result.saved;
+		expect(
+			await Bun.file(join(work, "backup", "pre-migrate", `${file}`)).text(),
+		).toBe("age-encryption.org/v1 -r age1example\n");
+	});
+
 	test("공개키가 비어 있으면 docker 를 부르기 전에 멈춘다", async () => {
 		await Bun.write(join(work, ".env"), "BACKUP_DIR=backup\n");
 		const result = await run();

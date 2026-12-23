@@ -15,8 +15,10 @@ fail() {
 }
 
 # .env 를 source 하지 않는다 — 값이 셸 코드로 실행되지 않게 필요한 키만 글자로 꺼낸다.
+# compose 처럼 감싼 따옴표와, 공백 뒤 `#` 로 시작하는 줄 끝 주석은 값에 넣지 않는다.
 env_value() {
-	sed -n "s/^$1=//p" .env | tail -n 1 | tr -d '\r'
+	sed -n "s/^[[:space:]]*\(export[[:space:]]\{1,\}\)\{0,1\}$1[[:space:]]*[=:][[:space:]]*//p" .env | tail -n 1 | tr -d '\r' \
+		| sed -e 's/^"\([^"]*\)".*$/\1/' -e t -e "s/^'\([^']*\)'.*\$/\1/" -e t -e 's/[[:space:]]#.*$//' -e 's/[[:space:]]*$//'
 }
 
 backup_only=no

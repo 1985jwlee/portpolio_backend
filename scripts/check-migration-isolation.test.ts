@@ -110,6 +110,20 @@ describe("SQL 읽기", () => {
 		).toEqual([{ schema: "b", object: "t", line: 3 }]);
 	});
 
+	test("달러 인용 본문의 따옴표·주석 기호는 뒤의 문장을 삼키지 않는다", () => {
+		for (const body of ["user's", "/* x", "a -- b"]) {
+			expect(
+				judgeSql("a", `COMMENT ON TABLE a.t IS $$${body}$$; DROP TABLE b.t;`),
+			).toHaveLength(1);
+		}
+	});
+
+	test("statement-breakpoint 와 같은 줄에 붙은 타 스키마 참조를 잡는다", () => {
+		expect(
+			judgeSql("a", "SELECT 1;\n--> statement-breakpoint DROP TABLE b.t;"),
+		).toHaveLength(1);
+	});
+
 	test("NEW·OLD·EXCLUDED 와 숫자 소수점은 한정 이름이 아니다", () => {
 		expect(
 			judgeSql("a", "SELECT NEW.id, old.id, EXCLUDED.id, 1.5, x1.5e;"),

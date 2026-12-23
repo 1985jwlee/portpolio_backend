@@ -45,14 +45,24 @@ const PSEUDO_RELATIONS: ReadonlySet<string> = new Set([
 	"excluded",
 ]);
 
-export const IDENT = String.raw`"(?:[^"]|"")+"|[\p{L}_][\p{L}\p{N}_$]*`;
+// PostgreSQL 은 ASCII 밖의 문자를 모두 이름의 글자로 읽는다 — 글자 분류(`\p{L}`)로 좁히면 `t·` 가 `t` 로 잘린다.
+const IDENT_START = String.raw`A-Za-z_\u0080-\u{10FFFF}`;
+const IDENT_PART = String.raw`${IDENT_START}0-9$`;
+export const IDENT = String.raw`"(?:[^"]|"")+"|[${IDENT_START}][${IDENT_PART}]*`;
 const QUALIFIED = new RegExp(
-	String.raw`(?<![\p{L}\p{N}_$."])(?:${IDENT})(?:\s*\.\s*(?:${IDENT}))+`,
+	String.raw`(?<![${IDENT_PART}."])(?:${IDENT})(?:\s*\.\s*(?:${IDENT}))+`,
 	"gu",
 );
 const IDENT_ONLY = new RegExp(IDENT, "gu");
-const DOLLAR_TAG = /\$(?:[\p{L}_][\p{L}\p{N}_]*)?\$/uy;
-const IDENT_CHAR = /[\p{L}\p{N}_$]/u;
+// 태그는 이름과 같은 글자를 쓰되 `$` 만 빠진다.
+const DOLLAR_TAG = new RegExp(
+	String.raw`\$(?:[${IDENT_START}][${IDENT_START}0-9]*)?\$`,
+	"uy",
+);
+const IDENT_CHAR = new RegExp(`[${IDENT_PART}]`, "u");
+// 줄바꿈을 낀 `'` 는 앞 문자열에 이어진다(사이에 줄 주석이 있어도 된다).
+const CONTINUATION =
+	/(?:[ \t\f\v]|--[^\n\r]*)*[\n\r](?:[ \t\f\v\n\r]|--[^\n\r]*)*'/y;
 
 /** 줄바꿈은 남기고 나머지를 공백으로 바꾼다. */
 function blank(text: string): string {
@@ -61,8 +71,8 @@ function blank(text: string): string {
 
 /**
  * 주석(`-- …`·중첩되는 `/* … *\/`)과 문자열 리터럴(`'…'`·`E'…'`)을 공백으로 지운다. 줄바꿈과 길이는 보존한다.
- * 큰따옴표 식별자(`"…"`)는 그대로 둔다 — 그 안의 `--` 가 주석으로 읽히지 않게 통째로 건너뛴다. `$tag$` 구분자는 지우고 본문은 코드로 둔다.
- * `blankDollarBodies` 를 켜면 닫힌 `$tag$…$tag$` 는 본문까지 지운다 — 본문의 `'`·`/*`·`--` 가 뒤의 문장을 삼키지 않는다.
+ * 큰따옴표 식별자(`"…"`)는 그대로 둔다 — 그 안의 `--` 가 주석으로 읽히지 않게 통째로 건너뛴다. `$tag$` 구분자는 지우고 본문은 코드로 두되, 닫힌 본문은 따로 벗겨 따옴표·주석이 밖으로 새지 않게 한다.
+ * `blankDollarBodies` 를 켜면 닫힌 `$tag$…$tag$` 는 본문까지 지운다.
  */
 export function stripSql(
 	sql: string,
@@ -74,8 +84,9 @@ export function stripSql(
 		const char = sql.charAt(i);
 		const prev = i > 0 ? sql.charAt(i - 1) : "";
 		if (char === "-" && sql.charAt(i + 1) === "-") {
-			const end = sql.indexOf("\n", i);
-			const stop = end === -1 ? sql.length : end;
+			// PostgreSQL 은 CR 에서도 줄 주석을 끝낸다.
+			const end = sql.slice(i).search(/[\r\n]/);
+			const stop = end === -1 ? sql.length : i + end;
 			out += blank(sql.slice(i, stop));
 			i = stop;
 		} else if (char === "/" && sql.charAt(i + 1) === "*") {
@@ -107,7 +118,12 @@ export function stripSql(
 					j += 2;
 				} else if (sql.charAt(j) === "'") {
 					j += 1;
-					break;
+					// E 문자열에 이어진 조각도 백슬래시 규칙을 쓴다.
+					CONTINUATION.lastIndex = j;
+					if (!escapeString || !CONTINUATION.test(sql)) {
+						break;
+					}
+					j = CONTINUATION.lastIndex;
 				} else {
 					j += 1;
 				}
@@ -135,12 +151,20 @@ export function stripSql(
 				out += char;
 				i += 1;
 			} else {
-				const close = options.blankDollarBodies
-					? sql.indexOf(tag, i + tag.length)
-					: -1;
-				const stop = close === -1 ? i + tag.length : close + tag.length;
-				out += blank(sql.slice(i, stop));
-				i = stop;
+				const close = sql.indexOf(tag, i + tag.length);
+				if (close === -1) {
+					out += blank(tag);
+					i += tag.length;
+				} else {
+					const stop = close + tag.length;
+					// 본문을 따로 벗긴다 — 본문의 따옴표·주석 기호가 닫는 태그를 넘지 않는다.
+					out += options.blankDollarBodies
+						? blank(sql.slice(i, stop))
+						: blank(tag) +
+							stripSql(sql.slice(i + tag.length, close)) +
+							blank(tag);
+					i = stop;
+				}
 			}
 		} else {
 			out += char;
@@ -150,11 +174,25 @@ export function stripSql(
 	return out;
 }
 
+// drizzle 은 이 표시가 어디에 있든(주석 안이어도) 파일을 갈라 조각마다 실행한다.
+const BREAKPOINT = "--> statement-breakpoint";
+
+/** 실행기처럼 먼저 가른 뒤 조각마다 `stripSql` 한다. 표시 자리는 같은 길이의 `;` 가 되어 줄번호가 그대로다. */
+export function stripMigration(
+	sql: string,
+	options: { readonly blankDollarBodies?: boolean } = {},
+): string {
+	return sql
+		.split(BREAKPOINT)
+		.map((chunk) => stripSql(chunk, options))
+		.join(";".padEnd(BREAKPOINT.length));
+}
+
 /** 큰따옴표 식별자는 따옴표를 벗겨 그대로, 아니면 소문자로 접는다(PostgreSQL 의 접기 규칙). */
 export function normalizeIdent(raw: string): string {
 	return raw.startsWith('"')
 		? raw.slice(1, -1).replaceAll('""', '"')
-		: raw.toLowerCase();
+		: raw.replace(/[A-Z]+/g, (upper) => upper.toLowerCase());
 }
 
 export type SqlReference = {
@@ -165,7 +203,7 @@ export type SqlReference = {
 
 /** 지운 SQL 에서 `<스키마>.<객체>…` 로 한정된 이름을 모은다. 세 조각 이상이면 첫 조각을 스키마로 본다. */
 export function qualifiedReferences(sql: string): SqlReference[] {
-	const stripped = stripSql(sql);
+	const stripped = stripMigration(sql);
 	const references: SqlReference[] = [];
 	for (const match of stripped.matchAll(QUALIFIED)) {
 		const parts = [...match[0].matchAll(IDENT_ONLY)].map((m) =>
