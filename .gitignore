@@ -16,6 +16,9 @@ agent-system-measurements.md
 node_modules/
 dist/
 *.log
+# 직접 작성(H): 개발 PC 에 둔 백업·키 파일을 추적하지 않는다
+secret/
+# 직접 작성 끝
 
 
 

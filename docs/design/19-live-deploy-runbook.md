@@ -65,8 +65,8 @@ docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/co
 - **최초 기동**: `pfc pull` → `pfc up -d postgres` → `pfc ps` 로 healthy 확인 → `pfc run --rm migrate`(출력 `db:migrate: 적용 events, identity`) → `pfc up -d` → `pfc ps`.
 - **업데이트(새 이미지)**: 새 `<SHA>` 는 **main 커밋**이어야 한다(그 밖의 태그는 GHCR 에 없다). U4 반입을 새 `<SHA>` 로 다시 한다(설정이 바뀌었을 수 있다) → `.env` 의 `PF_IMAGE_TAG` 교체 → `pfc pull` → `bash infra/scripts/migrate-with-backup.sh` → `pfc up -d`. 스크립트는 암호화한 백업이 성공한 뒤에만 `migrate` 를 돌린다(아래 "직전 백업"). 업데이트에서는 `pfc run --rm migrate` 를 직접 치지 않는다. proxy 는 다시 만들 필요가 없다 — nginx 가 상류 이름을 10초 주기로 다시 푼다(`infra/nginx/conf.d/pf.conf` 의 `resolve`, 최초 기동 때 L4-10 으로 확인). 그래도 업데이트 직후 502·503 이 계속되면 `pfc restart proxy` 를 한 번 하고 그 사실을 기록한다(재해석 실패 신호, R-2). nginx 설정 파일이 바뀐 업데이트면 마운트 내용 변경을 compose 가 감지하지 못하므로 `pfc restart proxy` 를 붙인다.
 - **마이그레이션 정책**: 마이그레이션은 앞으로만 호환이다([09](09-ci-cd.md) §4). CI 의 `check:migration-additive` 가 새 마이그레이션이 "추가만" 하는지 보고, 아니면 SQL 에 이유(`-- compat: …`)를 적어야 통과시킨다. 직전 코드로 실제로 돌려 보는 시험은 아직 없다(TD-17 17-2).
-- **직전 백업(`infra/scripts/migrate-with-backup.sh`, TD-17 17-10 ④)**: `pg_dump` 를 `age` 로 바로 암호화해 `BACKUP_DIR/pre-migrate/` 에 두고, 성공했을 때만 `migrate` 를 돌린다. 백업이 실패하거나 `BACKUP_DIR` 이 DB 와 같은 디스크면 멈춘다. `--backup-only` 를 주면 백업만 한다. **서버에서 아직 실행하지 않았다.**
-  - 처음 한 번 준비: ① 개발 PC 에서 `age-keygen -o pf-backup.key` 로 키를 만든다. 개인키는 서버에 올리지 않고 사본을 오프라인에 하나 더 둔다(잃으면 백업을 풀 수 없다). ② 서버에서 `df -h ~/.local/share/docker /raid` 의 두 장치가 다른지 본다. DB 가 이미 `/raid` 에 있으면 `BACKUP_DIR` 을 루트 디스크로 잡는다. ③ `age` 를 설치하고 `sudo install -d -o pf -g pf -m 700 /raid/pf-backup` 로 폴더를 만든다. ④ `.env` 에 `BACKUP_AGE_RECIPIENT`(공개키)와 `BACKUP_DIR` 을 채운다.
+- **직전 백업(`infra/scripts/migrate-with-backup.sh`, TD-17 17-10 ④)**: `pg_dump` 를 `age` 로 바로 암호화해 `BACKUP_DIR/pre-migrate/` 에 두고, 성공했을 때만 `migrate` 를 돌린다. 백업이 실패하거나 `BACKUP_DIR` 이 DB 와 같은 디스크면 멈춘다. `--backup-only` 를 주면 백업만 한다. 2026-12-24 에 서버에서 처음 실행했다(8-6절).
+  - 처음 한 번 준비: ① 개발 PC 에서 `age-keygen -pq=false -o pf-backup.key` 로 키를 만든다(`age` 1.3 이상은 기본이 `age1pq1…` 양자내성 키인데 서버의 1.1.1 은 읽지 못한다). 개인키는 서버에 올리지 않고 사본을 오프라인에 하나 더 둔다(잃으면 백업을 풀 수 없다). ② 서버에서 `df -h ~/.local/share/docker /raid` 의 두 장치가 다른지 본다. DB 가 이미 `/raid` 에 있으면 `BACKUP_DIR` 을 루트 디스크로 잡는다. ③ `age` 를 설치하고 `sudo install -d -o pf -g pf -m 700 /raid/pf-backup` 로 폴더를 만든다. ④ `.env` 에 `BACKUP_AGE_RECIPIENT`(공개키)와 `BACKUP_DIR` 을 채운다. `sudo` 가 필요한 ②③ 은 `quadrature` 셸에서 한다 — `pf` 계정은 암호와 `sudo` 권한이 없다. `.env` 를 고치고 스크립트를 돌리는 것은 `pf` 셸이다.
   - 복원 확인(개발 PC, 일회용 컨테이너): 백업 파일을 옮겨 아래를 돌리고 사용자 수를 운영과 견준다. 첫 백업 뒤에 꼭 한 번 한다. 정기 복원 시험은 S8-4 다.
     ```
     set -o pipefail
@@ -229,6 +229,20 @@ L4-2·L4-10 의 운영 직접 `live:check` 를 위 로컬 확인으로 바꿨다
 **U0 호스트 점검(2026-12-19, 사람이 한 것).** root crontab 없음, `/etc/cron.d` 는 Ubuntu 기본, 로그인 기록에 낯선 계정·외부 IP 없음. `0.0.0.0` 로 대기 중인 기존 서비스: 호스트 MySQL 3306(방화벽 허용), Docker 게시 포트 50000·18080·6500·3000·13306·9000, Samba 139·445, `xrdp` 3389, 호스트 nginx 80, SSH 22. `firewalld` `public` 이 허용한 것은 ssh·22·80·3306·9001·2222·9000·50000·6500 이다. `gitea-compromised`(Exited) 컨테이너가 남아 있다. Funnel 은 `127.0.0.1:28080` 만 노출하므로 이 서비스들을 더 열지 않는다. 정리는 [TD-18](../domains/tech-debt.md) 18-15. 원격 데스크톱(`chrome-remote-desktop@quadrature`·`xrdp`)은 같은 날 제거했다. `gitea-compromised`·`act_runner` 는 재시작 정책이 `always` 라 재부팅하면 올라오므로 `docker update --restart no` 로 바꿨다(`act_runner` 는 재부팅 뒤 종료 코드 1 로 재시작을 반복해 멈췄고, 재부팅 뒤에도 `gitea-compromised` 는 `Exited` 였다). 로그인에 의존하던 tmux 의 `CertificationServer`(`127.0.0.1:9100`)는 이 저장소 밖의 `certification-server` systemd 서비스로 옮겼다.
 
 **아직 하지 않은 것.** 개발 PC 루트 `.env` 삭제(U4b).
+
+### 8-6. 2026-12-24 업데이트와 첫 백업
+
+이미지를 `sha-08c2695` 에서 `sha-d0864ef`(main `d0864ef`)로 올렸다. compose·nginx 설정은 바뀌지 않아 백업 스크립트와 환경 견본만 새로 받았다. 되돌릴 태그는 `sha-08c2695` 다.
+
+| 항목 | 결과 |
+|---|---|
+| 업데이트 | `api`·`worker`·`web` 이 새 이미지로 healthy, `/nginx-health` 200, 공개 주소 `/`·`/api/me` 200 |
+| 첫 백업(`--backup-only`) | 성공. `/raid/pf-backup/pre-migrate/` 에 `.dump.age`·`.sha256` |
+| 복원 확인(개발 PC WSL, `postgres:18-alpine` 일회용 컨테이너) | sha256 일치, `pg_restore` 종료 0, 사용자 수 1 = 운영 1, `request_key` 0행 |
+| `0001` 적용 | 40자 초과 0건 → 직전 백업 → `migrate` 성공, `user_account_display_name_length_check`(`<= 40`) 확인 |
+| 확인하지 않은 것 | 업데이트 뒤 브라우저의 GitHub 로그인·로그아웃 |
+
+**부딪힌 것.** ① 개발 PC 의 `age` 1.4.0 이 만든 `age1pq1…` 공개키를 서버의 1.1.1 이 `age-plugin-pq` 를 찾다가 실패했다. 스크립트가 `migrate` 전에 멈췄고 파일은 남지 않았다. `-pq=false` 키로 바꿨다. ② `pf` 셸에서 `sudo` 를 치면 `password for pf` 를 묻고 통과할 수 없다.
 
 ## 9. 알려진 한계
 
