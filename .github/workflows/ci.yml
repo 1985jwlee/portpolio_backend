@@ -213,3 +213,5 @@ jobs:
       - run: bun run migration:immutable --base "origin/$BASE_REF"
       # B14 SQL 절(S1-18) — 모듈 마이그레이션이 다른 모듈의 스키마 객체를 참조하지 않는지 본다. 이력은 안 보지만 이 잡의 PR 한정 조건을 따른다.
       - run: bun run check:migration-isolation
+      # TD-17 17-2 — 이 PR 이 더한 마이그레이션이 "추가만" 하는지 본다. 이미 필수 검사인 이 잡에 두어 저장소 설정을 바꾸지 않아도 머지를 막는다.
+      - run: bun run check:migration-additive --base "origin/$BASE_REF"

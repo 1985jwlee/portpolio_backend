@@ -45,7 +45,7 @@ const PSEUDO_RELATIONS: ReadonlySet<string> = new Set([
 	"excluded",
 ]);
 
-const IDENT = String.raw`"(?:[^"]|"")+"|[\p{L}_][\p{L}\p{N}_$]*`;
+export const IDENT = String.raw`"(?:[^"]|"")+"|[\p{L}_][\p{L}\p{N}_$]*`;
 const QUALIFIED = new RegExp(
 	String.raw`(?<![\p{L}\p{N}_$."])(?:${IDENT})(?:\s*\.\s*(?:${IDENT}))+`,
 	"gu",
@@ -143,7 +143,7 @@ export function stripSql(sql: string): string {
 }
 
 /** 큰따옴표 식별자는 따옴표를 벗겨 그대로, 아니면 소문자로 접는다(PostgreSQL 의 접기 규칙). */
-function normalizeIdent(raw: string): string {
+export function normalizeIdent(raw: string): string {
 	return raw.startsWith('"')
 		? raw.slice(1, -1).replaceAll('""', '"')
 		: raw.toLowerCase();

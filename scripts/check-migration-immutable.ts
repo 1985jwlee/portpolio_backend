@@ -163,7 +163,7 @@ function git(
 	};
 }
 
-function mustGit(repoRoot: string, args: string[]): string {
+export function mustGit(repoRoot: string, args: string[]): string {
 	const result = git(repoRoot, args);
 	if (result.exitCode !== 0) {
 		throw new Error(`git ${args.join(" ")} 실패: ${result.stderr.trim()}`);
@@ -172,7 +172,7 @@ function mustGit(repoRoot: string, args: string[]): string {
 }
 
 // `-z` 출력은 `<상태>\0<경로>\0` 의 반복이다(--no-renames 라 경로는 항상 하나).
-function parseNameStatus(output: string): MigrationChange[] {
+export function parseNameStatus(output: string): MigrationChange[] {
 	const parts = output.split("\0").filter((part) => part !== "");
 	const changes: MigrationChange[] = [];
 	for (let i = 0; i + 1 < parts.length; i += 2) {
