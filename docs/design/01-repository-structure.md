@@ -262,6 +262,7 @@ flowchart LR
 | `check:contract-version [--update]` | 계약 패키지(`modules/*-contract`·`packages/kernel`·`packages/protocol`)의 `src`·`golden` 내용이 바뀌었는데 `package.json` 버전이 오르지 않았으면 종료 1(ADR-052 결정 3). `--update` 는 버전을 올린 뒤 `contract.lock.json` 을 다시 쓴다 — 버전이 안 오른 패키지는 쓰지 않는다 |
 | `check:isolated` | 모듈마다 선언한 `@pf/*` 의존만으로 타입체크·번들되는지 임시 디렉토리에서 확인한다(ADR-052 결정 5, 격리 타입체크 필수) |
 | `check:migration-isolation` | 모듈 마이그레이션 SQL 이 다른 모듈의 스키마 객체를 참조하면 종료 1(B14 SQL 절) |
+| `check:migration-additive [--base <ref>]` | 기준 브랜치(기본 `main`) 뒤에 더한 마이그레이션이 "추가만" 하지 않고 `-- compat: <이유>` 도 없으면 종료 1(TD-17 17-2, 09 §2) |
 | `content:check` | 사이트 변수·프로필 스키마 검사. 비면 경고, `CONTENT_STRICT=1` 이면 릴리스 필수 변수가 비었을 때 실패 (12 §1.1) |
 | `check` | `lint → typecheck → arch → gen:schema --check → test:unit` (CI 의 PR 검사와 같은 순서). `content:check` 는 릴리스 워크플로가 별도 실행 (09). **현재 구성은 `lint → typecheck`(S1-1)** — `arch` 는 S1-5 사용자 결정으로 아직 편입하지 않았다(CI 의 `arch` 잡 배선은 S1-6, 편차 DV-006) |
 

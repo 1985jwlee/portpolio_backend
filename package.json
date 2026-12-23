@@ -20,6 +20,7 @@
 		"check:contract-version": "bun scripts/check-contract-version.ts",
 		"check:isolated": "bun scripts/check-isolated.ts",
 		"check:migration-isolation": "bun scripts/check-migration-isolation.ts",
+		"check:migration-additive": "bun scripts/check-migration-additive.ts",
 		"check": "bun run lint && bun run typecheck",
 		"db:migrate": "bun --env-file=.env.dev scripts/run-as.ts MIGRATOR scripts/db-migrate.ts",
 		"migration:immutable": "bun scripts/check-migration-immutable.ts",
