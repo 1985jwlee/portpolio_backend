@@ -62,8 +62,12 @@ function blank(text: string): string {
 /**
  * 주석(`-- …`·중첩되는 `/* … *\/`)과 문자열 리터럴(`'…'`·`E'…'`)을 공백으로 지운다. 줄바꿈과 길이는 보존한다.
  * 큰따옴표 식별자(`"…"`)는 그대로 둔다 — 그 안의 `--` 가 주석으로 읽히지 않게 통째로 건너뛴다. `$tag$` 구분자는 지우고 본문은 코드로 둔다.
+ * `blankDollarBodies` 를 켜면 닫힌 `$tag$…$tag$` 는 본문까지 지운다 — 본문의 `'`·`/*`·`--` 가 뒤의 문장을 삼키지 않는다.
  */
-export function stripSql(sql: string): string {
+export function stripSql(
+	sql: string,
+	options: { readonly blankDollarBodies?: boolean } = {},
+): string {
 	let out = "";
 	let i = 0;
 	while (i < sql.length) {
@@ -131,8 +135,12 @@ export function stripSql(sql: string): string {
 				out += char;
 				i += 1;
 			} else {
-				out += blank(tag);
-				i += tag.length;
+				const close = options.blankDollarBodies
+					? sql.indexOf(tag, i + tag.length)
+					: -1;
+				const stop = close === -1 ? i + tag.length : close + tag.length;
+				out += blank(sql.slice(i, stop));
+				i = stop;
 			}
 		} else {
 			out += char;

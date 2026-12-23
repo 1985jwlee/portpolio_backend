@@ -115,6 +115,20 @@ describe("막는 문장", () => {
 	test("따옴표 이름 속의 세미콜론으로 문장이 갈라지지 않는다", () => {
 		expect(rules('DROP TABLE "alpha"."a;b";')).toEqual(["MA-statement"]);
 	});
+
+	// 달러 인용 본문의 따옴표·주석 기호가 뒤의 문장을 삼키면 안 된다.
+	for (const literal of [
+		"$$user's table$$",
+		"$$glob /* x$$",
+		"$$a -- b$$",
+		"$tag$it's$tag$",
+	]) {
+		test(`달러 인용 ${literal} 뒤의 문장도 검사한다`, () => {
+			expect(
+				rules(`COMMENT ON TABLE alpha.t IS ${literal}; DROP TABLE alpha.t;`),
+			).toEqual(["MA-statement"]);
+		});
+	}
 });
 
 describe("-- compat: 예외", () => {

@@ -112,7 +112,7 @@ function readReason(lead: string, isFirst: boolean): string | null {
 }
 
 function splitStatements(sql: string): Statement[] {
-	const stripped = stripSql(sql);
+	const stripped = stripSql(sql, { blankDollarBodies: true });
 	const masked = maskQuoted(stripped);
 	const statements: Statement[] = [];
 	let start = 0;
