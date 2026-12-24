@@ -15,7 +15,7 @@
 ## 결정
 
 1. **브라우저의 HTTP 는 모두 Next 를 거친다.** nginx 의 `/api/*` 상류를 `web` 으로 바꾼다. api 는 compose 내부망에서만 닿는다.
-2. **web 은 api 를 Eden Treaty 로 부른다.** 브라우저의 커스텀 훅도, 서버 컴포넌트도 같다. 버전은 `@elysiajs/eden` 1.4.9, `elysia` 는 지금의 1.4.30 이다. 둘은 함께 올린다.
+2. **web 은 api 를 Eden Treaty 로 부른다.** 브라우저의 커스텀 훅도, 서버 컴포넌트도 같다. 버전은 `@elysiajs/eden` 1.4.9, `elysia` 1.4.34 이상이다. 둘은 함께 올린다. `apps/api` 는 지금 1.4.30 인데 이 버전에는 critical 을 포함한 보안 권고가 있어([GitHub advisories](https://github.com/elysiajs/elysia/security/advisories), 2026-11-24 공개, 1.4.31 에서 패치) 업그레이드를 이 결정의 구현과 따로, 먼저 한다([TD-21](../domains/tech-debt.md)). 1.4.34 는 1.4.31 이 들여온 Bun 1.5.0 의 500 회귀를 고친 버전이다.
 3. **공개 REST 계약은 그대로다.** BFF 는 [03](../design/03-api-contract.md) 의 경로·메서드·상태·본문을 바꾸지 않는 Route Handler 하나(`app/api/[...path]`)다. 경로와 본문이 같으므로 브라우저도 api 의 타입을 그대로 쓴다. OAuth 콜백 URI 는 바뀌지 않는다.
 4. **서버 컴포넌트는 BFF 를 거치지 않고 Eden 으로 api 를 바로 부른다.**
 5. **BFF 는 판정하지 않는다.** 세션·Origin·멱등·속도 제한(앱)·권한 검사는 api 에 남는다. BFF 는 요청을 옮기고 응답을 옮긴다.
@@ -117,13 +117,15 @@
 
 | 확인한 것 | 결과 | 근거 |
 |---|---|---|
+| 상류 api 가 죽었을 때 | BFF 는 `503 unavailable`, 화면은 마지막 값을 유지하고 새로 열면 비로그인 상태 | [eden-bff-next](../../spikes/eden-bff-next/README.md) |
+| 서버 컴포넌트의 날짜 필드, BFF 를 거친 `RateLimit-*` | 문자열, 전달됨 | 같음 |
 | 브라우저 커스텀 훅이 함수 호출만으로 조회·쓰기·로그아웃(nginx 없이 web → api) | 동작. 훅·컴포넌트·클라이언트에 `fetch(` 0건, 브라우저의 api 호출은 전부 web 출처 | [eden-bff-next](../../spikes/eden-bff-next/README.md) |
 | BFF 전달자를 거친 쿠키 발급·삭제, `429` 와 `Retry-After`, 다른 Origin 거부 | 동작 | 같음 |
 | 잘못된 호출이 빌드에서 걸리는가 | 없는 경로를 부르면 `next build` 실패 | 같음 |
 | `new Response` 를 반환하는 핸들러의 타입 | `data` 가 `Response` 로만 잡힌다. 값 반환이어야 한다 | [eden-bff-types](../../spikes/eden-bff-types/README.md) |
 | 워크스페이스를 넘는 타입 가져오기 | `@pf/api` 의 `exports` 경로는 `tsc -b` 통과, 상대 경로는 `TS6307` | 같음(손으로 확인, 스크립트 없음) |
 
-확인하지 않은 것: 실제 `apps/api`·`apps/web`, 워크스페이스 타입을 읽는 `next build`, nginx 경유, `standalone` 출력, 컨테이너의 Bun 1.4.4, OAuth `302` 의 브라우저 왕복, 상류 장애 때의 BFF 응답, 지연·번들 크기.
+확인하지 않은 것: 실제 `apps/api`·`apps/web`, 워크스페이스 타입을 읽는 `next build`, nginx 경유, `standalone` 출력, 컨테이너의 Bun 1.4.4, OAuth `302` 의 브라우저 왕복, 지연·번들 크기.
 
 ## 실서비스라면
 
@@ -141,4 +143,5 @@ BFF 를 여러 벌 띄우고 api 호출에 회로 차단·재시도 예산을 �
 
 ## 개정 이력
 
+- 2026-12-24: 리뷰 반영. `elysia` 하한을 1.4.34 로 올리고, spike 의 `RateLimit-*` 전달·서버 `parseDate`·조회 실패 화면·상류 장애 `503` 을 고쳐 다시 검증했다.
 - 2026-12-24: 작성. 같은 날 브라우저 훅도 Eden 을 쓰기로 고치고, 엔드포인트별 Route Handler 를 전달자 하나로 바꿨다.

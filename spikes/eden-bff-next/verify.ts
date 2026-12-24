@@ -40,6 +40,7 @@ try {
 
 	await page.goto(WEB);
 	await text("ssr", "ssr 429");
+	await text("ssr-date", "ssr date string");
 	await text("me", "anonymous:익명");
 	await text("date", "string");
 	const sid = (await context.cookies()).find((c) => c.name === "sid");
@@ -51,11 +52,10 @@ try {
 	await text("log", "logout 200");
 	await text("me", "anonymous:익명");
 	await page.click("#limited");
-	await text("log", "limited 429 7");
+	await text("log", "limited 429 7 5/0/60");
 	check("브라우저의 api 호출은 전부 web 출처", calls.length > 0 && calls.every((c) => c.includes(WEB)), `${calls.length}건`);
 	for (const c of new Set(calls)) console.log(`  ${c}`);
 	check("페이지 오류 없음", errors.length === 0, errors.join(" / "));
-	await browser.close();
 
 	const forged = await fetch(`${WEB}/api/me/profile`, {
 		method: "PUT",
@@ -63,6 +63,21 @@ try {
 		body: JSON.stringify({ displayName: "xx" }),
 	});
 	check("다른 Origin 은 BFF 를 거쳐도 403", forged.status === 403, `${forged.status}`);
+
+	// 상류가 죽은 경우: 마지막 값은 남고, 새로 연 화면은 loading 에 머물지 않는다.
+	await page.click("#rename");
+	await text("me", "user:재우");
+	api.kill();
+	await api.exited;
+	await page.click("#rename");
+	await text("log", "rename 503");
+	await text("me", "user:재우");
+	await page.reload();
+	await text("me", "anonymous:");
+	const down = await fetch(`${WEB}/api/me`);
+	const body = await down.text();
+	check("상류 장애에 BFF 가 503 unavailable", down.status === 503 && body.includes('"code":"unavailable"'), `${down.status}`);
+	await browser.close();
 
 	let hand = 0;
 	for (const file of new Bun.Glob("web/{hooks,components,lib}/*.{ts,tsx}").scanSync(import.meta.dir)) {

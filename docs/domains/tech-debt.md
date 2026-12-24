@@ -447,10 +447,18 @@ ADR 54건을 현재 구현에 맞춰 고치면서(PR #38) 설계(ADR)는 정해 
 | # | 무엇 | 누가 · 언제까지 | 닫는 방법 / 완료 판정 |
 |---|---|---|---|
 | 20-1 | api 의 JSON 라우트가 `new Response` 를 반환해 타입이 없다. `@pf/api` 타입 내보내기가 없다 | 미배정 · S3 착수 전 | 값 반환으로 바꾸고 `exports` 추가. 기존 api 시험이 응답 계약 그대로 통과하고, web 에서 `data` 가 `Response` 가 아닌 타입으로 잡힌다. 여러 줄 `Set-Cookie` 가 `set` 방식에서도 유지되는지 시험 |
-| 20-2 | web 에 BFF 전달자·Eden 클라이언트(브라우저·서버)·훅이 없다 | 미배정 · 20-1 뒤 | ADR-055 의 전달 헤더 표를 시험으로 고정(Origin 불일치, `content-type` 없음, `Set-Cookie` 두 줄, `302`, 상류 연결 실패 `503`). `auth-menu.tsx` 의 `fetch` 를 훅으로 교체. B8 수정과 위반 픽스처, `API_INTERNAL_URL` 을 `@pf/config` 로 |
+| 20-2 | web 에 BFF 전달자·Eden 클라이언트(브라우저·서버)·훅이 없다 | 미배정 · 20-1 뒤 | ADR-055 의 전달 헤더 표를 시험으로 고정(Origin 불일치, `content-type` 없음, `Set-Cookie` 두 줄, `302`, 상류 연결 실패 `503`, BFF 를 거친 `RateLimit-*`). 서버·브라우저 클라이언트 둘 다 `parseDate: false`, 조회 실패가 `loading` 에 머물지 않음도 시험. `auth-menu.tsx` 의 `fetch` 를 훅으로 교체. B8 수정과 위반 픽스처, `API_INTERNAL_URL` 을 `@pf/config` 로 |
 | 20-3 | nginx `/api/*` 가 api 직행이다. `dev:proxy`·`verify:local`·`live:check`·배포 런북도 그 전제다 | 미배정 · 20-2 가 배포된 뒤 | 상류를 `web` 으로 바꾸고 `verify:local`(L3)·`live:check`·실제 GitHub 로그인(L4) 확인. 런북에 배포 순서와 되돌리기를 적는다 |
 
 **남은 미확인**: 컨테이너의 Bun 1.4.4 와 `standalone` 출력, 실제 모노레포의 `next build` 가 `@pf/api` 타입을 읽는 것, 홉 하나가 더하는 지연·메모리.
+
+---
+
+## TD-21 (P1) — `apps/api` 의 Elysia 1.4.30 에 보안 권고가 있다 (2026-12-24)
+
+| # | 무엇 | 누가 · 언제까지 | 닫는 방법 / 완료 판정 |
+|---|---|---|---|
+| 21-1 | 공개 중인 api 가 `elysia` 1.4.30 이다. 2026-11-24 공개 권고(critical 포함)가 1.4.31 에서 패치됐고 1.4.33·1.4.34 에도 권고가 있다. 이 api 의 코드가 각 권고의 조건에 해당하는지는 **따져 보지 않았다**(`t.File`·경로 파라미터·WebSocket 은 쓰지 않는다). CI `audit` 는 통과하고 있어 이 권고를 잡지 못한다 | 미배정 · 가능한 한 빨리 | 1.4.34 이상으로 올리고 api 시험·`verify:local` 통과 후 배포. `audit` 가 왜 못 잡는지 확인 |
 
 ---
 

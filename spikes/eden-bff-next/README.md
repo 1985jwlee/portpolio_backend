@@ -26,6 +26,9 @@ bun run verify   # results/verify.txt
 
 - 조회·본문 있는 쓰기·본문 없는 쓰기·`429`·쿠키 발급과 삭제가 훅의 함수 호출만으로 동작했다. 브라우저의 api 호출은 전부 web 출처였다([results/verify.txt](results/verify.txt)).
 - 훅·컴포넌트·클라이언트 파일에 `fetch(` 는 0건이다. Eden 이 내부에서 `fetch` 를 쓰고, BFF 전달자에는 `fetch` 가 한 번 있다(엔드포인트가 늘어도 그대로다).
+- 상류 api 를 끄면 BFF 가 `503 unavailable` 을 내고, 열려 있던 화면은 마지막 값을 유지하며, 새로 연 화면은 비로그인 상태가 된다.
+- 서버 컴포넌트가 읽은 날짜는 문자열이고, `429` 의 `Retry-After`·`RateLimit-*` 가 BFF 를 거쳐 온다.
+- [results/before-fix.txt](results/before-fix.txt) 는 리뷰 지적을 고치기 전(`elysia` 1.4.30)에 같은 검사가 실패한 기록이다.
 - 타입: `@ts-expect-error` 세 줄이 있는 채로 `next build` 통과. "없는 경로" 지시를 지우면 빌드가 실패한다([results/negative.txt](results/negative.txt)).
 - 함수 호출이지만 예외를 던지지 않는다. 결과는 `{ data, error, status }` 이고, `Idempotency-Key` 같은 헤더는 호출자가 넘긴다.
 
@@ -33,5 +36,5 @@ bun run verify   # results/verify.txt
 
 - 실제 `apps/api`·`apps/web`. 이 앱은 계약 모양을 흉내 낸 것이다. 워크스페이스 경계를 넘는 타입 가져오기는 [eden-bff-types](../eden-bff-types/README.md) 에서 `tsc` 로만 봤고 `next build` 로는 보지 않았다.
 - nginx, `standalone` 출력, 컨테이너의 Bun 1.4.4.
-- OAuth `302` 의 브라우저 왕복, 상류가 죽었을 때의 BFF 응답(전달자에 처리가 없다).
+- OAuth `302` 의 브라우저 왕복. api 호출 마감(timeout)은 전달자에 없다.
 - 지연·번들 크기.

@@ -1,4 +1,5 @@
 PASS #ssr = ssr 429
+PASS #ssr-date = ssr date string
 PASS #me = anonymous:익명
 PASS #date = string
 PASS BFF 를 거친 Set-Cookie 가 브라우저에 저장(HttpOnly)
@@ -6,7 +7,7 @@ PASS #log = rename 200
 PASS #me = user:재우
 PASS #log = logout 200
 PASS #me = anonymous:익명
-PASS #log = limited 429 7
+PASS #log = limited 429 7 5/0/60
 PASS 브라우저의 api 호출은 전부 web 출처 — 6건
   GET http://127.0.0.1:4100/api/me
   PUT http://127.0.0.1:4100/api/me/profile
@@ -14,5 +15,10 @@ PASS 브라우저의 api 호출은 전부 web 출처 — 6건
   GET http://127.0.0.1:4100/api/limited
 PASS 페이지 오류 없음
 PASS 다른 Origin 은 BFF 를 거쳐도 403 — 403
+PASS #me = user:재우
+PASS #log = rename 503
+PASS #me = user:재우
+PASS #me = anonymous:
+PASS 상류 장애에 BFF 가 503 unavailable — 503
 PASS 훅·컴포넌트·클라이언트에 fetch( 호출 0건 — 0건
 결과: 통과

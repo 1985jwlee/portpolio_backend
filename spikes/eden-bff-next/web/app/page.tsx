@@ -6,11 +6,15 @@ import { Panel } from "../components/panel.tsx";
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
-	const { api } = treaty<App>(process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4101");
+	const { api } = treaty<App>(process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4101", {
+		parseDate: false,
+	});
 	const limited = await api.limited.get();
+	const entry = await api.entries.get();
 	return (
 		<main>
 			<p id="ssr">ssr {limited.status}</p>
+			<p id="ssr-date">ssr date {typeof entry.data?.createdAt}</p>
 			<Panel />
 		</main>
 	);

@@ -44,8 +44,12 @@ export const createApp = () =>
 			];
 			return { ok: true };
 		})
+		.get("/api/entries", () => ({ createdAt: "2026-12-24T00:00:00.000Z" }))
 		.get("/api/limited", ({ status, set }) => {
 			set.headers["retry-after"] = "7";
+			set.headers["ratelimit-limit"] = "5";
+			set.headers["ratelimit-remaining"] = "0";
+			set.headers["ratelimit-reset"] = "60";
 			return status(429, { error: { code: "rate_limited" } });
 		});
 

@@ -36,6 +36,8 @@ bun rt.ts                   # results/runtime.txt
 
 `apps/web/src` 에 api 앱 타입을 가져오는 임시 파일을 두고 확인한 뒤 되돌렸다. 저장소에는 남아 있지 않다.
 
+이 확인은 `elysia` 1.4.30 으로 했고 1.4.34 로 다시 하지 않았다.
+
 | 방법 | 결과 |
 |---|---|
 | `import type ... from "../../api/src/compose/routes.ts"` | `bunx tsc -b apps/web --noEmit` 에서 `TS6307` 4건. `--composite false` 면 통과 |
