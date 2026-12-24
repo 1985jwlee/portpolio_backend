@@ -15,7 +15,7 @@
 ## 결정
 
 1. **브라우저의 HTTP 는 모두 Next 를 거친다.** nginx 의 `/api/*` 상류를 `web` 으로 바꾼다. api 는 compose 내부망에서만 닿는다.
-2. **web 은 api 를 Eden Treaty 로 부른다.** 브라우저의 커스텀 훅도, 서버 컴포넌트도 같다. 버전은 `@elysiajs/eden` 1.4.9, `elysia` 1.4.34 이상이다. 둘은 함께 올린다. `apps/api` 는 지금 1.4.30 인데 이 버전에는 critical 을 포함한 보안 권고가 있어([GitHub advisories](https://github.com/elysiajs/elysia/security/advisories), 2026-11-24 공개, 1.4.31 에서 패치) 업그레이드를 이 결정의 구현과 따로, 먼저 한다([TD-21](../domains/tech-debt.md)). 1.4.34 는 1.4.31 이 들여온 Bun 1.5.0 의 500 회귀를 고친 버전이다.
+2. **web 은 api 를 Eden Treaty 로 부른다.** 브라우저의 커스텀 훅도, 서버 컴포넌트도 같다. 버전은 `@elysiajs/eden` 1.4.9, `elysia` 1.4.34 이상이다. 둘은 함께 올린다. `apps/api` 는 지금 1.4.30 인데 이 버전에는 critical 을 포함한 보안 권고가 있어([GitHub advisories](https://github.com/elysiajs/elysia/security/advisories), 2026-11-24 공개, 1.4.31 에서 패치) 업그레이드를 이 결정의 구현과 따로, 먼저 한다([TD-21](../domains/tech-debt.md)). 하한이 1.4.34 인 까닭: 1.4.33·1.4.34 릴리스가 아직 공개되지 않은 권고의 수정을 담고 있고, 1.4.34 는 1.4.31 이 들여온 Bun 1.5.0 의 500 회귀도 고쳤다. 1.4.34 에 해당하는 공개 권고는 없다(2026-12-25 조회).
 3. **공개 REST 계약은 그대로다.** BFF 는 [03](../design/03-api-contract.md) 의 경로·메서드·상태·본문을 바꾸지 않는 Route Handler 하나(`app/api/[...path]`)다. 경로와 본문이 같으므로 브라우저도 api 의 타입을 그대로 쓴다. OAuth 콜백 URI 는 바뀌지 않는다.
 4. **서버 컴포넌트는 BFF 를 거치지 않고 Eden 으로 api 를 바로 부른다.**
 5. **BFF 는 판정하지 않는다.** 세션·Origin·멱등·속도 제한(앱)·권한 검사는 api 에 남는다. BFF 는 요청을 옮기고 응답을 옮긴다.
