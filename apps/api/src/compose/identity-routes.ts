@@ -36,6 +36,7 @@ import {
 	type Clock,
 	Idempotent,
 	type IdGenerator,
+	type RateLimiter,
 } from "@pf/kernel";
 import { Elysia, t } from "elysia";
 import type { ApiConfig } from "../config.ts";
@@ -43,6 +44,8 @@ import {
 	GuardChain,
 	type GuardLog,
 	OriginGuard,
+	RateLimitGuard,
+	type RateLimitRule,
 	type RequestContext,
 	RequireLogin,
 	SchemaGuard,
@@ -56,6 +59,12 @@ const HOST_PREFIX = "__Host-";
 // (docs/design/18-hot-cache-and-surge-control.md:553), 설계 17 "핸들러 제한 10초"(docs/design/features/17-ops-observability.md:1079),
 // 이 호스트 실측 "Bun.serve 기본 idle 10초(Bun 1.4.5)". 값은 리뷰·설계의 제안이지 사용자가 정한 수치가 아니다.
 const GITHUB_CALLBACK_DEADLINE_MS = 8_000;
+
+// 프로필 쓰기의 행위자별 한도 — 6건/분, 연속 3건. 출처: docs/design/03 §1.1 의 write.profile 초기값이고 확정은 S6-4 다.
+const WRITE_PROFILE_LIMIT: RateLimitRule = {
+	name: "write.profile",
+	windows: [{ capacity: 3, refillPerSecond: 0.1 }],
+};
 
 export type CookieAttributes = {
 	readonly secure: boolean;
@@ -199,6 +208,7 @@ export function composeIdentity(input: {
 	readonly idempotency: IdentityIdempotencyStore;
 	readonly github: GithubClient;
 	readonly audit: AuditWriter<TxContext>;
+	readonly limiter: RateLimiter;
 	readonly clock: Clock;
 	readonly ids: IdGenerator;
 	readonly log: GuardLog;
@@ -291,6 +301,7 @@ export function composeIdentity(input: {
 				profile: new GuardChain([
 					origin,
 					new SessionGuard(guard, "required"),
+					new RateLimitGuard(input.limiter, WRITE_PROFILE_LIMIT),
 					new SchemaGuard(true),
 					new RequireLogin(),
 				]),

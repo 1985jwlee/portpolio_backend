@@ -97,8 +97,8 @@
 |---|---|
 | `code` | 00 §4.3 표의 코드. 클라이언트 분기는 **`code` 로만** 한다 |
 | `message` | 사람이 읽는 문장. 요청 `Accept-Language`(ko/en)에 맞춤. 클라이언트는 표시용으로만 사용 |
-| `details` | 코드별 구조: `validation_failed` → `fields: [{path, rule}]`(**아직 싣지 않는다** — 지금 `validation_failed` 응답에는 `details` 가 없다. `apps/api/src/compose/routes.ts` 의 `onError` 는 `details` 를 429 의 `retryAfterSeconds` 에만 싣는다), `version_conflict` → `current`, `rate_limited` → `retryAfterSeconds` |
-| 코드 보강 | 00 §4.3 의 코드에 더해(**wire 코드에는 모듈 접두사를 붙이지 않는다**; 내부 클래스 코드 `guestbook.write_locked` 는 응답에서 `write_locked`): `write_locked`(503 + `Retry-After: 60`), **`overloaded`(503 + `Retry-After` 지터 — 과부하 사다리 2·3단계 거절과 핫 키·대기열 상한 초과. 관리자 쓰기 잠금 `write_locked` 와 원인·문구·재시도 간격이 달라 따로 둔다. 클라이언트는 쓰기를 자동 재시도하지 않는다, HC-2 확정 2026-11-06, [18 §6.2](18-hot-cache-and-surge-control.md))**, `entry_hidden`(409, 이미 숨김), `entry_not_hidden`(409), `request_in_progress`(409 + `Retry-After: 1`), `idempotency_key_reuse`(422), `origin_mismatch`(403), `github_unavailable`(502), `github_rejected`(502), `oauth_state_invalid`(400), `oauth_state_expired`(400). 클라이언트 사전 키는 `errors.<code>` ([F15](features/15-web.md)) |
+| `details` | 코드별 구조: `validation_failed` → `fields: [{path, rule}]`(**아직 싣지 않는다** — 지금 `validation_failed` 응답에는 `details` 가 없다. `apps/api/src/compose/routes.ts` 의 `onError` 는 `details` 를 429 의 `retryAfterSeconds` 와 표시 이름 400 의 `rule` 에만 싣는다), `version_conflict` → `current`, `rate_limited` → `retryAfterSeconds`, `invalid_display_name` → `rule`(`control`·`edge_space`·`repeated_space`·`length` 중 하나만 온다) |
+| 코드 보강 | 00 §4.3 의 코드에 더해(**wire 코드에는 모듈 접두사를 붙이지 않는다**; 내부 클래스 코드 `guestbook.write_locked` 는 응답에서 `write_locked`): `write_locked`(503 + `Retry-After: 60`), **`overloaded`(503 + `Retry-After` 지터 — 과부하 사다리 2·3단계 거절과 핫 키·대기열 상한 초과. 관리자 쓰기 잠금 `write_locked` 와 원인·문구·재시도 간격이 달라 따로 둔다. 클라이언트는 쓰기를 자동 재시도하지 않는다, HC-2 확정 2026-11-06, [18 §6.2](18-hot-cache-and-surge-control.md))**, `entry_hidden`(409, 이미 숨김), `entry_not_hidden`(409), `request_in_progress`(409 + `Retry-After: 1`), `idempotency_key_reuse`(422), `origin_mismatch`(403), `github_unavailable`(502), `github_rejected`(502), `oauth_state_invalid`(400), `oauth_state_expired`(400), `invalid_display_name`(400), `login_required`(401). 클라이언트 사전 키는 `errors.<code>` ([F15](features/15-web.md)) |
 | 5xx | `message` 는 일반 문구, **내부 정보·스택을 담지 않는다** |
 
 ## 3. 멱등 키
@@ -190,7 +190,7 @@ type Me = {
 | `POST /api/admin/entries/{id}/hide` · `/unhide` | 관리자 | `{ expectedVersion, reason? }` | `200` `{ traceId }` | 403, 404, 409 (`version_conflict`, 이미 숨김이면 `entry_hidden`, 숨김이 아니면 `entry_not_hidden`) |
 | `POST /api/admin/reports/{id}/resolve` | 관리자 | `{ resolution }` | `200` `{ traceId }` | 404, 409(이미 처리됨) |
 | `POST /api/admin/write-lock` | 관리자 | `{ locked: boolean, reason?: string }` | `200` `{ writeLocked: boolean, changedAt: string }` | 403, 400 (409 없음: 단일 행 덮어쓰기, 멱등) |
-| `PUT /api/me/profile` | 로그인 | `{ displayName }` | `200` `{ me }` | 400 |
+| `PUT /api/me/profile` | 로그인 | `{ displayName }` | `200` `{ me }` | 400(`invalid_display_name` 은 `details.rule`), 401, 429 |
 
 - **표시 이름**: 익명이 글 작성 시 `displayName` 을 생략하면 서버가 `손님-xxxx`(세션 해시 4자리)를 부여한다. 로그인 사용자는 프로필 이름이 기본.
 - **반응 중복은 오류가 아니다**: 이미 누른 반응에 `PUT`, 누르지 않은 반응에 `DELETE` 는 모두 `200` 이다(유일 키가 심판, 멱등). 409 를 쓰지 않는다.

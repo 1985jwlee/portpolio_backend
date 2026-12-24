@@ -138,9 +138,9 @@ REST 와 WebSocket 계약의 **정본은 `packages/protocol`** 이고 문서로�
 | `GET /api/auth/github` | 없음 | `302` GitHub 인가 URL + OAuth 임시 쿠키(`Path=/api/auth`) |
 | `GET /api/auth/github/callback` | 세션(있으면) | 성공·사용자 거부 `302`, 검증 실패 `400`, 상류 실패 `502`. 세션 쿠키는 이 응답이 정하고 가드의 갱신 쿠키는 싣지 않는다 |
 | `POST /api/auth/logout` | Origin → 세션(있으면) → 스키마 | `200 {}` + 세션 쿠키 삭제. `Idempotency-Key` 를 요구하지 않는다 |
-| `PUT /api/me/profile` | Origin → 세션(필수) → 스키마(`Idempotency-Key` 필수) → `RequireLogin` | `200 { me }`. 같은 키 재요청은 저장한 응답과 `Idempotency-Replayed: true` |
+| `PUT /api/me/profile` | Origin → 세션(필수) → 속도 제한(`write.profile`) → 스키마(`Idempotency-Key` 필수) → `RequireLogin` | `200 { me }`. 같은 키 재요청은 저장한 응답과 `Idempotency-Replayed: true` |
 
-콜백이 현재 세션을 행위자로 받는 것은 로그인할 때 이전 세션을 같은 트랜잭션에서 즉시 만료시키기 위해서다. 위 체인에는 속도 제한 가드가 없다. 로그인 두 경로의 접속 주소 제한은 nginx `pf_auth` 가 맡는다([design/03](../design/03-api-contract.md) §1.1).
+콜백이 현재 세션을 행위자로 받는 것은 로그인할 때 이전 세션을 같은 트랜잭션에서 즉시 만료시키기 위해서다. 속도 제한 가드는 프로필 체인에만 있다(행위자별 6건/분, 연속 3건. 수치 확정은 S6-4). 로그인 두 경로의 접속 주소 제한은 nginx `pf_auth` 가 맡는다([design/03](../design/03-api-contract.md) §1.1).
 
 **모든 쓰기 요청은 클라이언트가 만든 요청 식별자를 받는다.** 같은 식별자의 재요청은 같은 결과를 돌려준다(ADR-014, 연결이 끊긴 사이 재시도 안전).
 

@@ -402,6 +402,7 @@ classDiagram
     class InvalidDisplayNameError {
         +code invalid_display_name
         +httpStatus 400
+        +rule DisplayNameRule
     }
     class LoginRequiredError {
         +code login_required
@@ -1180,6 +1181,8 @@ flowchart TD
 | 이름 규칙 위반 | `InvalidDisplayNameError` | 400 | `invalid_display_name` |
 | 속도 제한 | `RateLimitedError` | 429 | `rate_limited` |
 
+`invalid_display_name` 응답의 `details.rule` 은 어긴 규칙 하나다(`control`·`edge_space`·`repeated_space`·`length`). 속도 제한은 행위자별 `write.profile`(6건/분, 연속 3건)이고 세션 가드 뒤, 스키마 검사 앞에서 센다. 검증에 실패한 요청과 같은 키 재전송도 한도를 쓴다.
+
 지표: `identity_profile_update_total{result}`. 시험: 단위 L2(이름 규칙 경계 1/2/20/21자, NFC 결합 문자, 제어문자), 통합 L3(같은 키 재요청이 같은 응답, 이미 쓴 글 이름 불변), 계약(요청·응답 스키마).
 
 ---
@@ -1375,8 +1378,8 @@ flowchart TD
 | 구분 | 내용 |
 |---|---|
 | 사전 조건 | 운영 호스트에서 CLI 실행 권한, DB 접근. `--all` 은 확인 문구 또는 `--yes` 필요, `--dry-run` 으로 대상 수 미리 확인 |
-| 사후 조건 | 대상 세션 `expires_at = tx.now`, 감사 `admin.sessions_revoked`(`detail: {scope, count}`) 가 **같은 트랜잭션**에 남음. 이후 요청은 `ResolveSession` 이 `null` → 익명 세션 재발급. private 연결은 세션 캐시(≤30초) 만료 후 `4401` |
-| 접근 테이블 | `identity.session` W(`UPDATE … SET expires_at = :now WHERE expires_at > :now AND <범위>`), `events.audit_log` W(`AuditWriter`) |
+| 사후 조건 | 대상 세션 `expires_at = tx.now`·`last_seen_at = tx.now`(늦은 갱신이 만료를 되살리지 못하게 한다), 감사 `admin.sessions_revoked`(`detail: {scope, count}`) 가 **같은 트랜잭션**에 남음(0건도 남고, `--dry-run` 은 남기지 않는다). 이후 요청은 `ResolveSession` 이 `expired` 를 돌려주고 가드가 새 익명 세션을 발급한다. private 연결 `4401`(세션 캐시 ≤30초)은 ws-gateway(S4) 몫이다. 이 명령의 문장 제한은 60초다. 종료 코드 0(대상 0건 포함)·1·2·78, 운영 실행법은 [design/13](../13-incident-response.md) §5.1 |
+| 접근 테이블 | `identity.session` W(`UPDATE … SET expires_at = :now, last_seen_at = :now WHERE expires_at > :now AND <범위>`), `events.audit_log` W(`AuditWriter`) |
 | 멱등성 | 이미 만료된 세션은 건드리지 않아(`expires_at > :now` 조건) 반복 실행해도 같다. 건수만 0 |
 
 ```mermaid
@@ -1460,7 +1463,7 @@ flowchart TD
 | 오류 | 클래스·코드 | 처리 |
 |---|---|---|
 | 범위 없음/중복 | `ValidationError` · `validation_failed` | 사용법 출력, 종료 코드 2 |
-| 사용자·세션이 없음 | 오류 아님 — `count = 0` | 경고 출력 |
+| 사용자·세션이 없음 | 오류 아님 — `count = 0` | "대상이 없었다" 출력, 종료 코드 0 |
 | DB 일시 오류 | `TransientError` · `unavailable` | 롤백, 재실행 안내 |
 
 **지표·로그** `pf_audit_records_total{category="admin",action="sessions_revoked",outcome}`. 로그에는 범위 종류와 건수만(사용자·세션 id 는 PSD 라 로그에 남기지 않는다).

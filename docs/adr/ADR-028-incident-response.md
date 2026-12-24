@@ -1,7 +1,7 @@
 # ADR-028: 보안사고 대응(심각도, 비상 스위치, 자산별 런북)
 - 상태: Accepted
 - 날짜: 2026-11-04
-- 구현: 2026-12-22 기준 예방 장치만 일부 구현했다. S1-15에서 CI `secret-scan`(gitleaks 8.30.1)과 안내형 pre-commit 훅(`.githooks/pre-commit`), `.gitignore`의 `secrets/`·`incidents/`를 만들었다. 세션 폐기 CLI(S2-6)는 뼈대만 있고 쓰기 잠금(S6-4), 보관 정지(S6-10), 정적 폴백(S8-2), 회전 리허설(S8-8)은 아직 없어서, 지금 쓸 수 있는 격리 수단은 관리자 허용목록을 고쳐 다시 띄우는 것과 Funnel을 끄는 것뿐이다(TD-17).
+- 구현: 2026-12-22 기준 예방 장치만 일부 구현했다. S1-15에서 CI `secret-scan`(gitleaks 8.30.1)과 안내형 pre-commit 훅(`.githooks/pre-commit`), `.gitignore`의 `secrets/`·`incidents/`를 만들었다. 세션 폐기 CLI(S2-6)는 2026-12-24 에 구현했고(운영 명령은 design/13 §5.1, 새 이미지 배포 뒤에 쓸 수 있다) 쓰기 잠금(S6-4), 보관 정지(S6-10), 정적 폴백(S8-2), 회전 리허설(S8-8)은 아직 없어서, 쓸 수 있는 격리 수단은 세션 폐기, 관리자 허용목록을 고쳐 다시 띄우는 것, Funnel을 끄는 것이다(TD-17).
 - 근거: 사용자 요청("보안사항 유출에 대한 대응법도 필요") / ADR-008(개인정보)·023(백업·쓰기 잠금)·026(데이터 보호)·027(감사·로그) / design/10 §5(비밀 회전)
 - 관련 문서: [design/13 보안사고 대응](../design/13-incident-response.md), [design/10](../design/10-security.md), [F17](../design/features/17-ops-observability.md)
 
@@ -113,3 +113,4 @@ ADR-008, ADR-023, ADR-026, ADR-027
 
 ## 개정 이력
 - 2026-12-22: 구현 현황을 적었다. 공개 경로가 Tailscale Funnel(ADR-003)이라 사다리 5단계와 자산 표의 Tunnel을 Funnel과 Tailscale 노드·계정으로 고쳤다(design/13 §5·§6.8).
+- 2026-12-24: 세션 폐기 CLI(S2-6) 구현을 반영했다. private WS `4401`은 S4까지 없다.

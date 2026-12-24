@@ -116,8 +116,8 @@ S0 의 측정·결정은 아래를 뺀 전부 끝났다(G2~G5·G7 ①②·G10·G
 | S2-2 | `GET /api/me` (익명 세션 발급), 쿠키 속성 | S2-1 | 쿠키 없음→발급, 있음→유지, 속성 일치 시험 | FR-010 |
 | S2-3 | GitHub OAuth(PKCE+state), 콜백 검증, 세션 회전 + **로그아웃(ID-07, `POST /api/auth/logout`)·표시 이름 변경(ID-08, `PUT /api/me/profile`)** (2026-11-28 사용자 확정 — 계획 공백이던 두 기능을 이 행에 포함) | S2-2 | 콜백 검증 순서도(06 §3.2)의 모든 분기 시험, `returnTo` 오픈 리다이렉트 차단, 로그아웃 후 기존 쿠키가 새 익명 세션으로 처리(재호출 멱등), 표시 이름 2~20자·`Idempotency-Key` | FR-011 |
 | S2-4 | 관리자 허용목록 판정, `RequireAdmin` | S2-3 | 숫자 ID 허용목록 시험 | FR-012 |
-| S2-5 | 가드 체인(Origin·Session·RateLimit·Schema·Authorization) | S2-2 | 03 §7.1 순서도 분기별 시험 | FR-024 일부 |
-| S2-6 | `RevokeSessions` usecase + `worker admin revoke-sessions`(`--all`\|`--user`\|`--session`, `--dry-run`, `--yes`), 감사 `admin.sessions_revoked` | S2-1, S1-14 | 폐기 후 기존 쿠키가 새 익명 세션으로 처리, private `4401`, 롤백 시 감사 행 없음, 멱등 | ADR-028, ID-11, AC-022, FR-013 |
+| S2-5 | 가드 체인(Origin·Session·RateLimit·Schema·Authorization) | S2-2 | 03 §7.1 순서도 분기별 시험. 속도 제한은 `PUT /api/me/profile` 에 배선(2026-12-24), 수치 확정은 S6-4 | FR-024 일부 |
+| S2-6 | `RevokeSessions` usecase + `worker admin revoke-sessions`(`--all`\|`--user`\|`--session`, `--dry-run`, `--yes`), 감사 `admin.sessions_revoked` | S2-1, S1-14 | 폐기 후 기존 쿠키가 새 익명 세션으로 처리, private `4401`, 롤백 시 감사 행 없음, 멱등. **구현(2026-12-24, private `4401` 은 S4)** | ADR-028, ID-11, AC-022, FR-013 |
 
 #### S2 착수 정리 (2026-11-28)
 

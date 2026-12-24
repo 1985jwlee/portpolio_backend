@@ -10,14 +10,14 @@ portpolio_backend — 포트폴리오 백엔드 저장소. 상세는 `README.md`
 
 | 디렉토리 | 무엇을 하나 | 도메인 문서 |
 |---|---|---|
-| `apps/api`, `apps/worker` | HTTP(`/healthz`·`/readyz`·`GET /api/me`·`GET /api/auth/github`·`GET /api/auth/github/callback`·`POST /api/auth/logout`·`PUT /api/me/profile`)·백그라운드 프로세스와 조립 루트(`apps/api/src/compose/`·`apps/worker/src/compose/`) | `architecture.md` |
+| `apps/api`, `apps/worker` | HTTP(`/healthz`·`/readyz`·`GET /api/me`·`GET /api/auth/github`·`GET /api/auth/github/callback`·`POST /api/auth/logout`·`PUT /api/me/profile`)·백그라운드 프로세스·운영 명령(`admin revoke-sessions`)과 조립 루트(`apps/api/src/compose/`·`apps/worker/src/compose/`) | `architecture.md` |
 | `packages/{kernel,config,db,infra,testkit,protocol}` | 공통 기반: 오류·포트·설정·DB·어댑터·시험 도구·계약 스키마 | `architecture.md`, `tech-stack.md` |
 | `modules/{events,events-contract,observability}` | 감사·이벤트 모듈과 그 계약, 관측(로그·지표·상태) | `database-schema.md` |
 | `apps/web` | Next 최소판 웹 셸(로그인·로그아웃 메뉴, `/healthz`, 요청마다 CSP nonce). 방명록·실시간 화면은 아직 없다 | `architecture.md`, `tech-debt.md`(TD-17) |
 | `scripts/` | 경계·분류·추적·계약 버전·마이그레이션 검사와 `db:*`·`worker` 도구. 로컬 실기 검증 `verify:local`(`scripts/verify-local/`)·같은 출처 개발 proxy `dev:proxy`·소개용 스크린샷 `screenshots`·운영 로그 이슈화 `ops-log:issues`(`scripts/ops-log/`)·공개 주소 확인 `live:check` | `tech-debt.md`(TD-18) |
 | `infra/compose/`, `infra/docker/`, `infra/nginx/` | 로컬 compose(postgres 18, 호스트 포트 55432) · 운영 compose(`compose.live.yaml`) · 서버·웹 이미지(`Dockerfile.*`) · nginx 설정 | `tech-stack.md`, `architecture.md` |
 | `docs/portfolio/screenshots/` | 소개용 사이트 화면 3장(실제 빌드, `/api/me` 는 고정 응답)과 촬영 조건·재생성 법. 설계 목업과 별개 | `docs/portfolio/screenshots/README.md` |
-| `modules/identity` | 익명 세션·GitHub 로그인·로그아웃·표시 이름 변경(S2-1~S2-3). 관리자 판정은 S2-4 몫 | `database-schema.md` |
+| `modules/identity` | 익명 세션·GitHub 로그인·로그아웃·표시 이름 변경(S2-1~S2-3), 관리자 판정(S2-4), 세션 일괄 폐기(S2-6) | `database-schema.md` |
 
 ## 2. 저장소 전체 도메인 문서
 

@@ -16,7 +16,7 @@
 | AC-004 | 익명 글은 수정할 수 없다 | S6-2 | — | — | 미구현 |
 | AC-005 | 로그인 글 수정·삭제 | S6-2 | — | — | 미구현 |
 | AC-006 | 숨김 | S6-3 | — | — | 미구현 |
-| AC-007 | 속도 제한 | S6-12, S6-4 | `apps/api/test/guards.test.ts` — `R1 규칙이 없으면 limiter 를 부르지 않고 통과한다`<br>`packages/infra/test/rate-limiter.test.ts` — `M1 둘째 창 규칙만 틀려도 ValidationError 로 거부한다` | `apps/api/src/compose/guards.ts` `RateLimitGuard`, `packages/infra/src/memory/memory-rate-limiter.ts` | 구현(일부) — 429 + `Retry-After`·`RateLimit-*` 와 다중 창 메커니즘은 S2-5 에서 구현·시험. 운영 수치·라우트 배선은 S6-4·S2-3 몫이라 `검증` 이 아니다 |
+| AC-007 | 속도 제한 | S6-12, S6-4 | `apps/api/test/guards.test.ts` — `R1 규칙이 없으면 limiter 를 부르지 않고 통과한다`<br>`packages/infra/test/rate-limiter.test.ts` — `M1 둘째 창 규칙만 틀려도 ValidationError 로 거부한다`<br>`apps/api/test/identity-routes.test.ts` — `같은 사용자의 4번째 요청은 429 이고 대기 시간과 한도를 헤더로 알린다`<br>`apps/api/test/integration/auth.test.ts` — `B5 조립된 api 는 같은 사용자의 4번째 프로필 요청을 429 로 거절한다` | `apps/api/src/compose/guards.ts` `RateLimitGuard`, `apps/api/src/compose/identity-routes.ts` `write.profile`, `packages/infra/src/memory/memory-rate-limiter.ts` | 구현(일부) — 429 + `Retry-After`·`RateLimit-*` 와 다중 창 메커니즘, `PUT /api/me/profile` 배선까지 S2-5 에서 구현·시험. 운영 수치 확정과 다른 라우트는 S6-4 몫이라 `검증` 이 아니다 |
 | AC-008 | 실시간 반영과 복구 | S4-3, S4-8, S5-4 | — | — | 미구현 |
 | AC-009 | 프라이버시 | S4-5, S6-11 | — | — | 미구현 |
 | AC-010 | 정적 폴백 | S8-2 | — | — | 미구현 |
@@ -31,7 +31,7 @@
 | AC-019 | 쓰기 잠금 | S6-4 | — | — | 미구현 |
 | AC-020 | 감사 기록의 원자성 | S1-14, S6-9 | `modules/events/test/integration/audit-writer.test.ts` — `record 직후에 장애를 주입하면 둘 다 없다`<br>`modules/events/test/detail-validator.test.ts` — `DetailValidator — 금지 키` | `modules/events/src/adapter/postgres/audit-writer.ts` (PostgresAuditWriter — 위 L3 시험은 시험이 만든 표를 "행위" 로 쓴다. 실제 usecase(guestbook 숨김·`moderation_action`)의 원자성은 S6-9 몫이라 상태는 `구현` 까지만) | 구현 |
 | AC-021 | 접근 로그 프라이버시 | S8-7 | — | — | 미구현 |
-| AC-022 | 세션 일괄 폐기 | S2-6 | — | — | 미구현 |
+| AC-022 | 세션 일괄 폐기 | S2-6 | `modules/identity/test/integration/revoke-sessions.test.ts` — `AC-022 폐기 뒤 기존 쿠키는 새 익명 세션으로 바뀐다` | `modules/identity/src/usecase/command/revoke-sessions.ts`, `apps/worker/src/compose/revoke-sessions.ts` | 구현(일부) — CLI·감사·멱등·롤백·기존 쿠키의 새 익명 세션까지. private 연결 `4401` 은 ws-gateway(S4) 몫이라 `검증` 이 아니다 |
 | AC-023 | 모든 쓰기는 트랜잭션 | S1-4 | — | — | 미구현 |
 | AC-024 | 컬럼 보호 등급 | S1-13 | `scripts/check-classification.test.ts` — `스키마의 컬럼이 맵에 없으면 미분류다` | `scripts/check-classification.ts` (픽스처 `scripts/fixtures/classification/`) · ENC 쓰기 경로 절반은 S1-12 몫 | 구현 |
 | AC-025 | 운영 상태 지표와 경보 | S7-5, S7-6 | — | — | 미구현 |

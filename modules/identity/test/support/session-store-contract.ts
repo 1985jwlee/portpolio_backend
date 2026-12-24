@@ -1,7 +1,9 @@
 // SessionRepository·SessionLookup 의 계약 스위트. 운영 구현(PgSessionRepository)이 같은 스위트를 L3 로 돈다.
 import { beforeEach, describe, expect, test } from "bun:test";
 import type { TxContext, UnitOfWork } from "@pf/db";
-import { AppError, ConflictError } from "@pf/kernel";
+import { AppError, ConflictError, Result } from "@pf/kernel";
+import { GithubId } from "../../src/domain/github-id";
+import type { RevokeScope } from "../../src/domain/session";
 import { SessionId } from "../../src/domain/session-id";
 import type { UserAccount } from "../../src/domain/user-account";
 import { UserId } from "../../src/domain/user-id";
@@ -323,6 +325,122 @@ export function sessionStoreContract(
 				);
 				expect(touched).toBe(false);
 				expect((await reload()).expiresAt.getTime()).toBe(NOW.getTime());
+			});
+		});
+
+		describe("expireWhere·countActive — 범위의 살아 있는 세션만", () => {
+			const NOW = at(10 * HOUR_MS);
+			const OTHER_USER = "01900000-0000-7000-8000-0000000000bb";
+			const id = (n: number) =>
+				SessionId.of(`01900000-0000-7000-8000-00000000010${n}`);
+			const ALL: RevokeScope = { kind: "all" };
+
+			// 1: 익명, 2·3: USER_UUID, 4: 다른 사용자, 5: 만료 시각이 NOW 와 같음(이미 만료).
+			const seed = async () => {
+				await subject.seedUser(userOf());
+				await subject.seedUser(
+					userOf({
+						id: UserId.of(OTHER_USER),
+						githubId: Result.unwrapOrThrow(GithubId.from(43n)),
+						login: "other",
+					}),
+				);
+				const rows = [
+					{ n: 1, userId: null, expiresAt: at(7 * DAY_MS) },
+					{ n: 2, userId: USER_UUID, expiresAt: at(7 * DAY_MS) },
+					{ n: 3, userId: USER_UUID, expiresAt: new Date(NOW.getTime() + 1) },
+					{ n: 4, userId: OTHER_USER, expiresAt: at(7 * DAY_MS) },
+					{ n: 5, userId: USER_UUID, expiresAt: NOW },
+				];
+				for (const row of rows) {
+					await write(subject, (tx) =>
+						subject.repository.add(
+							tx,
+							sessionOf({
+								id: id(row.n),
+								tokenHash: tokenHashOf(row.n),
+								userId: row.userId === null ? null : UserId.of(row.userId),
+								expiresAt: row.expiresAt,
+							}),
+						),
+					);
+				}
+			};
+			const revoke = (scope: RevokeScope, now: Date = NOW) =>
+				write(subject, (tx) => subject.repository.expireWhere(tx, scope, now));
+			const counted = (scope: RevokeScope, now: Date = NOW) =>
+				write(subject, (tx) => subject.repository.countActive(tx, scope, now));
+			const sessionAt = async (n: number) => {
+				const found = await subject.lookup.findWithUserByTokenHash(
+					tokenHashOf(n),
+				);
+				if (found === null) throw new Error("세션이 있어야 한다");
+				return found.session;
+			};
+			/** NOW 에 아직 살아 있는 세션 번호. */
+			const alive = async () => {
+				const numbers: number[] = [];
+				for (const n of [1, 2, 3, 4, 5]) {
+					if (!(await sessionAt(n)).isExpired(NOW)) numbers.push(n);
+				}
+				return numbers;
+			};
+
+			test.each([
+				["전체", ALL, 4, []],
+				["사용자", { kind: "user", userId: USER_UUID }, 2, [1, 4]],
+				[
+					"세션",
+					{
+						kind: "session",
+						sessionId: "01900000-0000-7000-8000-000000000104",
+					},
+					1,
+					[1, 2, 3],
+				],
+			] as const)(
+				"%s 범위는 건수를 돌려주고 나머지를 남긴다",
+				async (_name, scope, expected, remaining) => {
+					await seed();
+					expect(await counted(scope)).toBe(expected);
+					// 세기만 했으므로 아무것도 바뀌지 않는다.
+					expect(await alive()).toEqual([1, 2, 3, 4]);
+					expect(await revoke(scope)).toBe(expected);
+					expect(await alive()).toEqual([...remaining]);
+				},
+			);
+
+			test("만료시킨 세션은 두 열이 모두 now 이고, 이미 만료였던 세션은 값이 그대로다", async () => {
+				await seed();
+				await revoke(ALL);
+				const revoked = await sessionAt(3);
+				expect(revoked.expiresAt.getTime()).toBe(NOW.getTime());
+				expect(revoked.lastSeenAt.getTime()).toBe(NOW.getTime());
+				expect((await sessionAt(5)).lastSeenAt.getTime()).toBe(at(0).getTime());
+			});
+
+			test("두 번째 호출은 0 이다", async () => {
+				await seed();
+				await revoke(ALL);
+				expect(await revoke(ALL, at(11 * HOUR_MS))).toBe(0);
+				expect(await counted(ALL, at(11 * HOUR_MS))).toBe(0);
+				expect((await sessionAt(1)).expiresAt.getTime()).toBe(NOW.getTime());
+			});
+
+			test("갱신 경합 — 폐기 뒤 더 이른 now 의 touchIfStale 은 세션을 되살리지 못한다", async () => {
+				await seed();
+				await revoke(ALL);
+				const touched = await write(subject, (tx) =>
+					subject.repository.touchIfStale(
+						tx,
+						id(1),
+						new Date(NOW.getTime() - 1),
+						at(10 * HOUR_MS + 7 * DAY_MS),
+						HOUR_MS,
+					),
+				);
+				expect(touched).toBe(false);
+				expect((await sessionAt(1)).expiresAt.getTime()).toBe(NOW.getTime());
 			});
 		});
 	});

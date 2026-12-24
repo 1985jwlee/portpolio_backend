@@ -1725,7 +1725,7 @@ flowchart TD
 
 1. **감지**: 대시보드(api 패널의 429·요청률), 신고 큐 급증.
 2. **1차 대응(이미 자동)**: nginx `limit_req`, 앱 세션 속도 제한.
-3. **잠금**: 관리자 화면 또는 API `POST /api/admin/write-lock {locked:true, reason}`. 관리자 로그인이 불가하면 호스트에서 `docker compose exec worker bun run worker admin write-lock on --reason "<사유>"`(DB 단일 행 갱신, F16 §11 정본).
+3. **잠금**: 관리자 화면 또는 API `POST /api/admin/write-lock {locked:true, reason}`. 관리자 로그인이 불가하면 호스트에서 `docker compose exec worker bun apps/worker/src/cli/main.ts admin write-lock on --reason "<사유>"`(DB 단일 행 갱신, F16 §11 정본). `bun run worker` 는 `.env.dev` 를 읽는 개발용 래퍼라 운영 컨테이너에서는 쓰지 않는다. `write-lock` 명령은 아직 등록되지 않았다(S6-4).
 4. **확인**: 쓰기 요청이 `write_locked` 로 응답, `pf_write_locked_total` 증가, 읽기 정상.
 5. **정리**: 신고 큐에서 스팸 글 숨김(GB-07). 일괄 숨김이 필요하면 관리 CLI(후속).
 6. **해제**: 같은 경로로 `locked:false`. 쓰기 정상화 확인.

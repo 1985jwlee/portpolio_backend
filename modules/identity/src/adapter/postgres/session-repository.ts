@@ -9,7 +9,7 @@ import {
 	PermanentError,
 	TransientError,
 } from "@pf/kernel";
-import { and, eq, gt, lte } from "drizzle-orm";
+import { and, count, eq, gt, lte, type SQL } from "drizzle-orm";
 import { DisplayName } from "../../domain/display-name";
 import { GithubId } from "../../domain/github-id";
 import type { RevokeScope } from "../../domain/session";
@@ -107,6 +107,27 @@ export function toUser(row: UserRow): UserAccount {
 	});
 }
 
+/** 범위 안의 살아 있는 세션 — `expireWhere` 와 `countActive` 가 같은 조건을 써야 dry-run 건수가 실제와 갈라지지 않는다. */
+function activeInScope(scope: RevokeScope, now: Instant): SQL | undefined {
+	const alive = gt(session.expiresAt, now);
+	switch (scope.kind) {
+		case "all":
+			return alive;
+		case "user":
+			return and(alive, eq(session.userId, scope.userId));
+		case "session":
+			return and(alive, eq(session.id, scope.sessionId));
+		default: {
+			// 모르는 범위를 조건 없이 흘리면 전체가 폐기된다 — 컴파일과 실행 양쪽에서 막는다.
+			const unhandled: never = scope;
+			throw new PermanentError({
+				message: "알 수 없는 폐기 범위다",
+				cause: unhandled,
+			});
+		}
+	}
+}
+
 export class PgSessionRepository implements SessionRepository, SessionLookup {
 	readonly #db: ReadDb;
 
@@ -171,19 +192,32 @@ export class PgSessionRepository implements SessionRepository, SessionLookup {
 	}
 
 	async expireWhere(
-		_tx: TxContext,
-		_scope: RevokeScope,
-		_now: Instant,
+		tx: TxContext,
+		scope: RevokeScope,
+		now: Instant,
 	): Promise<number> {
-		throw new Error("not implemented: S2-6 PgSessionRepository.expireWhere");
+		const expired = await guarded(() =>
+			tx.db
+				.update(session)
+				.set({ expiresAt: now, lastSeenAt: now })
+				.where(activeInScope(scope, now))
+				.returning({ id: session.id }),
+		);
+		return expired.length;
 	}
 
 	async countActive(
-		_tx: TxContext,
-		_scope: RevokeScope,
-		_now: Instant,
+		tx: TxContext,
+		scope: RevokeScope,
+		now: Instant,
 	): Promise<number> {
-		throw new Error("not implemented: S2-6 PgSessionRepository.countActive");
+		const rows = await guarded(() =>
+			tx.db
+				.select({ active: count() })
+				.from(session)
+				.where(activeInScope(scope, now)),
+		);
+		return rows[0]?.active ?? 0;
 	}
 
 	async findWithUserByTokenHash(

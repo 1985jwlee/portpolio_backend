@@ -12,7 +12,7 @@
 | 명세·설계·결정 | [ADR](docs/adr/README.md) 54건, [명세](specs/portfolio-site.spec.md)(AC-001~040), [구현 수준 설계](docs/design/00-system-overview.md) 00~18 | 완료 |
 | S0 관문 스파이크 | WebSocket·DB 드라이버·마이그레이션·Funnel 경로 등을 실행으로 검증([`spikes/`](spikes)) | 완료(잔여 항목은 [계획 §3](docs/design/11-implementation-plan.md)) |
 | **S1 기반 골격** | 모노레포, 오류·포트·설정·DB(UoW·모듈별 마이그레이션), 이벤트·감사, 필드 암호화, 구조화 로그, 생명주기, **경계·CQRS·순수성·계약 버전·마이그레이션 불변·비밀 스캔 검사**, CI 12잡 | **완료** — 로컬 실환경(WSL2·Docker) 확인 포함([TD-8](docs/domains/tech-debt.md)) |
-| **S2 identity** | 익명 세션·GitHub 로그인·로그아웃·표시 이름 변경·가드 체인·관리자 판정(`ADMIN_GITHUB_IDS`) (S2-1~S2-5) | **완료** — 세션 폐기 CLI(S2-6, C층·후순위)는 남았고, 잔여는 [TD-10~TD-16](docs/domains/tech-debt.md) |
+| **S2 identity** | 익명 세션·GitHub 로그인·로그아웃·표시 이름 변경·가드 체인·관리자 판정(`ADMIN_GITHUB_IDS`)·세션 일괄 폐기 CLI (S2-1~S2-6) | **완료(코드)** — 폐기된 세션의 WebSocket 연결 종료(`4401`)는 S4 몫. 잔여는 [TD-10~TD-16](docs/domains/tech-debt.md) |
 | 최소 공개 사이트 | `apps/web`(Next 최소판: 로그인·로그아웃 메뉴) + nginx + 이미지 2종(GHCR) + 운영 compose, 수동 pull 배포 | **로그인 구현 완료 · 운영 확인(2026-12-19, 일부 항목 대기)** — 코드·[배포 런북](docs/design/19-live-deploy-runbook.md) 완료, 로컬 실기 검증 기록 있음(L3). 공개 주소 L4 확인은 2026-12-19 에 GitHub 로그인·로그아웃과 관리자 로그인을 확인했다(iPhone, 내부 LAN·외부 네트워크). 공개 주소의 보안 헤더 검사·클라이언트 IP(realip)·재부팅 후 복귀는 대기. 미룬 것은 [TD-17](docs/domains/tech-debt.md)·[TD-18](docs/domains/tech-debt.md), 확인할 것은 [리스크](docs/domains/risks.md) |
 | S3~S9 | 방명록 수직 조각(글 → outbox → 읽기 모델) · 실시간 · 웹 UI · 관측 · 배포 · 인수 | 예정 |
 

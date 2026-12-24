@@ -1,5 +1,13 @@
-// `worker <명령>` 프레임(F16 §11) — 첫 인자로 명령표를 찾는다. 등록된 명령은 `help` 하나뿐이고, 실명령은 담당 행이 더한다.
-// 종료 코드: 0 성공 · 2 사용법 오류(명령 없음·모르는 명령). 3(대상 없음)·78(설정)은 설정·usecase 를 쓰는 실명령의 몫이다.
+// `worker <명령>` 프레임(F16 §11) — 첫 인자로 명령표를 찾는다. 등록된 명령은 `help`·`admin` 이고, 나머지 실명령은 담당 행이 더한다.
+// 종료 코드: 0 성공 · 1 실패·중단 · 2 사용법 오류 · 78 설정 오류. `admin revoke-sessions` 는 대상 0건도 0 이다.
+
+import { createAdminCommand } from "../compose/revoke-sessions.ts";
+import { EXIT_USAGE } from "./exit-codes.ts";
+
+export { EXIT_USAGE };
+
+// 안내에 싣는 실행 형태 — `bun run worker` 는 .env.dev 를 읽는 개발용 래퍼라 운영 컨테이너에서는 돌지 않는다.
+const INVOCATION = "bun apps/worker/src/cli/main.ts";
 
 export type CliCommand = {
 	readonly name: string;
@@ -7,10 +15,9 @@ export type CliCommand = {
 	run(
 		args: readonly string[],
 		write: (line: string) => void,
+		writeError: (line: string) => void,
 	): number | Promise<number>;
 };
-
-export const EXIT_USAGE = 2;
 
 export function createCommands(): readonly CliCommand[] {
 	const commands: CliCommand[] = [];
@@ -18,13 +25,14 @@ export function createCommands(): readonly CliCommand[] {
 		name: "help",
 		summary: "명령 목록을 보인다",
 		run: (_args, write) => {
-			write("사용법: bun run worker <명령> [옵션]");
+			write(`사용법: ${INVOCATION} <명령> [옵션]`);
 			for (const command of commands) {
 				write(`  ${command.name}  ${command.summary}`);
 			}
 			return 0;
 		},
 	});
+	commands.push(createAdminCommand());
 	return commands;
 }
 
@@ -37,13 +45,13 @@ export async function runCli(
 ): Promise<number> {
 	const [name, ...rest] = argv;
 	if (name === undefined) {
-		writeError("명령이 없다. 목록은 `bun run worker help`");
+		writeError(`명령이 없다. 목록은 \`${INVOCATION} help\``);
 		return EXIT_USAGE;
 	}
 	const command = commands.find((candidate) => candidate.name === name);
 	if (command === undefined) {
-		writeError(`모르는 명령 ${name}. 목록은 \`bun run worker help\``);
+		writeError(`모르는 명령 ${name}. 목록은 \`${INVOCATION} help\``);
 		return EXIT_USAGE;
 	}
-	return await command.run(rest, write);
+	return await command.run(rest, write, writeError);
 }

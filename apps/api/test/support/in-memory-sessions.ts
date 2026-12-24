@@ -120,6 +120,15 @@ export class InMemorySessions implements Sessions {
 		return true;
 	}
 
+	// 일괄 폐기는 worker 의 몫이라 api 시험은 부르지 않는다.
+	async expireWhere(): Promise<number> {
+		throw new Error("expireWhere 는 api 시험에서 쓰이지 않는다");
+	}
+
+	async countActive(): Promise<number> {
+		throw new Error("countActive 는 api 시험에서 쓰이지 않는다");
+	}
+
 	/** 갱신을 풀어 줄 때까지 붙잡는다. 돌려준 함수를 부르면 풀린다. */
 	holdTouch(): () => void {
 		let release: () => void = () => undefined;
