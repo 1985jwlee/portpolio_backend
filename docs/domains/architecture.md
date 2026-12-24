@@ -116,6 +116,8 @@ modules/<name>/
 
 ## 5. 요청 경로 (M1 초안)
 
+> **결정됨, 미구현([ADR-055](../adr/ADR-055-bff-eden-treaty.md), 2026-12-24)**: 브라우저의 `/api/*` 는 nginx → web(Next BFF) → api 로 바뀐다. 경로·상태·본문 계약은 그대로고 WebSocket 은 직행이다. 이 문서의 그림과 배포 구성은 **지금 구현**(nginx → api 직행)을 그린다.
+
 REST 와 WebSocket 계약의 **정본은 `packages/protocol`** 이고 문서로는 [design/03](../design/03-api-contract.md)·[04](../design/04-ws-protocol.md) 가 상세다. 아래 표는 그 **파생 지도**(종류만)다.
 
 ### REST — 명령 (`usecase/command`)

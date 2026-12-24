@@ -440,6 +440,20 @@ ADR 54건을 현재 구현에 맞춰 고치면서(PR #38) 설계(ADR)는 정해 
 
 ---
 
+## TD-20 — ADR-055(전면 BFF + Eden Treaty)의 구현 (2026-12-24)
+
+[ADR-055](../adr/ADR-055-bff-eden-treaty.md) 는 결정만 했고 코드는 바뀌지 않았다. 20-1 → 20-2 → 20-3 순서를 지킨다.
+
+| # | 무엇 | 누가 · 언제까지 | 닫는 방법 / 완료 판정 |
+|---|---|---|---|
+| 20-1 | api 의 JSON 라우트가 `new Response` 를 반환해 타입이 없다. `@pf/api` 타입 내보내기가 없다 | 미배정 · S3 착수 전 | 값 반환으로 바꾸고 `exports` 추가. 기존 api 시험이 응답 계약 그대로 통과하고, web 에서 `data` 가 `Response` 가 아닌 타입으로 잡힌다. 여러 줄 `Set-Cookie` 가 `set` 방식에서도 유지되는지 시험 |
+| 20-2 | web 에 BFF 전달자·Eden 클라이언트(브라우저·서버)·훅이 없다 | 미배정 · 20-1 뒤 | ADR-055 의 전달 헤더 표를 시험으로 고정(Origin 불일치, `content-type` 없음, `Set-Cookie` 두 줄, `302`, 상류 연결 실패 `503`). `auth-menu.tsx` 의 `fetch` 를 훅으로 교체. B8 수정과 위반 픽스처, `API_INTERNAL_URL` 을 `@pf/config` 로 |
+| 20-3 | nginx `/api/*` 가 api 직행이다. `dev:proxy`·`verify:local`·`live:check`·배포 런북도 그 전제다 | 미배정 · 20-2 가 배포된 뒤 | 상류를 `web` 으로 바꾸고 `verify:local`(L3)·`live:check`·실제 GitHub 로그인(L4) 확인. 런북에 배포 순서와 되돌리기를 적는다 |
+
+**남은 미확인**: 컨테이너의 Bun 1.4.4 와 `standalone` 출력, 실제 모노레포의 `next build` 가 `@pf/api` 타입을 읽는 것, 홉 하나가 더하는 지연·메모리.
+
+---
+
 ## 닫힌 항목
 
 | ID | 요약 | 상태 | 닫은 날짜 | 커밋 |

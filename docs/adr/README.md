@@ -16,6 +16,7 @@
 
 | 날짜 | ID | 요지 | 상태 | 구현 |
 |---|---|---|---|---|
+| 2026-12-24 | [ADR-055](ADR-055-bff-eden-treaty.md) | Next 를 전면 BFF 로 두고 api 호출에 Eden Treaty 를 쓴다. 공개 REST 계약은 그대로, WebSocket 은 직행 | Accepted | 미구현(TD-20) |
 | 2026-11-13 | [ADR-054](ADR-054-container-isolation-rootless.md) | 컨테이너 격리는 rootless Docker를 기본으로 한다. Bun은 `cap_drop ALL` 그대로 뜨고, nginx·Postgres는 cap 예외가 필요하다 | Accepted | 운영 적용 |
 | 2026-11-11 | [ADR-053](ADR-053-ws-gateway-bun-serve.md) | ws-gateway 소켓 계층은 `Bun.serve`로 만든다. Elysia 래퍼는 `getBufferedAmount`를 노출하지 않아 `ws.raw` 우회에 기대야 한다 | Accepted | 미구현(S4) |
 | 2026-11-11 | [ADR-052](ADR-052-extractable-monolith.md) | 추출 가능한 모놀리스. 모듈 계약 패키지, 경계 버전 정책, 격리 타입체크, 모듈별 마이그레이션, 추출 게이트 | Accepted | 대부분 구현(S1-18) |
