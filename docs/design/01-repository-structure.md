@@ -111,6 +111,7 @@ flowchart TB
 ```
 
 - `@pf/web` 은 **`@pf/protocol` 만** 임포트한다(서버 코드가 번들에 섞이지 않게).
+  - [ADR-055](../adr/ADR-055-bff-eden-treaty.md)(2026-12-24, 미구현)이 이를 넓힌다: `@pf/api` 는 type-only, `@pf/config` 는 서버 전용 코드에서 허용한다. §5 의 B8 은 구현 때 함께 고친다.
 - 점선은 drizzle-kit 집계 전용 예외다.
 - `GB → EV` 는 `events` 공개 포트(outbox 기록)로만 연결된다(architecture.md §4 모듈 지도).
 - 다른 워크스페이스 패키지를 임포트하는 단위는 자기 `package.json` 의 `dependencies` 에 `"@pf/<이름>": "workspace:*"` 를 선언한다. 선언이 없으면 isolated 링커가 링크를 만들지 않아 `tsc`(TS2307)·`bun test`·`bun run arch`(`unresolvable`)가 실패한다 — 이것이 ADR-052 결정 5("적어 둔 의존만으로 타입검사")를 지켜 준다(TD-7 7-3).

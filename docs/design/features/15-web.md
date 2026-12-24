@@ -55,6 +55,7 @@ flowchart TB
 
 - **정적 4개 페이지는 API 호출 없이 빌드**된다. 로그인 표시 같은 동적 요소는 클라이언트 섬이 `/api/me` 로 늦게 채운다(실패하면 조용히 비로그인 상태로 둔다).
 - 서버 컴포넌트의 `fetch` 는 컨테이너 내부 주소(`API_INTERNAL_URL`, 환경변수 — 이름은 [01](../01-repository-structure.md) 의 web 스키마와 맞춘다, **미확인**)로 보내고 브라우저의 쿠키를 그대로 전달한다. 브라우저 쪽 `ApiClient` 는 상대 경로 `/api/...`(같은 출처, CORS 없음).
+- **[ADR-055](../../adr/ADR-055-bff-eden-treaty.md)(2026-12-24) 로 바뀐 것**: 브라우저의 `/api/...` 는 api 직행이 아니라 Next Route Handler(BFF)가 받고, 브라우저와 Next 서버는 `fetch` 대신 Eden Treaty 로 api 를 부른다. 이 문서의 위 줄과 `ApiClient` 기준 표의 SSR 행은 구현 때 이에 맞춘다.
 - WS 는 클라이언트 전용이다(SSR 중 연결하지 않는다).
 
 ### 1.2 소스 레이아웃 (01 §1 의 `apps/web` 구체화)

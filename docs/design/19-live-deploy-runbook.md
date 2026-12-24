@@ -78,10 +78,7 @@ docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/co
     docker stop pf-restore
     ```
   - 백업은 지우지 않고 쌓는다. 매일 백업·회전·외부 보관은 아직 없다(S8-4).
-- **`0001_display_name_length_check` 적용 전 확인**: 이것이 위에서 말한 두 번째 마이그레이션이다([TD-19](../domains/tech-debt.md) 19-1). **첫 백업의 복원 확인(위 "직전 백업")을 마친 뒤에 적용한다**(사용자 결정, 2026-12-23). 순서는 `migrate-with-backup.sh --backup-only` → 개발 PC 에서 복원 확인 → `migrate-with-backup.sh` 다. 그전에 새 이미지를 올릴 때는 위 업데이트 절차에서 마이그레이션 단계를 건너뛴다(미적용 마이그레이션이 `0001` 뿐일 때만. 이 마이그레이션은 CHECK 만 더하므로 앱 코드는 적용 전 스키마에서도 그대로 돈다). `0001` 은 `check:migration-additive` 가 생기기 전에 `main` 에 들어와 CI 가 판정하지 않았다. 사람이 볼 근거는 이렇다: 운영 이미지 `sha-08c2695` 와 지금 코드가 이름을 만들고 저장하는 부분이 같고 둘 다 20자로 막으므로, 이미지를 되돌려도 40자 제약에 걸리지 않는다. 적용할 때는 **업데이트에서만** 아래가 `0` 인지 먼저 본다(최초 기동은 표가 아직 없어 건너뛴다). 앱은 20자까지만 저장하지만 손으로 넣은 행이 있을 수 있다. 0 이 아니면 적용이 실패하고 표는 바뀌지 않는다. 그 행의 이름을 줄일지는 사람이 정한 뒤 다시 적용한다.
-  ```
-  pfc exec -T postgres psql -U postgres -d pf -Atc "select count(*) from identity.user_account where char_length(display_name) > 40"
-  ```
+- **`0001_display_name_length_check`(적용됨, 2026-12-24)**: 이것이 위에서 말한 두 번째 마이그레이션이다([TD-19](../domains/tech-debt.md) 19-1). 첫 백업의 복원을 확인한 뒤 운영에 적용했다(8-6절). 그래서 업데이트에서 마이그레이션 단계를 건너뛰던 예외는 끝났고, 업데이트마다 위 절차대로 `migrate-with-backup.sh` 를 돌린다. 되돌릴 이미지 `sha-08c2695` 도 이름을 20자로 막으므로 되돌려도 40자 제약에 걸리지 않는다. `0001` 은 `check:migration-additive` 가 생기기 전에 `main` 에 들어와 CI 가 판정하지 않았고, 앞의 근거는 두 이미지의 코드를 비교해 본 것이다.
 - **되돌리기(U9)**: `.env` 의 `PF_IMAGE_TAG` 를 직전 값으로 → 반입 파일도 직전 `<SHA>` 로 → `pfc up -d`(설정이 바뀌었으면 `pfc restart proxy`). 마이그레이션은 되돌리지 않는다.
 - **G3 실패 시**: ADR-022 — `Dockerfile.web` 실행 단계를 Node 22 로 바꾸는 PR 을 내고 새 이미지로 업데이트한다.
 - **Funnel 끄기**: `tailscale funnel --https=443 off`. 사이트 전체가 닫히고 대체 페이지는 아직 없다(TD-17 17-3).
@@ -240,13 +237,13 @@ L4-2·L4-10 의 운영 직접 `live:check` 를 위 로컬 확인으로 바꿨다
 | 첫 백업(`--backup-only`) | 성공. `/raid/pf-backup/pre-migrate/` 에 `.dump.age`·`.sha256` |
 | 복원 확인(개발 PC WSL, `postgres:18-alpine` 일회용 컨테이너) | sha256 일치, `pg_restore` 종료 0, 사용자 수 1 = 운영 1, `request_key` 0행 |
 | `0001` 적용 | 40자 초과 0건 → 직전 백업 → `migrate` 성공, `user_account_display_name_length_check`(`<= 40`) 확인 |
-| 확인하지 않은 것 | 업데이트 뒤 브라우저의 GitHub 로그인·로그아웃 |
+| 업데이트 뒤 GitHub 로그인·로그아웃 | 잘 됨(2026-12-24, 사람이 확인해 알려 줌) |
 
 **부딪힌 것.** ① 개발 PC 의 `age` 1.4.0 이 만든 `age1pq1…` 공개키를 서버의 1.1.1 이 `age-plugin-pq` 를 찾다가 실패했다. 스크립트가 `migrate` 전에 멈췄고 파일은 남지 않았다. `-pq=false` 키로 바꿨다. ② `pf` 셸에서 `sudo` 를 치면 `password for pf` 를 묻고 통과할 수 없다.
 
 ## 9. 알려진 한계
 
-이 런북으로 올린 사이트는 로그인·로그아웃 메뉴만 있는 최소판이다. 방명록·실시간·관측·백업, 정적 대체 페이지, 자동 배포는 없다([TD-17](../domains/tech-debt.md)). `audit`·Trivy 가 웹 의존(`next`·`react`)의 취약점 공지로 막히면 `next` 패치 업데이트 PR 을 먼저 머지한다(TD-17 17-9).
+이 런북으로 올린 사이트는 로그인·로그아웃 메뉴만 있는 최소판이다. 방명록·실시간·관측·매일 백업, 정적 대체 페이지, 자동 배포는 없다(백업은 마이그레이션 직전에만 뜬다)([TD-17](../domains/tech-debt.md)). `audit`·Trivy 가 웹 의존(`next`·`react`)의 취약점 공지로 막히면 `next` 패치 업데이트 PR 을 먼저 머지한다(TD-17 17-9).
 
 **사람 몫이고 아직 하지 않은 것 (2026-12-19 기준 — 운영 로그인·로그아웃은 8-5절, 나머지는 대기):**
 

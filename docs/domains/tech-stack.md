@@ -54,6 +54,8 @@
 
 ## 5. 프론트엔드
 
+> **web → api 호출**: `@elysiajs/eden` 1.4.9 (Eden Treaty), `elysia` 1.4.34 이상과 함께 올린다(지금 1.4.30, 업그레이드는 [TD-21](tech-debt.md)). 결정 [ADR-055](../adr/ADR-055-bff-eden-treaty.md)(2026-12-24), **아직 설치하지 않았다**([TD-20](tech-debt.md)).
+
 | 영역 | 선택 | 버전 | 상태 | 비고 |
 |---|---|---|---|---|
 | 프레임워크 | **Next.js (App Router)** | 16.4.5 | 확정 | `output: 'standalone'`, 모노레포라 `outputFileTracingRoot` 설정 |
