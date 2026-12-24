@@ -485,6 +485,7 @@ flowchart TD
 | `ENTRY_BODY_MAX_CHARS` / `ENTRY_BODY_MAX_LINES` | 500 / 10 |
 | `DISPLAY_NAME_MIN_CHARS` / `DISPLAY_NAME_MAX_CHARS` | 2 / 20 |
 | `REPORT_REASON_MAX_CHARS` | 200 |
+| `DISPLAY_NAME_RULES` | `control`·`edge_space`·`repeated_space`·`length` (`invalid_display_name` 의 `details.rule` 값) |
 | `ALLOWED_EMOJI` | 고정 6종 (목록은 구현 시 protocol 에 확정) |
 
 ## 9. 미결

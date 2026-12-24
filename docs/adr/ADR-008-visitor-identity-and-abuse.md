@@ -1,7 +1,7 @@
 # ADR-008: 방문자 신원·악용 방어·보관
 - 상태: Accepted
 - 날짜: 2026-11-03
-- 구현: 2026-12-22 기준 신원 쪽은 S2에서 구현했다. `modules/identity`와 `apps/api`에 익명 세션(`__Host-sid`, 7일), GitHub 로그인(PKCE + state, 스코프 없음), `ADMIN_GITHUB_IDS` 허용목록으로 판정하는 `RequireAdmin`이 있다. 악용 방어는 nginx의 `limit_req` 제한만 운영에서 돈다. 앱의 `RateLimitGuard`(메모리 어댑터)는 만들었지만 아직 어느 경로에도 붙이지 않았고, 방명록·신고·숨김·쓰기 잠금·보관 정리는 S3·S6에서 만든다.
+- 구현: 2026-12-22 기준 신원 쪽은 S2에서 구현했다. `modules/identity`와 `apps/api`에 익명 세션(`__Host-sid`, 7일), GitHub 로그인(PKCE + state, 스코프 없음), `ADMIN_GITHUB_IDS` 허용목록으로 판정하는 `RequireAdmin`이 있다. 악용 방어는 nginx의 `limit_req` 제한만 운영에서 돈다. 앱의 `RateLimitGuard`(메모리 어댑터)는 `PUT /api/me/profile`에만 붙였고(2026-12-24, 아직 배포 전), 방명록·신고·숨김·쓰기 잠금·보관 정리는 S3·S6에서 만든다.
 - 근거: 명세 FR-010~012·020~024·040~041·080, AC-004~007·009·011, 가정 A-001·A-011 / 인터뷰 R3-Q2, R4-Q4, R5-Q3, R6-Q3·Q4
 
 ## 맥락
@@ -35,7 +35,7 @@
 | 출력 | 글은 텍스트로만 렌더한다. HTML·마크다운은 해석하지 않는다 | XSS 방지 |
 | 사후 | 신고 → 관리자 숨김 | 숨김은 삭제가 아니라 상태 변경이다(`visible` / `hidden`) |
 
-세션별 제한은 가드 체인의 `RateLimitGuard`가 행위자 키 단위로 건다. 가드와 `MemoryRateLimiter`는 있지만, 지금 identity 경로의 가드 체인(콜백·로그아웃·프로필)에는 이 가드가 들어 있지 않다(`apps/api/src/compose/identity-routes.ts`). 경로별 규칙과 수치를 정해 붙이는 것은 S6-4다. nginx `limit_req` 수치도 아직 설계 제안값이다(AC-007 미결).
+세션별 제한은 가드 체인의 `RateLimitGuard`가 행위자 키 단위로 건다. identity 경로에서는 프로필 체인에만 이 가드가 들어 있다(`write.profile` 6건/분·연속 3건, `apps/api/src/compose/identity-routes.ts`). 콜백·로그아웃에는 없다. 나머지 경로의 규칙과 수치 확정은 S6-4다. nginx `limit_req` 수치도 아직 설계 제안값이다(AC-007 미결).
 
 ### 개인정보
 - 접속 주소는 DB, 로그, 지표 어디에도 저장하지 않는다(ADR-023). 속도 제한은 nginx 메모리가 처리한다.
@@ -82,3 +82,4 @@ ADR-005, ADR-007, ADR-015
 
 ## 개정 이력
 - 2026-12-22: 구현 현황을 적었다. Funnel의 클라이언트 IP 헤더를 ADR-051 실측과 운영 확인(런북 L4-6) 결과로 고치고, 허용목록이 비면 api가 기동하지 않는다는 결정(DV-063)을 적었다. `RateLimitGuard`는 만들었지만 아직 어느 경로에도 붙지 않았다고 바로잡았다.
+- 2026-12-24: `RateLimitGuard`를 `PUT /api/me/profile`에 붙인 것을 반영했다.

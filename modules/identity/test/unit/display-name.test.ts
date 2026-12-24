@@ -70,12 +70,12 @@ describe("DisplayName.create — 문자 규칙", () => {
 		["앞 공백", " ab"],
 		["뒤 공백", "ab "],
 		["앞뒤 전각 공백", "　ab"],
-	])("%s → edge-space (자동 trim 하지 않는다)", (_name, input) => {
-		expect(ruleOf(input)).toBe("edge-space");
+	])("%s → edge_space (자동 trim 하지 않는다)", (_name, input) => {
+		expect(ruleOf(input)).toBe("edge_space");
 	});
 
-	test("연속 공백 → repeated-space, 단일 공백은 통과", () => {
-		expect(ruleOf("a  b")).toBe("repeated-space");
+	test("연속 공백 → repeated_space, 단일 공백은 통과", () => {
+		expect(ruleOf("a  b")).toBe("repeated_space");
 		expect(nameOf("a b")).toBe("a b");
 	});
 

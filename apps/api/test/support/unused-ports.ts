@@ -13,12 +13,13 @@ function unused<T extends object>(name: string): T {
 
 export function unusedIdentityPorts(): Pick<
 	Input,
-	"users" | "idempotency" | "github" | "audit"
+	"users" | "idempotency" | "github" | "audit" | "limiter"
 > {
 	return {
 		users: unused("users"),
 		idempotency: unused("idempotency"),
 		github: unused("github"),
 		audit: unused("audit"),
+		limiter: unused("limiter"),
 	};
 }

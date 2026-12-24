@@ -1,6 +1,6 @@
 import type { TxContext } from "@pf/db";
 import type { Instant } from "@pf/kernel";
-import type { Session } from "../domain/session";
+import type { RevokeScope, Session } from "../domain/session";
 import type { SessionId } from "../domain/session-id";
 
 /**
@@ -32,4 +32,13 @@ export interface SessionRepository {
 	 * 행은 지우지 않는다. 만료시켰으면 true, 없거나 이미 만료면 false 다(오류가 아니다).
 	 */
 	expireNow(tx: TxContext, id: SessionId, now: Instant): Promise<boolean>;
+
+	/**
+	 * 범위 안의 살아 있는 세션(`expires_at > now`)을 전부 만료시키고 그 건수를 돌려준다(호출자의 tx 안).
+	 * 쓰는 값은 `expireNow` 와 같다 — `expires_at` 과 `last_seen_at` 을 `now` 로. 행은 지우지 않는다.
+	 */
+	expireWhere(tx: TxContext, scope: RevokeScope, now: Instant): Promise<number>;
+
+	/** `expireWhere` 가 같은 `now` 에 만료시킬 건수 — 아무것도 바꾸지 않는다. */
+	countActive(tx: TxContext, scope: RevokeScope, now: Instant): Promise<number>;
 }

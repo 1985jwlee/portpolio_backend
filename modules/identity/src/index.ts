@@ -4,7 +4,10 @@
 export { Actor } from "./domain/actor";
 export { ActorKey } from "./domain/actor-key";
 export { DisplayName } from "./domain/display-name";
-export { LoginRequiredError } from "./domain/errors";
+export {
+	InvalidDisplayNameError,
+	LoginRequiredError,
+} from "./domain/errors";
 export { GithubId } from "./domain/github-id";
 export { RawSessionToken } from "./domain/raw-session-token";
 export type { RevokeScope } from "./domain/session";

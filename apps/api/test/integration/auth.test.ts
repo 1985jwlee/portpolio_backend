@@ -101,16 +101,20 @@ function expiresOf(rows: readonly Record<string, unknown>[]): number {
 	return value.getTime();
 }
 
-/** 로그인 사용자와 그 세션 행을 직접 심는다(GitHub 왕복 없이). `lastSeenAt` 으로 갱신 대상 여부를 정한다. */
+/**
+ * 로그인 사용자와 그 세션 행을 직접 심는다(GitHub 왕복 없이). `lastSeenAt` 으로 갱신 대상 여부를 정한다.
+ * 프로필을 쓰는 시험은 `userId` 를 서로 다르게 준다 — 속도 제한이 사용자별이고, `ApiRoot` 하나를 함께 쓰며 시계를 T0 로 되돌려 토큰이 보충되지 않는다.
+ */
 async function seedLoggedIn(
 	lastSeenAt: Date = T0,
 	githubId: number = 4242,
+	userId: string = USER_ID,
 ): Promise<string> {
 	const hash = new Bun.CryptoHasher("sha256").update(RAW).digest();
 	await sql`insert into identity.user_account (id, github_id, login, display_name, created_at, last_login_at)
-		values (${USER_ID}, ${githubId}, 'octo', '기존이름', ${T0}, ${T0})`;
+		values (${userId}, ${githubId}, 'octo', '기존이름', ${T0}, ${T0})`;
 	await sql`insert into identity.session (id, token_hash, user_id, created_at, last_seen_at, expires_at)
-		values (${SESSION_ID}, ${hash}, ${USER_ID}, ${T0}, ${lastSeenAt}, ${new Date(T0.getTime() + 7 * 24 * HOUR_MS)})`;
+		values (${SESSION_ID}, ${hash}, ${userId}, ${T0}, ${lastSeenAt}, ${new Date(T0.getTime() + 7 * 24 * HOUR_MS)})`;
 	return `${COOKIE_NAME}=${RAW}`;
 }
 
@@ -146,7 +150,7 @@ describe("POST /api/auth/logout (Postgres)", () => {
 	});
 
 	// 고정 시계라 갱신 now 와 만료 now 가 같다. 그래서 expireNow 의 last_seen_at = now 를 빼도 이 시험은 실패하지 않는다.
-	// last_seen_at 회귀 가드는 modules/identity/test/support/session-store-contract.ts:309(메모리·Pg 양쪽 계약 스위트)다.
+	// last_seen_at 회귀 가드는 modules/identity/test/support/session-store-contract.ts:311(메모리·Pg 양쪽 계약 스위트)다.
 	test("A3 갱신 간격을 넘긴 세션을 로그아웃하면 띄운 갱신이 끝난 뒤에도 만료 상태다(종단 확인)", async () => {
 		const cookie = await seedLoggedIn(new Date(T0.getTime() - 2 * HOUR_MS));
 		const out = await send("POST", "/api/auth/logout", writeHeaders(cookie));
@@ -182,7 +186,11 @@ describe("PUT /api/me/profile (Postgres)", () => {
 		);
 
 	test("B1 같은 키 두 번은 같은 본문이고 둘째에 재생 헤더가 붙으며 사용자 행은 한 번만 바뀐다", async () => {
-		const cookie = await seedLoggedIn();
+		const cookie = await seedLoggedIn(
+			T0,
+			4242,
+			"01900000-0000-7000-8000-000000000b01",
+		);
 		const first = await put(cookie, "새이름");
 		expect(first.status).toBe(200);
 		const body = (await first.json()) as { me: { displayName: string } };
@@ -202,7 +210,11 @@ describe("PUT /api/me/profile (Postgres)", () => {
 	});
 
 	test("B2 같은 키에 다른 본문은 422 다", async () => {
-		const cookie = await seedLoggedIn();
+		const cookie = await seedLoggedIn(
+			T0,
+			4242,
+			"01900000-0000-7000-8000-000000000b02",
+		);
 		expect((await put(cookie, "새이름")).status).toBe(200);
 		const other = await put(cookie, "다른이름");
 		expect(other.status).toBe(422);
@@ -228,17 +240,22 @@ describe("PUT /api/me/profile (Postgres)", () => {
 	});
 
 	test("B4 표시 이름이 1자나 21자면 400 이고 20자는 200 이다", async () => {
-		const cookie = await seedLoggedIn();
-		expect((await put(cookie, "가")).status).toBe(400);
-		expect(
-			(
-				await put(
-					cookie,
-					"가".repeat(21),
-					"0192f3a4-7b1c-7def-8123-456789abcd01",
-				)
-			).status,
-		).toBe(400);
+		const cookie = await seedLoggedIn(
+			T0,
+			4242,
+			"01900000-0000-7000-8000-000000000b04",
+		);
+		for (const [name, key] of [
+			["가", KEY],
+			["가".repeat(21), "0192f3a4-7b1c-7def-8123-456789abcd01"],
+		] as const) {
+			const rejected = await put(cookie, name, key);
+			expect(rejected.status).toBe(400);
+			expect(
+				((await rejected.json()) as { error: { details: unknown } }).error
+					.details,
+			).toEqual({ rule: "length" });
+		}
 		expect(
 			(
 				await put(
@@ -248,6 +265,19 @@ describe("PUT /api/me/profile (Postgres)", () => {
 				)
 			).status,
 		).toBe(200);
+	});
+
+	test("B5 조립된 api 는 같은 사용자의 4번째 프로필 요청을 429 로 거절한다", async () => {
+		const cookie = await seedLoggedIn(
+			T0,
+			4242,
+			"01900000-0000-7000-8000-000000000b05",
+		);
+		const statuses: number[] = [];
+		for (let attempt = 0; attempt < 4; attempt += 1) {
+			statuses.push((await put(cookie, "새이름")).status);
+		}
+		expect(statuses).toEqual([200, 200, 200, 429]);
 	});
 });
 

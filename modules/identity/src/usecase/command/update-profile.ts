@@ -4,10 +4,7 @@ import type { TxContext } from "@pf/db";
 import { type AppError, Result } from "@pf/kernel";
 import { type Actor, AdminActor, UserActor } from "../../domain/actor.ts";
 import { DisplayName } from "../../domain/display-name.ts";
-import {
-	InvalidDisplayNameError,
-	LoginRequiredError,
-} from "../../domain/errors.ts";
+import { LoginRequiredError } from "../../domain/errors.ts";
 import type { UserRepository } from "../../port/user-repository.ts";
 import { captureAppError } from "../capture-app-error.ts";
 import type { MeView } from "../query/get-me.ts";
@@ -36,10 +33,7 @@ export class UpdateProfile {
 		}
 		const name = DisplayName.create(input.displayName);
 		if (!name.ok) {
-			// 원문은 싣지 않는다 — 어느 규칙에 걸렸는지만 남긴다.
-			return Result.err(
-				new InvalidDisplayNameError({ details: name.error.details }),
-			);
+			return name;
 		}
 		const updated = await captureAppError(() =>
 			this.#deps.users.updateDisplayName(tx, ctx.userId, name.value),

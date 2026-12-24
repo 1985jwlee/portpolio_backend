@@ -18,7 +18,14 @@ import { HttpGithubClient } from "@pf/identity/adapter/github/github-client";
 import { PgIdempotencyStore } from "@pf/identity/adapter/postgres/idempotency-store";
 import { PgSessionRepository } from "@pf/identity/adapter/postgres/session-repository";
 import { PgUserRepository } from "@pf/identity/adapter/postgres/user-repository";
-import type { AuditWriter, Clock, Faults, IdGenerator } from "@pf/kernel";
+import { MemoryRateLimiter } from "@pf/infra";
+import type {
+	AuditWriter,
+	Clock,
+	Faults,
+	IdGenerator,
+	RateLimiter,
+} from "@pf/kernel";
 import type { Logger } from "@pf/observability";
 
 export type ApiPorts = {
@@ -31,6 +38,7 @@ export type ApiPorts = {
 	readonly users: UserRepository;
 	readonly idempotency: IdentityIdempotencyStore;
 	readonly github: GithubClient;
+	readonly limiter: RateLimiter;
 };
 
 /** GitHub 클라이언트 설정 — 비밀은 이미 벗긴 문자열이다(`reveal` 은 호출하는 쪽에서 한다). */
@@ -60,5 +68,7 @@ export function createApiPorts(deps: {
 		users: new PgUserRepository(),
 		idempotency: new PgIdempotencyStore(),
 		github: new HttpGithubClient(deps.github),
+		// 프로세스 메모리 구현 — 재시작하면 비고 인스턴스마다 따로 센다(ADR-024).
+		limiter: new MemoryRateLimiter(deps.clock),
 	};
 }

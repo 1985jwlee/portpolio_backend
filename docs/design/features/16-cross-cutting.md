@@ -771,6 +771,7 @@ flowchart TD
 | 멱등 | `RequestInProgressError` | 409 | `request_in_progress` | `Retry-After: 1` | — | warn |
 | 멱등 | `IdempotencyKeyReuseError` | 422 | `idempotency_key_reuse` | — | — | warn |
 | 도메인 | `RateLimitedError` | 429 | `rate_limited` | `Retry-After`, `RateLimit-*` | `retryAfterSeconds` | warn |
+| 도메인 | `InvalidDisplayNameError` | 400 | `invalid_display_name` | — | `rule`(`control`·`edge_space`·`repeated_space`·`length`, 하나) | info |
 | 도메인 | `WriteLockedError` | 503 | `write_locked` | `Retry-After: 60` | — | warn |
 | 인프라 | `GithubUpstreamError` (GitHub 토큰 교환·프로필 실패) | 502 | `github_unavailable` | — | — | warn |
 | 도메인 | `GithubUpstreamError` (GitHub 가 코드를 거절) | 502 | `github_rejected` | — | — | warn |
@@ -1240,7 +1241,7 @@ M1 에서는 `redis` 분기가 구현되지 않는다(분기 자리만 문서화
 | `worker admin write-lock on\|off` | 〃 | 긴급 쓰기 잠금(GB-10) | 예 | `--reason` |
 | `worker rotate-field-keys` | 〃 | 필드 암호화 키 회전: 옛 키로 암호화된 행을 `active` 키로 배치 재암호화(멱등, 배치마다 짧은 tx, ADR-026) | 예 | `--field report.note`, `--batch`, `--dry-run` |
 | `worker audit:list` | 〃 | 감사 로그 조회(EV-15): 읽기 전용, 감사 기록 없음 | 아니오 | `--category`, `--action`, `--since`, `--limit` |
-| `worker admin revoke-sessions` | 〃 | 세션 폐기(ID-11, 사고 대응): `expires_at = now`, 감사 `admin.sessions_revoked` | 예 | `--all`\|`--user <id>`\|`--session <id>`, `--dry-run`, `--yes` |
+| `worker admin revoke-sessions` | 〃 | 세션 폐기(ID-11, 사고 대응): `expires_at = now`, 감사 `admin.sessions_revoked` | 예 | `--all`\|`--user <id>`\|`--session <id>`(내부 UUID), `--dry-run`, `--yes`. 문장 제한 60초, dry-run 은 확인을 묻지 않는다 |
 | `worker retention:pause` / `retention:resume` | 〃 | 보관 정리 일시 정지/해제(EV-16, 증거 보존). 정지는 24시간 뒤 자동 해제, 감사 `system.retention_paused` | 예 | `--reason`, `--ttl 24h` |
 | `worker retention:run` | 〃 | 정리 규칙 즉시 1회 실행(EV-10, 점검용). 정지 중이면 거부 | 예 | `--once`, `--dry-run` |
 | `content:check` | `scripts/content-check.ts` | 사이트 변수·프로필 검사(12 §1.1) | 예(CI 릴리스) | `CONTENT_STRICT=1` |
@@ -1294,6 +1295,7 @@ classDiagram
 - `CliRoot` 는 `CompositionRoot` 의 한 종류다: **설정 → DB 풀 → 마이그레이션 확인 → 필요한 모듈만 조립**하고 **잡·서버는 시작하지 않는다**(readiness 도 없음).
 - **행위자**: CLI 는 `ActorContext{ kind: 'system', actorKey: 'system:cli:<user>' }` 로 usecase 를 호출하고, 조치 이력(`moderation_action`, `write_lock.changed_by`)에 남긴다. CLI 는 HTTP 가드를 거치지 않으므로 **usecase 공개 API 만** 호출한다(쓰기 포트 직접 호출 금지).
 - 종료 코드: `0` 성공, `2` 사용법 오류, `3` 대상 없음, `78` 설정, 그 밖 `1`. 결과는 JSON 한 줄(`--json`) 또는 사람이 읽는 요약.
+- **구현 현황(S2-6)**: 등록된 명령은 `help` 와 `admin revoke-sessions` 뿐이다. `admin revoke-sessions` 는 대상 0건도 `0`(종료 코드 `3` 을 쓰지 않는다), 실패와 확인 거절은 `1`, 사용법 오류는 `2`, 설정 오류(`DATABASE_URL` 해석 실패 포함)는 `78` 이다. 출력은 사람이 읽는 줄이고 `--json` 은 없다. 행위자 `system:cli:<user>` 를 넘기지 않으며(감사 행은 `actor_role=system`) `cli_command` 로그도 남기지 않는다. 실행 형태는 `bun apps/worker/src/cli/main.ts <명령>` 이다(`bun run worker` 는 개발용).
 - 위험 작업(`dead-requeue --all`, `rebuild`)은 **확인 문구 또는 `--yes`** 가 필요하고 `--dry-run` 으로 영향 범위를 먼저 보여 준다.
 
 > **감사 기록 (ADR-027)**: 쓰기 CLI(`dead-requeue`·`rotate-field-keys`·`rebuild`·`retention:run`·`admin write-lock`)는 **작업과 같은 tx** 에서 `AuditWriter.record(category=system, action=dead_requeued | field_keys_rotated | projection_rebuilt | retention_ran | write_lock_changed, actor_role=system, detail={count …})` 를 호출한다. `audit:list` 와 `--dry-run` 은 기록하지 않는다. 배치 작업(`rotate-field-keys`·`retention:run`)은 배치마다가 아니라 **작업 요약 1행**(총 건수)을 마지막 tx 에 기록한다.

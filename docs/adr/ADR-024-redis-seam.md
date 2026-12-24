@@ -52,7 +52,7 @@ M1은 Redis를 쓰지 않는다(ADR-022). 그런데 그 자리를 무엇이 대�
 | 이벤트 전달 | Postgres 폴링 + `NOTIFY` | 처리량·지연에 상한이 있다 | 낮은 지연, 팬아웃 |
 
 - M1은 단일 인스턴스(Compose)라 위 한계가 드러나지 않는다. k3d 검증에서 레플리카를 늘릴 때(ADR-002) 한계를 재서 기록하고 도입 기준에 반영한다.
-- 2026-12-22 기준으로 api에는 `RateLimiter` 포트를 쓰는 `RateLimitGuard`가 있지만, 아직 어느 라우트 체인에도 붙이지 않았다(`apps/api/src/compose/identity-routes.ts`). 규칙과 수치는 S6-4에서 정한다. ws-gateway는 아직 없어서(S4) gateway 쪽 항목은 설계 상태다.
+- 2026-12-24 기준으로 api는 `RateLimiter` 포트를 쓰는 `RateLimitGuard`를 `PUT /api/me/profile` 체인에만 붙였다(`apps/api/src/compose/identity-routes.ts`). 나머지 규칙과 수치 확정은 S6-4다. ws-gateway는 아직 없어서(S4) gateway 쪽 항목은 설계 상태다.
 
 ### 도입 기준 (하나라도 맞으면 Redis 어댑터를 켠다)
 | 조건 | 측정 방법 |

@@ -1,8 +1,9 @@
 // identity 라우트·가드 시험(L2) — S2-2·S2-3 은 실제 시험이고 RequireAdmin(S2-4)의 변환·판정 시험(M1~M7)을 포함한다(S2-5 가드 시험은 guards.test.ts). apps/*/test 는 @pf/identity 를 임포트하지 않는다(B13).
 // 가드는 실물 usecase 를 인메모리 가짜 저장소 위에 올려 만든다. 같은 시나리오를 실제 Postgres 에 거는 쪽은 integration/me.test.ts 다.
 import { describe, expect, test } from "bun:test";
-import { EXIT_CODES, exitCodeOf } from "@pf/infra";
+import { EXIT_CODES, exitCodeOf, MemoryRateLimiter } from "@pf/infra";
 import { RequestInProgressError, Result, TransientError } from "@pf/kernel";
+import { DISPLAY_NAME_RULES } from "@pf/protocol";
 import { FakeClock, FakeIdGenerator } from "@pf/testkit";
 import {
 	GuardChain,
@@ -936,6 +937,14 @@ describe("인증 라우트 — 체인과 오류 응답", () => {
 			body: JSON.stringify({ displayName: 1 }),
 		});
 		expect(badBody.status).toBe(400);
+		// 본문 모양이 틀린 400 은 details 를 싣지 않는다.
+		expect(await badBody.json()).toEqual({
+			error: {
+				code: "validation_failed",
+				message: "Bad Request",
+				traceId: "trace",
+			},
+		});
 	});
 
 	test("S14 선점 중인 같은 키는 409 이고 Retry-After: 1 이 붙는다", async () => {
@@ -979,4 +988,203 @@ describe("인증 라우트 — 체인과 오류 응답", () => {
 		expect(response.status).toBe(409);
 		expect(response.headers.get("retry-after")).toBe("1");
 	});
+});
+
+// ---- 프로필의 속도 제한과 이름 규칙 — 실제 composeIdentity 체인·처리기에 MemoryRateLimiter 와 고정 시계를 건다. 저장소만 대역이다.
+
+function profileRig() {
+	const { env, store } = makeFakeEnv();
+	const composed = composeIdentity({
+		settings: identitySettings({
+			...oauthTestConfig,
+			SESSION_COOKIE_NAME: "sid",
+			COOKIE_SECURE: false,
+			SESSION_TTL_DAYS: 7,
+		}),
+		uow: env.uow,
+		sessions: env.sessions,
+		...unusedIdentityPorts(),
+		users: {
+			updateDisplayName: async (
+				_tx: unknown,
+				_id: unknown,
+				displayName: unknown,
+			) => ({ displayName }),
+		} as unknown as Parameters<typeof composeIdentity>[0]["users"],
+		// 키를 언제나 새로 선점한다 — 재생 없이 본문이 매번 돈다.
+		idempotency: {
+			claim: async () => Result.ok({ kind: "claimed" }),
+			complete: async () => undefined,
+		} as unknown as Parameters<typeof composeIdentity>[0]["idempotency"],
+		limiter: new MemoryRateLimiter(env.clock),
+		clock: env.clock,
+		ids: env.ids,
+		log: { info: () => {}, warn: () => {} },
+	});
+	const app = createApiApp({
+		health: {} as never,
+		requests: {
+			recordFailure: () => undefined,
+			recordRoute: () => undefined,
+		} as never,
+		traceId: () => "trace",
+		identity: () => composed.routes,
+	});
+	const anonymousCookie = async () => {
+		const first = await checkOk(composed.routes.sessionGuard, contextFor());
+		return `sid=${first.setCookie?.value.reveal()}`;
+	};
+	const userCookie = async () => {
+		const cookie = await anonymousCookie();
+		store.loginAll(
+			fakeUser({
+				id: "01900000-0000-7000-8000-0000000000aa",
+				githubId: 42n,
+				login: "octo",
+				displayName: "옥토캣",
+			}),
+		);
+		return cookie;
+	};
+	const put = (
+		cookie: string | undefined,
+		options: {
+			displayName?: string;
+			origin?: string;
+			key?: string | null;
+		} = {},
+	) => {
+		const { displayName = "새이름", origin = ORIGIN, key = KEY } = options;
+		return app.handle(
+			new Request("http://localhost/api/me/profile", {
+				method: "PUT",
+				headers: {
+					origin,
+					"content-type": "application/json",
+					...(key === null ? {} : { "idempotency-key": key }),
+					...(cookie === undefined ? {} : { cookie }),
+				},
+				body: JSON.stringify({ displayName }),
+			}),
+		);
+	};
+	const statuses = async (times: number, send: () => Promise<Response>) => {
+		const collected: number[] = [];
+		for (let attempt = 0; attempt < times; attempt += 1) {
+			collected.push((await send()).status);
+		}
+		return collected;
+	};
+	return { env, app, anonymousCookie, userCookie, put, statuses };
+}
+
+describe("PUT /api/me/profile 속도 제한(write.profile)", () => {
+	test("같은 사용자의 4번째 요청은 429 이고 대기 시간과 한도를 헤더로 알린다", async () => {
+		const { userCookie, put, statuses } = profileRig();
+		const cookie = await userCookie();
+		expect(await statuses(3, () => put(cookie))).toEqual([200, 200, 200]);
+		const rejected = await put(cookie);
+		expect(rejected.status).toBe(429);
+		expect(rejected.headers.get("Retry-After")).toBe("10");
+		expect(rejected.headers.get("RateLimit-Limit")).toBe("3");
+		expect(rejected.headers.get("RateLimit-Remaining")).toBe("0");
+		expect(rejected.headers.get("RateLimit-Reset")).toBe("30");
+		expect(await rejected.json()).toEqual({
+			error: {
+				code: "rate_limited",
+				message: "Too Many Requests",
+				traceId: "trace",
+				details: { retryAfterSeconds: 10 },
+			},
+		});
+	});
+
+	test("Retry-After 만큼 시계가 지나면 다시 통과한다", async () => {
+		const { env, userCookie, put, statuses } = profileRig();
+		const cookie = await userCookie();
+		await statuses(3, () => put(cookie));
+		const rejected = await put(cookie);
+		env.clock.advance(Number(rejected.headers.get("Retry-After")) * 1000);
+		expect((await put(cookie)).status).toBe(200);
+	});
+
+	test("Origin 거절은 토큰을 쓰지 않는다", async () => {
+		const { userCookie, put, statuses } = profileRig();
+		const cookie = await userCookie();
+		expect(
+			await statuses(4, () => put(cookie, { origin: "https://evil.example" })),
+		).toEqual([403, 403, 403, 403]);
+		expect(await statuses(3, () => put(cookie))).toEqual([200, 200, 200]);
+	});
+
+	test("세션이 없는 요청은 한도에 걸리지 않고 매번 401 이다", async () => {
+		const { put, statuses } = profileRig();
+		expect(await statuses(4, () => put(undefined))).toEqual([
+			401, 401, 401, 401,
+		]);
+	});
+
+	test("한도를 다 쓰면 스키마 검사보다 먼저 429 다", async () => {
+		const { userCookie, put, statuses } = profileRig();
+		const cookie = await userCookie();
+		await statuses(3, () => put(cookie));
+		expect((await put(cookie, { key: null })).status).toBe(429);
+	});
+
+	test("익명 세션도 로그인 검사보다 먼저 한도를 센다", async () => {
+		const { anonymousCookie, put, statuses } = profileRig();
+		const cookie = await anonymousCookie();
+		expect(await statuses(4, () => put(cookie))).toEqual([401, 401, 401, 429]);
+	});
+
+	test("한도는 행위자별이다", async () => {
+		const { anonymousCookie, put, statuses } = profileRig();
+		const first = await anonymousCookie();
+		const second = await anonymousCookie();
+		await statuses(3, () => put(first));
+		expect((await put(first)).status).toBe(429);
+		expect((await put(second)).status).toBe(401);
+	});
+
+	test("로그아웃에는 한도가 없다", async () => {
+		const { app, statuses } = profileRig();
+		const logout = () =>
+			app.handle(
+				new Request("http://localhost/api/auth/logout", {
+					method: "POST",
+					headers: { origin: ORIGIN, "content-type": "application/json" },
+				}),
+			);
+		expect(await statuses(4, logout)).toEqual([200, 200, 200, 200]);
+	});
+});
+
+describe("PUT /api/me/profile 이름 규칙 오류", () => {
+	// 공개 목록에 규칙이 늘면 이 표가 컴파일되지 않는다.
+	const invalidNames: Record<(typeof DISPLAY_NAME_RULES)[number], string> = {
+		control: "a\u0001b",
+		edge_space: " 앞공백",
+		repeated_space: "두  칸",
+		length: "a",
+	};
+
+	test.each([...DISPLAY_NAME_RULES])(
+		"%s 규칙을 어기면 400 에 그 규칙 이름만 싣는다",
+		async (rule) => {
+			const { userCookie, put } = profileRig();
+			const response = await put(await userCookie(), {
+				displayName: invalidNames[rule],
+			});
+			expect(response.status).toBe(400);
+			// 전체 비교 — 입력 원문이나 다른 필드가 섞이면 실패한다.
+			expect(await response.json()).toEqual({
+				error: {
+					code: "invalid_display_name",
+					message: "Bad Request",
+					traceId: "trace",
+					details: { rule },
+				},
+			});
+		},
+	);
 });

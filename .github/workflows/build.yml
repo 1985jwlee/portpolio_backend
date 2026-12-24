@@ -163,7 +163,7 @@ jobs:
           tags: ${{ env.LOCAL_TAG }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
-      - name: 스모크(server — 설정 없이 세 진입점이 종료 코드 78)
+      - name: 스모크(server — 설정 없이 세 진입점이 종료 코드 78, CLI help 는 0)
         if: matrix.name == 'server'
         run: |
           set -u
@@ -177,6 +177,8 @@ jobs:
             echo "$cmd -> $code"
             [ "$code" = 78 ] || { tail -n 30 "$out"; echo "::error::$cmd 종료 코드 $code (78 아님 — 의존 누락 가능)"; exit 1; }
           done
+          # CLI 는 help 만으로 정적 임포트가 모두 로드된다 — 설정 없이 0 이어야 한다(사고 때 처음 돌려 보지 않게).
+          docker run --rm --read-only --tmpfs /tmp --cap-drop ALL "$LOCAL_TAG" bun apps/worker/src/cli/main.ts help
       - name: 스모크(web — healthz·CSP nonce·우아한 종료)
         if: matrix.name == 'web'
         run: |

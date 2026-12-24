@@ -5,4 +5,11 @@ export const ENTRY_BODY_MAX_CHARS = 500;
 export const ENTRY_BODY_MAX_LINES = 10;
 export const DISPLAY_NAME_MIN_CHARS = 2;
 export const DISPLAY_NAME_MAX_CHARS = 20;
+/** `invalid_display_name` 의 `details.rule` 값 — 서버의 규칙 이름과 웹 문구를 잇는 목록이다. */
+export const DISPLAY_NAME_RULES = [
+	"control",
+	"edge_space",
+	"repeated_space",
+	"length",
+] as const;
 export const REPORT_REASON_MAX_CHARS = 200;

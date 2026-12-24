@@ -74,9 +74,14 @@ describe("UpdateProfile.executeIn", () => {
 		expect(s.users.all()[0]?.displayName.value).toBe("옥토캣");
 	});
 
-	test.each([["a"], ["a".repeat(21)], [" 앞공백"], ["a\nb"]])(
-		"규칙에 안 맞는 이름 %p 는 invalid_display_name 이고 원문을 싣지 않는다",
-		async (raw) => {
+	test.each([
+		["a", "length"],
+		["a".repeat(21), "length"],
+		[" 앞공백", "edge_space"],
+		["a\nb", "control"],
+	] as const)(
+		"규칙에 안 맞는 이름 %p 는 invalid_display_name(%s)이고 원문을 싣지 않는다",
+		async (raw, rule) => {
 			const s = await setup();
 			const out = await s.usecase.executeIn(
 				fakeTx(T0),
@@ -84,6 +89,7 @@ describe("UpdateProfile.executeIn", () => {
 				{ displayName: raw },
 			);
 			expect(!out.ok && out.error).toBeInstanceOf(InvalidDisplayNameError);
+			expect(!out.ok && (out.error as InvalidDisplayNameError).rule).toBe(rule);
 			expect(JSON.stringify(!out.ok && out.error.details)).not.toContain(raw);
 			expect(s.users.all()[0]?.displayName.value).toBe("옥토캣");
 		},

@@ -113,7 +113,7 @@ worker retention:pause --reason "$(basename "$INC")"
 | 단계 | 스위치 | 실행 | 사용자 영향 | 되돌리기 | 기록 |
 |---|---|---|---|---|---|
 | 1 | **쓰기 잠금** | `worker admin write-lock on --reason "<공지 문구>"` 또는 `POST /api/admin/write-lock` | 글 작성·수정·반응 추가·신고가 `503 write_locked`. 읽기·삭제·반응 취소·로그인은 유지. **`reason` 이 사용자에게 공지로 보인다**(§8) | `... off` | 감사 `admin.write_lock_changed` |
-| 2 | **세션 전체 폐기** | `worker admin revoke-sessions --all` | 로그인 사용자는 재로그인, 익명은 새 익명 세션(본인 글 표시 상실, 익명 글은 원래 수정 불가). private 연결 `4401` | **되돌릴 수 없음**(폐기된 세션은 복원 안 함) | 감사 `admin.sessions_revoked`(대상 수) |
+| 2 | **세션 전체 폐기** | `worker admin revoke-sessions --all` | 로그인 사용자는 재로그인, 익명은 새 익명 세션(본인 글 표시 상실, 익명 글은 원래 수정 불가). private 연결 `4401`(S4 부터). 운영 명령은 5.1 | **되돌릴 수 없음**(폐기된 세션은 복원 안 함) | 감사 `admin.sessions_revoked`(대상 수) |
 | 3 | **관리자 권한 회수** | `ADMIN_GITHUB_IDS` 에서 해당 id 제거 → 재배포 | 해당 계정의 숨김·신고 처리·메모 열람·쓰기 잠금 불가(목록이 비면 api 가 기동하지 않는다 — 종료 코드 78, DV-063. 관리자가 한 명이면 사실상 4단계와 같다) | id 복구 후 재배포 | 설정 변경이라 앱 감사 아님 → **타임라인에 수동 기록**(커밋 id) |
 | 4 | **정적 폴백 전환** | `docker compose stop web api ws-gateway` | 데모·로그인 중단, 소개·아키텍처는 nginx 정적 페이지로 유지(FR-070) | `docker compose start ...` | 앱 중단이라 기록 없음 → 타임라인 |
 | 5 | **Funnel 중지** | 호스트에서 `tailscale funnel` 설정 해제(예: `tailscale funnel reset` — 명령 형식은 구현 시 확인, 미검증) | **사이트 전체 오프라인**(앱 주소는 연결 오류. 별도 주소의 대체 페이지는 사람이 갱신해야 한다 — [16](16-outage-fallback-page.md) §4.1) | Funnel 재설정(포트·로컬 대상 기록을 런북에 둔다) | 타임라인 |
@@ -131,7 +131,7 @@ sequenceDiagram
     O->>C: worker admin revoke-sessions --all --yes
     C->>U: execute({scope: all})
     U->>T: run(tx)
-    T->>D: UPDATE expires_at = tx.now WHERE expires_at > tx.now
+    T->>D: UPDATE expires_at, last_seen_at = tx.now WHERE expires_at > tx.now
     T->>A: record(admin.sessions_revoked, detail: {count})
     T-->>U: 커밋
     U-->>C: 폐기 건수
@@ -142,7 +142,49 @@ sequenceDiagram
 ```
 
 - 위험 명령(`--all`)은 확인 문구 또는 `--yes`(F16 §11)와 `--dry-run` 을 쓴다.
-- 3단계(관리자 회수)는 **설정 파일 변경 + 재배포**라 5분 이상 걸릴 수 있다. 급하면 먼저 1단계(쓰기 잠금)와 2단계(세션 폐기)로 막는다. 그 사용자의 세션만 끊으려면 `--user <id>`.
+- 3단계(관리자 회수)는 **설정 파일 변경 + 재배포**라 5분 이상 걸릴 수 있다. 급하면 먼저 1단계(쓰기 잠금)와 2단계(세션 폐기)로 막는다. 그 사용자의 세션만 끊으려면 `--user <id>`. `<id>` 는 GitHub 숫자 ID 가 아니라 내부 UUID 다(5.1).
+- 1단계의 `worker admin write-lock` 은 아직 없다(S6-4). 지금 worker CLI 에 있는 명령은 `help` 와 `admin revoke-sessions` 뿐이다.
+
+### 5.1 세션 폐기 명령 (운영)
+
+표와 그림의 `worker admin …` 은 명령 이름이다. 운영 컨테이너에서는 아래처럼 친다. `bun run worker …` 는 `.env.dev` 를 읽는 개발용 래퍼라 운영에서 돌지 않는다. 이 명령은 S2-6 변경이 `main` 에 병합되고 그 이미지가 배포된 뒤에 쓸 수 있다. **서버에서는 아직 실행해 보지 않았다.**
+
+서버의 `pf` 셸, `~/pf` 에서 `pfc`([19 §5](19-live-deploy-runbook.md) 의 compose 접두)로 실행한다.
+
+```
+# 1) 대상 수만 본다. 바꾸지 않고 감사 행도 남기지 않는다
+pfc exec worker bun apps/worker/src/cli/main.ts admin revoke-sessions --all --dry-run
+
+# 2) 폐기한다
+pfc exec worker bun apps/worker/src/cli/main.ts admin revoke-sessions --all --yes
+pfc exec worker bun apps/worker/src/cli/main.ts admin revoke-sessions --user <사용자 UUID>
+pfc exec worker bun apps/worker/src/cli/main.ts admin revoke-sessions --session <세션 UUID>
+```
+
+- 범위(`--all`·`--user`·`--session`)는 하나만 준다. `--all` 에서 `--yes` 를 빼면 `revoke all` 을 그대로 입력해야 폐기한다. `--user`·`--session` 은 확인을 묻지 않는다.
+- `--user` 에 넣는 내부 UUID 는 GitHub 숫자 ID(`https://api.github.com/users/<이름>` 의 `id`)로 찾는다.
+
+  ```
+  pfc exec -T postgres psql -U postgres -d pf -Atc "select id from identity.user_account where github_id = <GitHub 숫자 ID>"
+  ```
+
+- 성공하면 `폐기 N건 (범위 …, traceId …)` 가 나온다. 대상이 0건이어도 종료 코드는 0 이고 감사 행이 남는다(dry-run 은 제외).
+- 종료 코드: `0` 성공, `1` 실패 또는 확인 거절, `2` 사용법 오류(UUID 가 아닌 값 포함), `78` 설정 오류(`DATABASE_URL` 해석 실패 포함).
+- **명령이 시작된 뒤에 커밋된 로그인은 대상이 아니다.** 사고 때는 한 번 더 돌린다.
+- **폐기 중에는 로그인·로그아웃이 503 이 될 수 있다.** 같은 세션 행의 잠금을 2초 넘게 기다린 요청이다.
+
+**실패했을 때.** `실패: <코드> (traceId …)` 가 나와도 커밋됐을 수 있다(커밋 도중 연결이 끊긴 경우).
+
+1. 다시 실행한다. 0건이면 앞 실행에서 이미 폐기됐을 수 있으니 감사 행을 두 traceId 로 확인한다.
+
+   ```
+   pfc exec -T postgres psql -U postgres -d pf -Atc "select at, trace_id, target_type, target_id, detail from events.audit_log where action = 'sessions_revoked' and trace_id in ('<traceId 1>', '<traceId 2>')"
+   ```
+
+2. 다시 실패하면 `pfc stop api` 로 세션 행 잠금을 잡는 쪽을 멈추고 실행한 뒤 `pfc start api` 로 올린다. 이 명령의 DB 문장 제한은 60초다.
+3. 실행자, 실행 시각, 모든 실행의 traceId 를 타임라인(4.3)에 적는다.
+
+private WebSocket 연결을 `4401` 로 끊는 것은 ws-gateway(S4)가 생긴 뒤의 일이다. 지금은 해당 연결이 없다.
 
 ## 6. 자산별 런북
 
@@ -154,7 +196,7 @@ sequenceDiagram
 |---|---|
 | 영향 | 계정·익명 세션 탈취. 토큰은 해시만 저장하므로 DB 덤프만으로는 복구 불가 — 노출은 **쿠키 탈취·XSS·로그 유출** 경로 |
 | 탐지 | 같은 세션의 이상 행동, 감사 `auth.*` 급증, `pf_log_redactions_total` 급증 |
-| 즉시 | 증거 보존 → `revoke-sessions --all`(사용자 단위면 `--user`) |
+| 즉시 | 증거 보존 → `revoke-sessions --all`(사용자 단위면 `--user <내부 UUID>`, 명령은 5.1) |
 | 회전 | 세션은 폐기 즉시 효력. 원인(XSS·로그)을 찾아 제거 |
 | 검증 | 구 쿠키로 요청 → 새 익명 세션 발급(인증 안 됨), private 연결 `4401` |
 | 후속 | 원인 제거 확인 후 종료. 개인정보 영향 없음(S2~S3) |
@@ -246,7 +288,7 @@ flowchart TD
 |---|---|
 | 영향 | 숨김·해제, 신고 처리, **신고 메모 열람**, 쓰기 잠금 변경이 가능. DB·서버 접근은 아님 |
 | 탐지 | 감사 `admin.*` 의 낯선 시각·패턴, 이상한 로그인 알림(GitHub) |
-| 즉시 | 격리 3단계: `ADMIN_GITHUB_IDS` 에서 제거 → 재배포(목록이 비면 api 가 기동하지 않는다 — 종료 코드 78, 관리자가 한 명이면 4단계와 같다). 그 전에 쓰기 잠금과 `revoke-sessions --user <id>` |
+| 즉시 | 격리 3단계: `ADMIN_GITHUB_IDS` 에서 제거 → 재배포(목록이 비면 api 가 기동하지 않는다 — 종료 코드 78, 관리자가 한 명이면 4단계와 같다). 그 전에 쓰기 잠금과 `revoke-sessions --user <내부 UUID>`(GitHub 숫자 ID 로 찾는 조회문은 5.1) |
 | 피해 범위 | §7 쿼리: 탈취 기간의 `admin.*` 조치 목록, `report_note_read` 대상 신고 id |
 | 회전·복구 | GitHub: 비밀번호 변경, 2FA 확인, 인가된 OAuth 앱·PAT·SSH 키 폐기. 이 계정이 OAuth 앱 소유자면 §6.3(client secret) 도 회전. 부당하게 **숨김된 글은 `unhide`**, 해제된 글은 재숨김은 사건 후 판단 |
 | 검증 | 해당 id 로 로그인해도 `isAdmin=false`, 감사에 새 `admin.*` 없음 |

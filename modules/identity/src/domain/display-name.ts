@@ -1,23 +1,11 @@
-import { Result, ValidationError, ValueObject } from "@pf/kernel";
+import { Result, ValueObject } from "@pf/kernel";
+import { type DisplayNameRule, InvalidDisplayNameError } from "./errors.ts";
 
 const MIN_CODE_POINTS = 2;
 const MAX_CODE_POINTS = 20;
 
-/** 어느 규칙에 걸렸는지 — 오류 details 에는 이 고정 문자열만 싣는다(입력 원문은 싣지 않는다). */
-type DisplayNameRule =
-	| "type"
-	| "control"
-	| "edge-space"
-	| "repeated-space"
-	| "length";
-
-function reject(rule: DisplayNameRule): Result<never, ValidationError> {
-	return Result.err(
-		new ValidationError({
-			message: "표시 이름이 규칙에 맞지 않는다",
-			details: { rule },
-		}),
-	);
+function reject(rule: DisplayNameRule): Result<never, InvalidDisplayNameError> {
+	return Result.err(new InvalidDisplayNameError(rule));
 }
 
 /**
@@ -29,7 +17,7 @@ export class DisplayName extends ValueObject<string> {
 		super(value);
 	}
 
-	static create(raw: unknown): Result<DisplayName, ValidationError> {
+	static create(raw: unknown): Result<DisplayName, InvalidDisplayNameError> {
 		if (typeof raw !== "string") {
 			return reject("type");
 		}
@@ -38,10 +26,10 @@ export class DisplayName extends ValueObject<string> {
 			return reject("control");
 		}
 		if (/^\s|\s$/u.test(name)) {
-			return reject("edge-space");
+			return reject("edge_space");
 		}
 		if (/\s{2}/u.test(name)) {
-			return reject("repeated-space");
+			return reject("repeated_space");
 		}
 		// UTF-16 길이가 아니라 코드포인트로 센다 — 서로게이트 쌍(이모지)을 한 글자로 본다.
 		const length = [...name].length;

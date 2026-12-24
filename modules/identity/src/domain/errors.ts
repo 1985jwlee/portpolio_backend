@@ -20,9 +20,25 @@ export class OAuthStateExpiredError extends ValidationError {
 	}
 }
 
+/** 표시 이름이 어느 규칙에 걸렸는지. `type` 은 본문 스키마가 먼저 막아 HTTP 로는 나가지 않는다. */
+export type DisplayNameRule =
+	| "type"
+	| "control"
+	| "edge_space"
+	| "repeated_space"
+	| "length";
+
 export class InvalidDisplayNameError extends ValidationError {
-	constructor(options?: FixedCodeOptions) {
-		super({ ...options, code: "invalid_display_name" });
+	readonly rule: DisplayNameRule;
+
+	constructor(rule: DisplayNameRule) {
+		// 입력 원문은 싣지 않는다 — 고정 문자열인 규칙 이름만 남긴다.
+		super({
+			code: "invalid_display_name",
+			message: "표시 이름이 규칙에 맞지 않는다",
+			details: { rule },
+		});
+		this.rule = rule;
 	}
 }
 

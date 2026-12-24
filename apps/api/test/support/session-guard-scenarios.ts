@@ -3,6 +3,7 @@
 // 양쪽에서 관측할 수 있는 것(가드 결과·setCookie·행위자·시각 경계)만 단언한다. 호출 횟수·실패 주입은 가짜 전용 시험(identity-routes.test.ts)이다.
 import { describe, expect, test } from "bun:test";
 import type { UnitOfWork } from "@pf/db";
+import { MemoryRateLimiter } from "@pf/infra";
 import type { AppError, IdGenerator, Result } from "@pf/kernel";
 import type { FakeClock } from "@pf/testkit";
 import type { RequestContext } from "../../src/compose/guards.ts";
@@ -46,6 +47,8 @@ export function guardRig(env: GuardScenarioEnv) {
 		uow: env.uow,
 		sessions: env.sessions,
 		...unusedIdentityPorts(),
+		// 프로필 체인을 실제로 지나는 시험이 있어 위의 던지는 대역을 덮는다.
+		limiter: new MemoryRateLimiter(env.clock),
 		clock: env.clock,
 		ids: env.ids,
 		log: {

@@ -168,6 +168,7 @@ export class ApiRoot extends CompositionRoot {
 						users: this.#ports.users,
 						idempotency: this.#ports.idempotency,
 						github: this.#ports.github,
+						limiter: this.#ports.limiter,
 						audit: this.#ports.audit,
 						clock,
 						ids,

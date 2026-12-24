@@ -4,7 +4,7 @@
 import type { TxContext } from "@pf/db";
 import type { Instant } from "@pf/kernel";
 import { ConflictError } from "@pf/kernel";
-import { Session } from "../../src/domain/session";
+import { type RevokeScope, Session } from "../../src/domain/session";
 import type { SessionId } from "../../src/domain/session-id";
 import type { TokenHash } from "../../src/domain/token-hash";
 import type { UserAccount } from "../../src/domain/user-account";
@@ -93,6 +93,39 @@ export class InMemorySessionStore implements SessionRepository, SessionLookup {
 			}),
 		);
 		return true;
+	}
+
+	async expireWhere(
+		tx: TxContext,
+		scope: RevokeScope,
+		now: Instant,
+	): Promise<number> {
+		this.#throwIfFaulted();
+		const targets = this.#activeInScope(scope, now);
+		for (const stored of targets) {
+			await this.expireNow(tx, stored.id, now);
+		}
+		return targets.length;
+	}
+
+	async countActive(
+		_tx: TxContext,
+		scope: RevokeScope,
+		now: Instant,
+	): Promise<number> {
+		this.#throwIfFaulted();
+		return this.#activeInScope(scope, now).length;
+	}
+
+	#activeInScope(scope: RevokeScope, now: Instant): Session[] {
+		return [...this.#sessions.values()].filter(
+			(stored) =>
+				!stored.isExpired(now) &&
+				(scope.kind === "all" ||
+					(scope.kind === "user"
+						? stored.userId?.value === scope.userId
+						: stored.id.value === scope.sessionId)),
+		);
 	}
 
 	async findWithUserByTokenHash(

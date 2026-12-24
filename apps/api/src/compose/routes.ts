@@ -1,5 +1,6 @@
 // api 의 라우트 등록(조립 — B13: 앱의 비조립 코드는 모듈 구현을 임포트하지 않는다). 헬스 둘과 identity 라우트(/api/me)를 등록한다.
 import { STATUS_CODES } from "node:http";
+import { InvalidDisplayNameError } from "@pf/identity";
 import {
 	AppError,
 	RateLimitedError,
@@ -8,7 +9,7 @@ import {
 } from "@pf/kernel";
 import type { HealthRegistry, RequestLogger } from "@pf/observability";
 import { type HealthReport, httpStatusOf } from "@pf/observability";
-import type { ErrorBody } from "@pf/protocol";
+import type { DISPLAY_NAME_RULES, ErrorBody } from "@pf/protocol";
 import { Elysia } from "elysia";
 import { isRateLimitReport } from "./guards.ts";
 import {
@@ -24,6 +25,9 @@ export type ApiAppDeps = {
 	/** identity 라우트가 쓰는 deps — 기동 뒤에야 만들어지므로 요청마다 꺼낸다. */
 	readonly identity: () => IdentityRouteDeps;
 };
+
+// `type` 은 본문 스키마가 먼저 막아 공개 목록에 없다. 도메인에만 규칙이 늘면 아래 대입이 컴파일되지 않는다.
+type PublicDisplayNameRule = (typeof DISPLAY_NAME_RULES)[number] | "type";
 
 /** 공용 오류 봉투(@pf/protocol ErrorBody)로 만든 응답. */
 export function errorResponse(
@@ -107,10 +111,21 @@ export function createApiApp(deps: ApiAppDeps) {
 					? new ValidationError({ cause: raised })
 					: raised;
 			if (error instanceof AppError) {
-				// 분류된 오류 — 상태·코드는 표가 정하고 본문에는 상태 문구만 싣는다. details 는 429 의 retryAfterSeconds 하나만 예외다.
+				// 분류된 오류 — 상태·코드는 표가 정하고 본문에는 상태 문구만 싣는다. details 를 통째로 내보내지 않고, 예외는 둘뿐이다 — 429 의 retryAfterSeconds 와 표시 이름 400 의 rule.
 				requests.recordFailure(request, error);
 				if (error instanceof RateLimitedError) {
 					return rateLimitedResponse(error, traceId());
+				}
+				if (error instanceof InvalidDisplayNameError) {
+					// 타입이 있는 필드 하나만 골라 싣는다 — 화면이 어긴 규칙을 집어 보인다.
+					const rule: PublicDisplayNameRule = error.rule;
+					return errorResponse(
+						error.httpStatus,
+						error.code,
+						STATUS_CODES[error.httpStatus] ?? "Error",
+						traceId(),
+						{ details: { rule } },
+					);
 				}
 				return errorResponse(
 					error.httpStatus,

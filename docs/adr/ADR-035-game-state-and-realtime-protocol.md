@@ -1,7 +1,7 @@
 # ADR-035: 대국 상태 머신·서버 권위·재접속(이벤트 로그가 진실, 명령은 REST, push는 NOTIFY)
 - 상태: Accepted
 - 날짜: 2026-11-04 (REST 명령 모델로 개정)
-- 구현: 2026-12-22 기준 아직 구현하지 않았다. Phase 1에서 만든다. 기댈 기반 가운데 `api`의 가드 체인(Origin → Session → Schema → Authorization. `RateLimitGuard`는 만들었지만 아직 라우트에 붙이지 않았다)과 익명을 `401 login_required`로 거절하는 `RequireLogin`은 S2에서 구현했고, outbox(S3), `ws-gateway`(S4), `/ws/room`(6a)은 아직 없다.
+- 구현: 2026-12-22 기준 아직 구현하지 않았다. Phase 1에서 만든다. 기댈 기반 가운데 `api`의 가드 체인(Origin → Session → Schema → Authorization. `RateLimitGuard`는 2026-12-24 기준 `PUT /api/me/profile`에만 붙였다)과 익명을 `401 login_required`로 거절하는 `RequireLogin`은 S2에서 구현했고, outbox(S3), `ws-gateway`(S4), `/ws/room`(6a)은 아직 없다.
 - 근거: 로드맵 Phase 1 DoD / ADR-009(판정은 서버가 즉시)·014(재접속·무중단)·018(CQRS, WS push)·021(CAS·버전)·023(NOTIFY 깨우기)·025(쓰기는 tx)·032(room 채널, P0)·045(채팅 전달: WS는 push 전용) / M1 G1·G2·G4 실측(G1은 Funnel로 바꾸면서 폐기), G14 실측(ADR-051)
 - 구현 순서(P0 D24): Phase 1. 6a가 들여온 `chat` 코어와 `/ws/room` 위에 대국 룸(`game:*`)을 더한다. 선행: 6a.
 - 관련 문서: [phases/01-baduk.md](../design/phases/01-baduk.md) §5, [phases/00 D8·D10](../design/phases/00-platform-evolution.md)
