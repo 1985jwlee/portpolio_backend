@@ -193,6 +193,11 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-bun
       - run: bun audit --audit-level=high --prod
+      # bun audit 가 못 보는 상류 저장소 권고를 본다. 일시 장애만 경고로 넘기고 토큰 거절은 실패다.
+      # 토큰은 env 로만 넘긴다(한도 회피용, 권한은 최상단 contents: read).
+      - run: bun run check:advisories --allow-unreachable
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
   # push(main) 에서는 기준과 HEAD 가 같아 의미가 없다.
   migration-immutable:

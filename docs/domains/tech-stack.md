@@ -22,7 +22,7 @@
 | 영역 | 선택 | 버전 | 상태 | 비고 |
 |---|---|---|---|---|
 | 언어 | TypeScript (엄격 모드) | 7.0.2 (2026-11-16 재조회) | 확정 | `typescript-master` 규약: `any`·`as` 남용 금지, 에러 처리 패턴 · 사용법은 Bun 문서 [TypeScript 6 and 7](https://bun.com/docs/typescript-6) — `types` 기본값이 빈 목록이라 단위 tsconfig 에 `types` 를 명시한다 |
-| 런타임 | **Bun** | 1.4.4 (로컬도 1.4.4로 맞춤, 2026-11-04) | 확정 | api·ws-gateway·worker·**web** 모두 Bun 으로 실행 |
+| 런타임 | **Bun** | 1.5.0 (2026-12-25 에 1.4.4 에서 올림, 서버·웹 이미지 포함) | 확정 | api·ws-gateway·worker·**web** 모두 Bun 으로 실행 |
 | 패키지 관리·스크립트 | Bun (`bun.lock`) | — | 확정 | 저장소 도구도 TypeScript(Bun) |
 | 컨테이너 베이스 | `oven/bun` (`1.4-alpine` 또는 `slim`) | 1.4 | 확정 | amd64·arm64 제공 |
 
@@ -32,7 +32,7 @@
 
 | 영역 | 선택 | 버전 | 상태 | 비고 |
 |---|---|---|---|---|
-| HTTP·WebSocket 프레임워크 | **ElysiaJS** | 1.4.30 | 확정(`apps/api` 가 의존, S1-7) | 의존: `@sinclair/typebox` ≥ 0.34 < 1 — 설치된 0.34.52 와 겹쳐 사본이 하나다 |
+| HTTP·WebSocket 프레임워크 | **ElysiaJS** | 1.4.34 | 확정(`apps/api` 가 의존, S1-7) | 의존: `@sinclair/typebox` ≥ 0.34 < 1 — 설치된 0.34.52 와 겹쳐 사본이 하나다 |
 | 입력 검증 | TypeBox (Elysia 내장 방식) | `@sinclair/typebox` **0.34.52 고정**(S1-9, `packages/protocol`) | 확정 | 메시지 스키마의 정본은 `packages/protocol`. 별도 설치한 `@sinclair/typebox` 0.34 를 Elysia 라우트에 그대로 쓸 수 있음(실측). `typebox` 1.x 는 Elysia 1.4.30 peer 범위(`< 1`) 밖이라 쓰지 않는다. 스키마에 `discriminator` 옵션은 넣지 않는다(비표준 키). 브라우저는 `Value.Check` 만(약 13.9KB gzip) — `TypeCompiler` 는 22KB 이고 `new Function` 때문에 CSP 위험(미확인) |
 | WebSocket | **`Bun.serve`(ws-gateway, ADR-053)** — REST(api)는 Elysia | — | **관문부 G2** | 백프레셔 `backpressureLimit` 기본 16MB, `idleTimeout` 기본 120초. 다수 연결 장시간 안정성은 근거 부족. 느린 소비자 차단은 설정 위치에 따라 동작이 갈려(Elysia 라우트 옵션 무시) 직접 시험·구현(ADR-022 측정) |
 | 구조 | 모듈러 모놀리스, domain·service·usecase, CQRS, outbox/inbox | — | 확정 | ADR-001·018·019·020·021 |
@@ -58,7 +58,7 @@
 
 | 영역 | 선택 | 버전 | 상태 | 비고 |
 |---|---|---|---|---|
-| 프레임워크 | **Next.js (App Router)** | 16.4.5 | 확정 | `output: 'standalone'`, 모노레포라 `outputFileTracingRoot` 설정 |
+| 프레임워크 | **Next.js (App Router)** | 16.5.3 | 확정 | `output: 'standalone'`, 모노레포라 `outputFileTracingRoot` 설정 |
 | UI 라이브러리 | React | 19.3.1 | 확정 | |
 | 실행 | Bun | — | **관문부 G3** | 위 §2 경고 |
 | 스타일 | **Tailwind CSS 4** + **shadcn/ui** | 4.3.4 / CLI 4.23 | 확정 | CSS 우선 설정(`@theme`) |

@@ -158,7 +158,7 @@ type Spawned = { code: number; out: string };
 function spawn(cmd: string[], cwd: string): Spawned {
 	const child = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe" });
 	return {
-		code: child.exitCode,
+		code: child.exitCode ?? -1,
 		out: `${child.stdout.toString()}${child.stderr.toString()}`.trim(),
 	};
 }

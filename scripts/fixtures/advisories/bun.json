@@ -1,0 +1,54 @@
+[
+	{
+		"ghsa_id": "GHSA-p268-p2w7-qr8x",
+		"severity": "high",
+		"vulnerabilities": [
+			{
+				"package": {
+					"name": "bun"
+				},
+				"vulnerable_version_range": ">= 1.3.14, < 1.4.5",
+				"patched_versions": "1.4.5"
+			}
+		]
+	},
+	{
+		"ghsa_id": "GHSA-cf8x-9m69-3gg3",
+		"severity": "high",
+		"vulnerabilities": [
+			{
+				"package": {
+					"name": "bun"
+				},
+				"vulnerable_version_range": ">= 1.3.14, < 1.4.4",
+				"patched_versions": "1.4.4"
+			}
+		]
+	},
+	{
+		"ghsa_id": "GHSA-663w-cv8g-jj2p",
+		"severity": "high",
+		"vulnerabilities": [
+			{
+				"package": {
+					"name": "bun"
+				},
+				"vulnerable_version_range": ">= 1.0.21, < 1.4.4",
+				"patched_versions": "1.4.4"
+			}
+		]
+	},
+	{
+		"ghsa_id": "GHSA-26q8-h657-pf84",
+		"severity": "high",
+		"vulnerabilities": [
+			{
+				"package": {
+					"name": "bun"
+				},
+				"vulnerable_version_range": "< 1.4.4",
+				"patched_versions": "1.4.4"
+			}
+		]
+	}
+]

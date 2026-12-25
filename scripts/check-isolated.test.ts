@@ -194,7 +194,7 @@ describe("명령줄", () => {
 			stdout: "pipe",
 			stderr: "pipe",
 		});
-		return { code: child.exitCode, out: child.stdout.toString() };
+		return { code: child.exitCode ?? -1, out: child.stdout.toString() };
 	}
 
 	test("깨끗한 루트는 종료 0", () => {

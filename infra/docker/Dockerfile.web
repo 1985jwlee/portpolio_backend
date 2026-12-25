@@ -1,6 +1,6 @@
 # pf-web — Next standalone. 빌드 컨텍스트는 저장소 루트다: docker build -f infra/docker/Dockerfile.web .
-# 베이스 digest 는 Dockerfile.server 와 같은 값이다(조회 2026-12-17, 갱신하면 둘을 함께 바꾼다).
-FROM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d AS build
+# 베이스 digest 는 Dockerfile.server 와 같은 값이다(조회 2026-12-25, 갱신하면 둘을 함께 바꾼다).
+FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS build
 
 WORKDIR /app
 COPY . .
@@ -8,7 +8,7 @@ RUN bun install --frozen-lockfile
 WORKDIR /app/apps/web
 RUN bun --bun next build
 
-FROM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d AS run
+FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS run
 
 # 베이스에 아직 반영되지 않은 OS 보안 수정을 빌드 시점에 적용한다(Dockerfile.server 와 같은 이유).
 USER root

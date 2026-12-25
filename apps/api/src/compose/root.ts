@@ -92,7 +92,7 @@ export class ApiRoot extends CompositionRoot {
 			health: this.health,
 			requests: this.#requests,
 			traceId: () => context.current().traceId ?? options.ids.next(),
-			// 라우트는 생성자에서 등록하고 deps 만 늦게 꺼낸다 — 첫 handle 뒤에 붙인 경로는 찾지 못한다(Elysia 1.4.30).
+			// 라우트는 생성자에서 등록하고 deps 만 늦게 꺼낸다 — 첫 handle 뒤에 붙인 경로는 찾지 못한다(Elysia 1.4.34).
 			identity: () => {
 				if (this.#identity === undefined) {
 					throw new Error("ApiRoot 가 아직 시작되지 않았다");
