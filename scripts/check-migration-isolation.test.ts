@@ -37,7 +37,7 @@ function run(root: string): { code: number; out: string } {
 		stdout: "pipe",
 		stderr: "pipe",
 	});
-	return { code: child.exitCode, out: child.stdout.toString() };
+	return { code: child.exitCode ?? -1, out: child.stdout.toString() };
 }
 
 describe("픽스처 루트", () => {

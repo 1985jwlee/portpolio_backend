@@ -91,7 +91,7 @@ function reportResponse(report: HealthReport): Response {
 	return Response.json(report, { status: httpStatusOf(report) });
 }
 
-/** 네트워크를 열지 않는 Elysia 앱 — `handle(request)` 로 부른다. 서버·시험이 같은 앱을 쓴다. `onError` 를 먼저 등록한 뒤 identity 라우트를 `use` 해야 그 경로의 throw 를 받는다(Elysia 1.4.30 실측). */
+/** 네트워크를 열지 않는 Elysia 앱 — `handle(request)` 로 부른다. 서버·시험이 같은 앱을 쓴다. `onError` 를 먼저 등록한 뒤 identity 라우트를 `use` 해야 그 경로의 throw 를 받는다(Elysia 1.4.34 실측). */
 export function createApiApp(deps: ApiAppDeps) {
 	const { health, requests, traceId, identity } = deps;
 	return new Elysia()

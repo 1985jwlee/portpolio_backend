@@ -57,7 +57,7 @@ const HOST_PREFIX = "__Host-";
 
 // 콜백이 GitHub 호출에 쓰는 마감(ms). 출처: 설계 18 "api 요청 마감 8s(제안) — 핸들러 제한 10s 안쪽"
 // (docs/design/18-hot-cache-and-surge-control.md:553), 설계 17 "핸들러 제한 10초"(docs/design/features/17-ops-observability.md:1079),
-// 이 호스트 실측 "Bun.serve 기본 idle 10초(Bun 1.4.5)". 값은 리뷰·설계의 제안이지 사용자가 정한 수치가 아니다.
+// 이 호스트 실측 "Bun.serve 기본 idle 10초(Bun 1.5.0)". 값은 리뷰·설계의 제안이지 사용자가 정한 수치가 아니다.
 const GITHUB_CALLBACK_DEADLINE_MS = 8_000;
 
 // 프로필 쓰기의 행위자별 한도 — 6건/분, 연속 3건. 출처: docs/design/03 §1.1 의 write.profile 초기값이고 확정은 S6-4 다.

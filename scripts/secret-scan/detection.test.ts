@@ -49,7 +49,7 @@ const GIT_ENV = {
 function run(cmd: string[], cwd: string): { code: number; output: string } {
 	const result = Bun.spawnSync(cmd, { cwd, env: GIT_ENV });
 	return {
-		code: result.exitCode,
+		code: result.exitCode ?? -1,
 		output: `${result.stdout.toString()}${result.stderr.toString()}`,
 	};
 }

@@ -157,7 +157,7 @@ function git(
 		stderr: "pipe",
 	});
 	return {
-		exitCode: child.exitCode,
+		exitCode: child.exitCode ?? -1,
 		stdout: child.stdout.toString(),
 		stderr: child.stderr.toString(),
 	};
