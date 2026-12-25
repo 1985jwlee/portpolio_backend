@@ -1034,6 +1034,7 @@ flowchart TD
 - 오류: `TransientError`(연결 불가·타임아웃 → 503), `PermanentError`(SQL 오류), `MigrationBehindError`.
 - 지표: `pf_db_pool_connections{app,state}`, `pf_db_tx_duration_seconds{app,usecase,outcome}`, `pf_db_tx_retries_total{app,reason}`, `pf_migration_version{app}`, `pf_notify_reconnects_total{app}`.
 - 로그: 느린 tx(>1초)는 `warn` + usecase 이름. SQL 파라미터 값은 기록하지 않는다.
+- 콜백(저장소)이 이미 `TransientError` 로 분류해 던진 오류는 UoW 가 다시 분류하지 않고 그대로 돌려준다(503, 끝 모양 `transient`). 드라이버 오류가 원인 고리에 있으면 정화 경로를 탄다(`packages/db/src/unit-of-work.ts`).
 
 ### 8.8 시험
 - 중첩 `run` → `PermanentError`. `Err` 반환 시 롤백(쓰기 흔적 없음).
@@ -1295,7 +1296,8 @@ classDiagram
 - `CliRoot` 는 `CompositionRoot` 의 한 종류다: **설정 → DB 풀 → 마이그레이션 확인 → 필요한 모듈만 조립**하고 **잡·서버는 시작하지 않는다**(readiness 도 없음).
 - **행위자**: CLI 는 `ActorContext{ kind: 'system', actorKey: 'system:cli:<user>' }` 로 usecase 를 호출하고, 조치 이력(`moderation_action`, `write_lock.changed_by`)에 남긴다. CLI 는 HTTP 가드를 거치지 않으므로 **usecase 공개 API 만** 호출한다(쓰기 포트 직접 호출 금지).
 - 종료 코드: `0` 성공, `2` 사용법 오류, `3` 대상 없음, `78` 설정, 그 밖 `1`. 결과는 JSON 한 줄(`--json`) 또는 사람이 읽는 요약.
-- **구현 현황(S2-6)**: 등록된 명령은 `help` 와 `admin revoke-sessions` 뿐이다. `admin revoke-sessions` 는 대상 0건도 `0`(종료 코드 `3` 을 쓰지 않는다), 실패와 확인 거절은 `1`, 사용법 오류는 `2`, 설정 오류(`DATABASE_URL` 해석 실패 포함)는 `78` 이다. 출력은 사람이 읽는 줄이고 `--json` 은 없다. 행위자 `system:cli:<user>` 를 넘기지 않으며(감사 행은 `actor_role=system`) `cli_command` 로그도 남기지 않는다. 실행 형태는 `bun apps/worker/src/cli/main.ts <명령>` 이다(`bun run worker` 는 개발용).
+- **구현 현황(S3)**: `admin write-lock (on [--reason <문구>] | off)` 를 더했다. 확인 문구를 묻지 않는다. 실패는 `1`, 사용법 오류는 `2`, 설정 오류는 `78` 이며 감사 행(`write_lock_changed`, `actor_role=system`)을 같은 tx 에 남긴다. `changed_by` 는 `NULL` 이다.
+- **구현 현황(S2-6)**: S2-6 시점에 등록된 명령은 `help` 와 `admin revoke-sessions` 다. `admin revoke-sessions` 는 대상 0건도 `0`(종료 코드 `3` 을 쓰지 않는다), 실패와 확인 거절은 `1`, 사용법 오류는 `2`, 설정 오류(`DATABASE_URL` 해석 실패 포함)는 `78` 이다. 출력은 사람이 읽는 줄이고 `--json` 은 없다. 행위자 `system:cli:<user>` 를 넘기지 않으며(감사 행은 `actor_role=system`) `cli_command` 로그도 남기지 않는다. 실행 형태는 `bun apps/worker/src/cli/main.ts <명령>` 이다(`bun run worker` 는 개발용).
 - 위험 작업(`dead-requeue --all`, `rebuild`)은 **확인 문구 또는 `--yes`** 가 필요하고 `--dry-run` 으로 영향 범위를 먼저 보여 준다.
 
 > **감사 기록 (ADR-027)**: 쓰기 CLI(`dead-requeue`·`rotate-field-keys`·`rebuild`·`retention:run`·`admin write-lock`)는 **작업과 같은 tx** 에서 `AuditWriter.record(category=system, action=dead_requeued | field_keys_rotated | projection_rebuilt | retention_ran | write_lock_changed, actor_role=system, detail={count …})` 를 호출한다. `audit:list` 와 `--dry-run` 은 기록하지 않는다. 배치 작업(`rotate-field-keys`·`retention:run`)은 배치마다가 아니라 **작업 요약 1행**(총 건수)을 마지막 tx 에 기록한다.
@@ -1573,7 +1575,7 @@ flowchart TD
 ```
 
 ### 13.6 코드에 요구하는 것
-- 장애 주입 지점 훅 `faults.hit('<이름>')` 를 usecase·디스패처 주요 지점에 둔다(프로덕션에서는 no-op — 훅 인터페이스 `Faults` 는 kernel 포트, 운영 구현 `NoopFaults` 는 `packages/infra`, 시험 구현 `FaultInjector` 는 `packages/testkit` 이다. 운영 코드는 testkit 을 임포트할 수 없어 지점 이름을 문자열로 받고, 이름이 상수와 갈라지는지는 그 모듈의 시험이 대조한다). 호출 이름은 **`<모듈>.<usecase 또는 컴포넌트>.<지점>` 소문자 snake_case** 규칙의 상수 목록(`packages/testkit`)으로 관리한다(예: `events.outbox_writer.before_append`, `events.outbox_dispatcher.after_claim`, `events.audit_writer.after_record`, `events.message_runner.before_complete`, `guestbook.edit_entry.before_save`, `guestbook.idempotency.after_reserve`, `guestbook.<usecase>.after_load`). 08 §5 의 시나리오와 같은 이름이다.
+- 장애 주입 지점 훅 `faults.hit('<이름>')` 를 usecase·디스패처 주요 지점에 둔다(프로덕션에서는 no-op — 훅 인터페이스 `Faults` 는 kernel 포트, 운영 구현 `NoopFaults` 는 `packages/infra`, 시험 구현 `FaultInjector` 는 `packages/testkit` 이다. 운영 코드는 testkit 을 임포트할 수 없어 지점 이름을 문자열로 받고, 이름이 상수와 갈라지는지는 그 모듈의 시험이 대조한다). 호출 이름은 **`<모듈>.<usecase 또는 컴포넌트>.<지점>` 소문자 snake_case** 규칙의 상수 목록(`packages/testkit`)으로 관리한다(예: `events.outbox_writer.before_append`, `events.outbox_writer.after_append`, `events.outbox_dispatcher.after_claim`, `events.audit_writer.after_record`, `events.message_runner.before_complete`, `guestbook.edit_entry.before_save`, `guestbook.idempotency.after_reserve`, `guestbook.<usecase>.after_load`). 08 §5 의 시나리오와 같은 이름이다.
 - `Clock`·`IdGenerator` 는 항상 포트로 받는다(§14). SQL 에서 `now()` 를 쓰지 않고 `tx.now` 를 바인딩한다(§8.2).
 - `testkit` 은 `packages/*` 규칙(B7)을 따르되 `modules/*` 를 임포트하지 않는다(모듈 시험은 각 모듈의 `test/` 에서 testkit 을 사용).
 

@@ -107,7 +107,7 @@ modules/<name>/
 | 모듈 | 쓰기 스키마 | 읽기 스키마 | 소비자 / 프로젝터 | 의존할 수 있는 것 |
 |---|---|---|---|---|
 | `identity` | `identity` | — | — | `db`, `config` |
-| `guestbook` | `guestbook` | `guestbook_read` | `guestbook-projector` | `identity` 공개 usecase(세션 확인), `events` 공개 포트(outbox 기록) |
+| `guestbook` | `guestbook` | `guestbook_read` | `guestbook-projector` | `events` 공개 포트(outbox 기록). `identity` 는 부르지 않고 조립부(`apps/api/src/compose/`)가 행위자를 넘긴다 |
 | `events` | `events` | `events_read` | — (주기 집계) | `db`, `protocol` |
 | `realtime` | `realtime`(inbox) | `realtime_read` | `realtime-broadcaster` | `identity` 공개 usecase(`ResolveSession`), `guestbook` 공개 포트(`ReadPublicEntries`, 스냅샷), `events` 공개 포트(`FlowSummaryReader`·`TraceReader`), `protocol` |
 | `observability` | — | — | — | `config` |

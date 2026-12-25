@@ -2,6 +2,7 @@
 // phase: config(0) → identitySettings(5) → dbPool(10) → modules(30) → http(40) → readiness(50). MigrationCheck 는 등록하지 않는다(DV-027).
 import { summarize } from "@pf/config";
 import { ping } from "@pf/db";
+import { GetWriteLockState } from "@pf/guestbook";
 import {
 	type Component,
 	CompositionRoot,
@@ -21,6 +22,11 @@ import {
 } from "@pf/observability";
 import pkg from "../../package.json" with { type: "json" };
 import type { ApiConfig } from "../config.ts";
+import {
+	composeGuestbook,
+	createWriteLockStatus,
+	type GuestbookRouteDeps,
+} from "./guestbook-routes.ts";
 import {
 	composeIdentity,
 	type IdentityComposition,
@@ -54,6 +60,7 @@ export class ApiRoot extends CompositionRoot {
 	#ports: ApiPorts | undefined;
 	#identitySettings: IdentitySettings | undefined;
 	#identity: IdentityComposition | undefined;
+	#guestbook: GuestbookRouteDeps | undefined;
 
 	constructor(options: ApiRootOptions) {
 		const context = new LogContext();
@@ -98,6 +105,12 @@ export class ApiRoot extends CompositionRoot {
 					throw new Error("ApiRoot 가 아직 시작되지 않았다");
 				}
 				return this.#identity.routes;
+			},
+			guestbook: () => {
+				if (this.#guestbook === undefined) {
+					throw new Error("ApiRoot 가 아직 시작되지 않았다");
+				}
+				return this.#guestbook;
 			},
 		});
 		this.#http = new HttpServerComponent({
@@ -161,7 +174,12 @@ export class ApiRoot extends CompositionRoot {
 							redirectUri: config.GITHUB_REDIRECT_URI,
 						},
 					});
+					const writeLockStatus = createWriteLockStatus(
+						new GetWriteLockState({ locks: this.#ports.writeLocks }),
+						this.log,
+					);
 					this.#identity = composeIdentity({
+						writeLockStatus,
 						settings: this.#settings(),
 						uow: this.#ports.uow,
 						sessions: this.#ports.sessions,
@@ -172,6 +190,20 @@ export class ApiRoot extends CompositionRoot {
 						audit: this.#ports.audit,
 						clock,
 						ids,
+						log: this.log,
+					});
+					this.#guestbook = composeGuestbook({
+						uow: this.#ports.uow,
+						limiter: this.#ports.limiter,
+						idempotency: this.#ports.guestbookIdempotency,
+						locks: this.#ports.writeLocks,
+						entries: this.#ports.entries,
+						views: this.#ports.entryViews,
+						outbox: this.#ports.outbox,
+						ids,
+						guard: this.#identity.guard,
+						publicOrigin: this.#settings().publicOrigin,
+						sessionCookie: this.#settings().sessionCookie,
 						log: this.log,
 					});
 				},

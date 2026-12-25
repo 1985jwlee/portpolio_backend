@@ -2,7 +2,12 @@
 // 가드는 실물 usecase 를 인메모리 가짜 저장소 위에 올려 만든다. 같은 시나리오를 실제 Postgres 에 거는 쪽은 integration/me.test.ts 다.
 import { describe, expect, test } from "bun:test";
 import { EXIT_CODES, exitCodeOf, MemoryRateLimiter } from "@pf/infra";
-import { RequestInProgressError, Result, TransientError } from "@pf/kernel";
+import {
+	RequestInProgressError,
+	Result,
+	TransientError,
+	ValidationError,
+} from "@pf/kernel";
 import { DISPLAY_NAME_RULES } from "@pf/protocol";
 import { FakeClock, FakeIdGenerator } from "@pf/testkit";
 import { Elysia } from "elysia";
@@ -12,6 +17,7 @@ import {
 	RequireAdmin,
 	SessionGuard,
 } from "../src/compose/guards.ts";
+import { createWriteLockStatus } from "../src/compose/guestbook-routes.ts";
 import {
 	composeIdentity,
 	createIdentityRoutes,
@@ -39,7 +45,10 @@ import {
 	sessionGuardScenarios,
 	T0,
 } from "./support/session-guard-scenarios.ts";
-import { unusedIdentityPorts } from "./support/unused-ports.ts";
+import {
+	unusedGuestbook,
+	unusedIdentityPorts,
+} from "./support/unused-ports.ts";
 
 const RAW = "A".repeat(43);
 
@@ -864,6 +873,7 @@ describe("인증 라우트 — 체인과 오류 응답", () => {
 				recordRoute: () => undefined,
 			} as never,
 			traceId: () => "trace",
+			guestbook: unusedGuestbook,
 			identity: () => deps,
 		});
 		const send = (
@@ -989,6 +999,7 @@ describe("인증 라우트 — 체인과 오류 응답", () => {
 				recordRoute: () => undefined,
 			} as never,
 			traceId: () => "trace",
+			guestbook: unusedGuestbook,
 			identity: () => ({
 				...deps,
 				chains: { ...deps.chains, profile: passChain },
@@ -1044,6 +1055,7 @@ function profileRig() {
 			recordRoute: () => undefined,
 		} as never,
 		traceId: () => "trace",
+		guestbook: unusedGuestbook,
 		identity: () => composed.routes,
 	});
 	const anonymousCookie = async () => {
@@ -1217,6 +1229,7 @@ describe("JSON 라우트 셋의 응답 계약", () => {
 				recordRoute: () => undefined,
 			} as never,
 			traceId: () => "trace",
+			guestbook: unusedGuestbook,
 			identity: () => deps,
 		});
 		return { app, issueCookie };
@@ -1337,5 +1350,104 @@ describe("값 반환 라우트의 Set-Cookie 두 줄", () => {
 			"a=1; Path=/",
 			"b=2; Path=/",
 		]);
+	});
+});
+
+// ---- 쓰기 잠금 상태를 응답에 싣는 자리(D10·D16)
+
+describe("writeLocked 응답", () => {
+	const reading = (
+		execute: Parameters<typeof createWriteLockStatus>[0]["execute"],
+	) => {
+		const errors: string[] = [];
+		const status = createWriteLockStatus(
+			{ execute },
+			{ error: (msg) => void errors.push(msg) },
+		);
+		return { status, errors };
+	};
+
+	test("W1 잠겨 있으면 사유까지, 열려 있으면 거짓만 낸다", async () => {
+		const locked = reading(async () =>
+			Result.ok({ writeLocked: true, reason: "점검" }),
+		);
+		expect(await locked.status()).toEqual({
+			writeLocked: true,
+			writeLockReason: "점검",
+		});
+		const open = reading(async () => Result.ok({ writeLocked: false }));
+		expect(await open.status()).toEqual({ writeLocked: false });
+		expect([...locked.errors, ...open.errors]).toEqual([]);
+	});
+
+	test("W2 읽지 못하면 Err 든 예외든 /api/me 는 200 잠김이고 오류 로그가 한 줄이다", async () => {
+		for (const execute of [
+			async () => Result.err(new ValidationError({ message: "x" })),
+			async () => {
+				throw new Error("boom");
+			},
+		]) {
+			const { status, errors } = reading(execute);
+			const { env } = makeFakeEnv();
+			const composed = composeIdentity({
+				settings: identitySettings({
+					...oauthTestConfig,
+					SESSION_COOKIE_NAME: "sid",
+					COOKIE_SECURE: false,
+					SESSION_TTL_DAYS: 7,
+				}),
+				uow: env.uow,
+				sessions: env.sessions,
+				...unusedIdentityPorts(),
+				writeLockStatus: status,
+				clock: env.clock,
+				ids: env.ids,
+				log: { info: () => {}, warn: () => {} },
+			});
+			const app = createApiApp({
+				health: {} as never,
+				requests: {
+					recordFailure: () => undefined,
+					recordRoute: () => undefined,
+				} as never,
+				traceId: () => "trace",
+				guestbook: unusedGuestbook,
+				identity: () => composed.routes,
+			});
+			const response = await app.handle(new Request("http://localhost/api/me"));
+			expect(response.status).toBe(200);
+			const body = (await response.json()) as Record<string, unknown>;
+			expect(body.writeLocked).toBe(true);
+			expect("writeLockReason" in body).toBe(false);
+			expect(errors).toEqual(["write lock state unavailable"]);
+		}
+	});
+
+	test("W3 프로필 재생 응답의 writeLocked 는 저장본이 아니라 지금 값이다", async () => {
+		const { deps } = authDeps({
+			writeLockStatus: async () => ({ writeLocked: true }),
+			profile: {
+				handle: async () =>
+					Result.ok({
+						replayed: true,
+						response: {
+							status: 200,
+							body: { me: { displayName: "a", writeLocked: false } },
+						},
+					}),
+			},
+		});
+		const set = { headers: {} as Record<string, string> };
+		const body = await handleUpdateProfile(
+			{
+				...contextFor(),
+				actor: { actorKey: { value: "user:1" } } as never,
+				idempotencyKey: KEY,
+			},
+			deps,
+			set,
+			{ displayName: "a" },
+		);
+		expect(body.me).toMatchObject({ displayName: "a", writeLocked: true });
 	});
 });

@@ -88,12 +88,24 @@ export type IdentitySettings = {
 
 type ProfileBody = { readonly displayName: string };
 
+/** 응답에 싣는 쓰기 잠금 상태 — 던지지 않는다(D16). */
+export type WriteLockStatus = () => Promise<{
+	readonly writeLocked: boolean;
+	readonly writeLockReason?: string;
+}>;
+
+type MeResponse = MeView & {
+	readonly writeLocked: boolean;
+	readonly writeLockReason?: string;
+};
+
 export type IdentityRouteDeps = {
 	readonly getMe: GetMe;
 	readonly sessionGuard: SessionGuard;
 	readonly sessionCookie: CookieAttributes;
 	readonly oauthCookie: CookieAttributes;
 	readonly oauthCookieName: string;
+	readonly writeLockStatus: WriteLockStatus;
 	readonly beginLogin: BeginGithubLogin;
 	readonly completeLogin: CompleteGithubLogin;
 	readonly logout: Logout;
@@ -212,6 +224,7 @@ export function composeIdentity(input: {
 	readonly clock: Clock;
 	readonly ids: IdGenerator;
 	readonly log: GuardLog;
+	readonly writeLockStatus: WriteLockStatus;
 }): IdentityComposition {
 	const { settings, uow, sessions, users, clock, ids, log } = input;
 	const { policy, cookieName, oauthCookieName } = settings;
@@ -253,6 +266,7 @@ export function composeIdentity(input: {
 			sessionCookie: settings.sessionCookie,
 			oauthCookie: settings.oauthCookie,
 			oauthCookieName,
+			writeLockStatus: input.writeLockStatus,
 			beginLogin: new BeginGithubLogin({
 				codec,
 				pkce: new PkceService(),
@@ -285,6 +299,7 @@ export function composeIdentity(input: {
 				runner: uow,
 				store: input.idempotency,
 				body: (tx, ctx, body) => updateProfile.executeIn(tx, ctx, body),
+				// 저장본의 `writeLocked` 는 자리만 잡는다 — 응답할 때 지금 값으로 덮는다(D10).
 				encode: (me) => ({
 					status: 200,
 					body: {
@@ -322,19 +337,19 @@ export function setCookieHeader(
 }
 
 /** 값을 반환하는 처리기가 헤더·상태를 싣는 자리 — Elysia `set` 중 필요한 부분. */
-type ResponseSink = {
+export type ResponseSink = {
 	status?: number | string;
 	headers: Record<string, string | number | string[]>;
 };
 
 // 값을 반환하면 Elysia 가 `content-type` 에 charset 을 붙인다 — 계약 값을 그대로 지키려면 명시해야 한다.
-function setJsonHeaders(set: ResponseSink): void {
+export function setJsonHeaders(set: ResponseSink): void {
 	set.headers["content-type"] = "application/json";
 	set.headers["cache-control"] = "no-store";
 }
 
 type ProfileResponse = {
-	readonly me: MeView & { readonly writeLocked: boolean };
+	readonly me: MeResponse;
 };
 
 // GET /api/me
@@ -342,7 +357,7 @@ export async function handleGetMe(
 	ctx: RequestContext,
 	deps: IdentityRouteDeps,
 	set: ResponseSink,
-): Promise<MeView & { writeLocked: boolean }> {
+): Promise<MeResponse> {
 	if (ctx.actor === undefined) {
 		// 가드가 `issue` 모드면 행위자가 항상 채워진다 — 비어 있으면 연결을 잘못한 프로그래머 오류다.
 		throw new Error("/api/me 에 행위자 없이 도달했다");
@@ -363,12 +378,11 @@ export async function handleGetMe(
 			deps.sessionCookie,
 		);
 	}
-	// 쓰기 잠금은 S3 가 `GetWriteLockState` 로 채울 때까지 거짓으로 고정한다(TD-10 10-9).
-	return { ...me.value, writeLocked: false };
+	return { ...me.value, ...(await deps.writeLockStatus()) };
 }
 
 // 처리기 공통 — 체인에 넣을 빈 컨텍스트.
-function bareContext(
+export function bareContext(
 	request: Request,
 	route: string,
 	traceId: string,
@@ -384,7 +398,7 @@ function bareContext(
 }
 
 /** 체인을 돌려 통과한 컨텍스트를 돌려준다 — 거절이면 던진다(onError 가 응답으로 바꾼다). */
-async function passChain(
+export async function passChain(
 	chain: GuardChain,
 	context: RequestContext,
 ): Promise<RequestContext> {
@@ -475,7 +489,7 @@ export async function handleLogout(
 }
 
 // 키를 재귀 정렬한 JSON — 같은 본문이면 키 순서와 무관하게 같은 문자열이다.
-function canonicalJson(value: unknown): string {
+export function canonicalJson(value: unknown): string {
 	if (Array.isArray(value)) {
 		return `[${value.map(canonicalJson).join(",")}]`;
 	}
@@ -533,7 +547,8 @@ export async function handleUpdateProfile(
 	}
 	set.status = response.status;
 	// 저장소를 거치면 `Record<string, unknown>` 이 된다 — 모양은 위 `encode` 의 `satisfies` 가 묶는다.
-	return response.body as ProfileResponse;
+	const stored = response.body as ProfileResponse;
+	return { me: { ...stored.me, ...(await deps.writeLockStatus()) } };
 }
 
 /** 오류는 던진다 — AppError → HTTP 매핑은 createApiApp 의 onError 한 곳이 한다. */

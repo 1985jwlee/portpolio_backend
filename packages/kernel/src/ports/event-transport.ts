@@ -3,10 +3,21 @@ import type { Instant, Uuid } from "../domain.ts";
 /** 전달 계층이 보는 최소 봉투. 종류별 payload 의 형식은 이벤트를 소유한 모듈의 계약이다. */
 export type EventEnvelope = {
 	readonly type: string;
+	/** 페이로드 스키마 버전 — 애그리거트 버전은 `aggregate.version` 이다. */
 	readonly version: number;
 	readonly id: Uuid;
 	readonly occurredAt: Instant;
 	readonly payload: unknown;
+	/** 발신 쪽 순번 — 저장·처리 순서의 기준이다. */
+	readonly seq: number;
+	readonly aggregate: {
+		readonly type: string;
+		readonly id: Uuid;
+		readonly version: number;
+	};
+	readonly traceId: Uuid;
+	/** 이벤트를 일으킨 행위자 키. 없으면 null. */
+	readonly ownerKey: string | null;
 };
 
 /** 구독자가 봉투를 받는 함수. `tx` 는 `publish` 호출자의 트랜잭션이다 — 구독자의 저장이 그 트랜잭션과 함께 커밋·롤백된다. */

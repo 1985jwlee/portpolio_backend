@@ -7,6 +7,20 @@ import {
 	type UnitOfWork,
 } from "@pf/db";
 import { PostgresAuditWriter } from "@pf/events/adapter/postgres/audit-writer";
+import { PostgresOutboxWriter } from "@pf/events/adapter/postgres/outbox-writer";
+import { PostgresTraceRecorder } from "@pf/events/adapter/postgres/trace-recorder";
+import type { OutboxWriter } from "@pf/events-contract";
+import type {
+	EntryRepository,
+	EntryViewReader,
+	GuestbookIdempotencyStore,
+	WriteLockReader,
+	WriteLockRepository,
+} from "@pf/guestbook";
+import { PgEntryRepository } from "@pf/guestbook/adapter/postgres/entry-repository";
+import { PgEntryViewRepository } from "@pf/guestbook/adapter/postgres/entry-view-repository";
+import { PgGuestbookIdempotencyStore } from "@pf/guestbook/adapter/postgres/idempotency-store";
+import { PgWriteLockRepository } from "@pf/guestbook/adapter/postgres/write-lock-repository";
 import type {
 	GithubClient,
 	IdentityIdempotencyStore,
@@ -39,6 +53,11 @@ export type ApiPorts = {
 	readonly idempotency: IdentityIdempotencyStore;
 	readonly github: GithubClient;
 	readonly limiter: RateLimiter;
+	readonly outbox: OutboxWriter<TxContext>;
+	readonly entries: EntryRepository;
+	readonly entryViews: EntryViewReader;
+	readonly writeLocks: WriteLockRepository & WriteLockReader;
+	readonly guestbookIdempotency: GuestbookIdempotencyStore;
 };
 
 /** GitHub 클라이언트 설정 — 비밀은 이미 벗긴 문자열이다(`reveal` 은 호출하는 쪽에서 한다). */
@@ -70,5 +89,10 @@ export function createApiPorts(deps: {
 		github: new HttpGithubClient(deps.github),
 		// 프로세스 메모리 구현 — 재시작하면 비고 인스턴스마다 따로 센다(ADR-024).
 		limiter: new MemoryRateLimiter(deps.clock),
+		outbox: new PostgresOutboxWriter(deps.faults, new PostgresTraceRecorder()),
+		entries: new PgEntryRepository(),
+		entryViews: new PgEntryViewRepository(deps.pool.read),
+		writeLocks: new PgWriteLockRepository(deps.pool.read),
+		guestbookIdempotency: new PgGuestbookIdempotencyStore(deps.faults),
 	};
 }

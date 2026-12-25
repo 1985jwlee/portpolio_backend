@@ -50,7 +50,7 @@ export const TX_RETRY_REASONS = [
 ] as const;
 export type TxRetryReason = (typeof TX_RETRY_REASONS)[number];
 
-// run 의 끝 모양 — ok 는 커밋, domain_error 는 fn 이 Err 를 돌려줘 롤백, 나머지는 UoW 가 만든 TransientError·PermanentError 다.
+// run 의 끝 모양 — ok 는 커밋, domain_error 는 fn 이 Err 를 돌려줘 롤백, transient 는 UoW 가 만들었거나 콜백이 던진 TransientError, permanent 는 UoW 가 만든 PermanentError 다.
 export const TX_OUTCOMES = [
 	"ok",
 	"domain_error",
@@ -364,6 +364,15 @@ export class PostgresUnitOfWork implements UnitOfWork {
 				const driver = isDriverOrigin(error);
 				const sqlstate = retryEnabled ? retryableSqlstate(error) : undefined;
 				if (sqlstate === undefined) {
+					// 콜백(저장소)이 이미 일시 장애로 분류해 던진 것은 그대로 낸다 — 다시 분류하면 영구 실패(500)가 된다.
+					// 고리에 드라이버 오류가 있으면 아래 정화 경로로 보낸다.
+					if (!driver && error instanceof TransientError) {
+						return {
+							result: Result.err(error),
+							outcome: "transient",
+							attempts: attempt,
+						};
+					}
 					// 재시도 대상이 아니면 연결 불가·시간 초과만 일시 장애로 갈라 낸다(재시도는 하지 않는다 — 설계 §8.2).
 					if (classifyDbError(error).transient) {
 						return {

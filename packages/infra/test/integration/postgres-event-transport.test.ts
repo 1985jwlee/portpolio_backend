@@ -1,14 +1,16 @@
 // PostgresEventTransport(L3) — 디스패처 트랜잭션 안의 전달·NOTIFY 를 실제 Postgres 에서 본다.
 // 같은 계약 스위트(메모리 구현과 공유)에 더해, 커밋·롤백·구독자 예외가 inbox 행·신호에 미치는 영향을 단언한다.
-// 시험 전용 inbox 표(fixtures/inbox.sql)는 이 시험이 TestDb 새 스키마에 직접 만든다 — 마이그레이션이 아니다(Q9-A).
+// 저장 표는 마이그레이션이 만든 `guestbook.inbox_message` 다. 저장 순서는 봉투의 `seq` 로 읽는다.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import {
 	createDbPool,
 	type DbPool,
 	PostgresUnitOfWork,
+	runMigrations,
 	type TxContext,
 } from "@pf/db";
-import { jsonbObject } from "@pf/db/columns";
+import { inboxColumns } from "@pf/db/columns";
 import {
 	ConflictError,
 	type EventEnvelope,
@@ -16,7 +18,7 @@ import {
 	Result,
 } from "@pf/kernel";
 import { TestDb } from "@pf/testkit";
-import { integer, pgSchema, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { pgSchema } from "drizzle-orm/pg-core";
 import { PostgresEventTransport, SystemClock } from "../../src/index.ts";
 import {
 	envelopeOf,
@@ -27,23 +29,38 @@ import { adminUrl, waitFor } from "./support.ts";
 const SETUP_TIMEOUT_MS = 60_000;
 const SIGNAL_TIMEOUT_MS = 10_000;
 
-function inboxTable(schema: string) {
-	return pgSchema(schema).table("inbox", {
-		consumer: text("consumer").notNull(),
-		messageId: uuid("message_id").notNull(),
-		type: text("type").notNull(),
-		schemaVersion: integer("schema_version").notNull(),
-		occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
-		payload: jsonbObject("payload").notNull(),
-	});
+const inbox = pgSchema("guestbook").table("inbox_message", inboxColumns());
+const ROLES_JSON = new URL(
+	"../../../../packages/db/roles.json",
+	import.meta.url,
+);
+// roles.json 의 관리 역할과 같은 이름이다. 클러스터 전역이라 없을 때만 만든다.
+const MANAGED_ROLES = ["pf_api_rw", "pf_worker_rw", "pf_gateway_ro"];
+
+async function ensureManagedRoles(): Promise<void> {
+	const admin = new Bun.SQL(adminUrl());
+	try {
+		for (const role of MANAGED_ROLES) {
+			const found = await admin`select 1 from pg_roles where rolname = ${role}`;
+			if (found.length === 0) {
+				// 다른 시험 파일과의 생성 경합(42710)은 이미 있는 것이다.
+				await admin.unsafe(`create role "${role}" nologin`).catch((error) => {
+					if (Reflect.get(Object(error), "errno") !== "42710") {
+						throw error;
+					}
+				});
+			}
+		}
+	} finally {
+		await admin.close();
+	}
 }
 
 const testDb = new TestDb(adminUrl());
 let pool: DbPool;
 let uow: PostgresUnitOfWork;
 let listener: Bun.SQL;
-let reader: Bun.ReservedSQL;
-let inbox: ReturnType<typeof inboxTable>;
+let reader: Bun.SQL;
 // LISTEN 연결이 받은 `inbox_new` 페이로드(= consumer 이름) — 커밋 순서대로 쌓인다.
 const signals: string[] = [];
 
@@ -53,14 +70,21 @@ const consumerName = (label: string) => `${label}-${suffix}`;
 
 beforeAll(async () => {
 	await testDb.start();
-	const fresh = await testDb.freshSchema();
-	reader = fresh.sql;
-	inbox = inboxTable(fresh.schema);
-	const ddl = await Bun.file(
-		new URL("./fixtures/inbox.sql", import.meta.url),
-	).text();
-	await reader.unsafe(ddl);
+	await ensureManagedRoles();
 	pool = createDbPool({ url: testDb.url() });
+	const migrated = await runMigrations(pool, {
+		modules: ["events", "guestbook", "identity"].map((name) => ({
+			name,
+			folder: fileURLToPath(
+				new URL(`../../../../modules/${name}/migrations`, import.meta.url),
+			),
+		})),
+		roles: JSON.parse(await Bun.file(ROLES_JSON).text()),
+	});
+	if (!migrated.ok) {
+		throw migrated.error;
+	}
+	reader = new Bun.SQL(testDb.url());
 	uow = new PostgresUnitOfWork(pool, new SystemClock());
 	// LISTEN 은 NOTIFY 를 보내는 연결과 다른 전용 연결이다(G4 실측 방식).
 	listener = new Bun.SQL(testDb.url());
@@ -72,6 +96,7 @@ beforeAll(async () => {
 afterAll(async () => {
 	// 열린 연결이 bun test 를 붙잡지 않게 listener → pool → TestDb 순으로 닫는다.
 	await listener.close();
+	await reader.close();
 	await pool.close(5_000);
 	await testDb.stop();
 });
@@ -104,10 +129,20 @@ function storeInInbox(consumer: string): Receive<TxContext> {
 			.values({
 				consumer,
 				messageId: envelope.id,
+				source: "events",
 				type: envelope.type,
 				schemaVersion: envelope.version,
 				occurredAt: envelope.occurredAt,
+				seq: envelope.seq,
+				aggregateType: envelope.aggregate.type,
+				aggregateId: envelope.aggregate.id,
+				aggregateVersion: envelope.aggregate.version,
+				traceId: envelope.traceId,
+				ownerKey: envelope.ownerKey,
 				payload: objectPayload(envelope.payload),
+				status: "received",
+				nextAttemptAt: tx.now,
+				receivedAt: tx.now,
 			})
 			.onConflictDoNothing();
 	};
@@ -116,7 +151,7 @@ function storeInInbox(consumer: string): Receive<TxContext> {
 /** inbox 에 저장된 payload 의 jsonb 종류 — 객체가 문자열로 이중 직렬화되면 `string` 이 나온다(DV-034). */
 async function storedPayloadKinds(consumer: string): Promise<string[]> {
 	const rows = await reader.unsafe(
-		"select jsonb_typeof(payload) as kind from inbox where consumer = $1 order by arrival",
+		"select jsonb_typeof(payload) as kind from guestbook.inbox_message where consumer = $1 order by seq",
 		[consumer],
 	);
 	return rows.map((row: { kind: string }) => row.kind);
@@ -124,7 +159,7 @@ async function storedPayloadKinds(consumer: string): Promise<string[]> {
 
 async function storedIds(consumer: string): Promise<string[]> {
 	const rows = await reader.unsafe(
-		"select message_id from inbox where consumer = $1 order by arrival",
+		"select message_id from guestbook.inbox_message where consumer = $1 order by seq",
 		[consumer],
 	);
 	return rows.map((row: { message_id: string }) => row.message_id);
@@ -249,7 +284,7 @@ describe("PostgresEventTransport — 트랜잭션·NOTIFY", () => {
 	});
 
 	test("consumer 이름은 바인드 인자로 간다 — 따옴표·세미콜론이 그대로 신호와 행에 도착한다", async () => {
-		const nasty = `o'brien "q"; drop table inbox; -- ${suffix}`;
+		const nasty = `o'brien "q"; drop table guestbook.inbox_message; -- ${suffix}`;
 		const transport = new PostgresEventTransport();
 		transport.subscribe(nasty, storeInInbox(nasty));
 

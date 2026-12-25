@@ -4,10 +4,16 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
-		"./adapter/postgres/audit-writer": "./src/adapter/postgres/audit-writer.ts"
+		"./adapter/postgres/audit-writer": "./src/adapter/postgres/audit-writer.ts",
+		"./adapter/postgres/trace-recorder": "./src/adapter/postgres/trace-recorder.ts",
+		"./adapter/postgres/outbox-writer": "./src/adapter/postgres/outbox-writer.ts",
+		"./adapter/postgres/outbox-store": "./src/adapter/postgres/outbox-store.ts",
+		"./adapter/postgres/inbox-store": "./src/adapter/postgres/inbox-store.ts",
+		"./adapter/postgres/backlog-reader": "./src/adapter/postgres/backlog-reader.ts"
 	},
 	"dependencies": {
 		"@pf/db": "workspace:*",
+		"@pf/events-contract": "workspace:*",
 		"@pf/kernel": "workspace:*",
 		"drizzle-orm": "0.45.4"
 	},

@@ -2,6 +2,7 @@
 // `guestbook.<usecase>.after_load` 는 자리표시자라 구체 usecase 가 생길 때 그 usecase 몫으로 더한다.
 export const FAULT_POINTS = {
 	OUTBOX_WRITER_BEFORE_APPEND: "events.outbox_writer.before_append",
+	OUTBOX_WRITER_AFTER_APPEND: "events.outbox_writer.after_append",
 	OUTBOX_DISPATCHER_AFTER_CLAIM: "events.outbox_dispatcher.after_claim",
 	AUDIT_WRITER_AFTER_RECORD: "events.audit_writer.after_record",
 	MESSAGE_RUNNER_BEFORE_COMPLETE: "events.message_runner.before_complete",

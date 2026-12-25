@@ -28,6 +28,8 @@
         "@pf/config": "workspace:*",
         "@pf/db": "workspace:*",
         "@pf/events": "workspace:*",
+        "@pf/events-contract": "workspace:*",
+        "@pf/guestbook": "workspace:*",
         "@pf/identity": "workspace:*",
         "@pf/infra": "workspace:*",
         "@pf/kernel": "workspace:*",
@@ -65,6 +67,7 @@
         "@pf/config": "workspace:*",
         "@pf/db": "workspace:*",
         "@pf/events": "workspace:*",
+        "@pf/guestbook": "workspace:*",
         "@pf/identity": "workspace:*",
         "@pf/infra": "workspace:*",
         "@pf/kernel": "workspace:*",
@@ -79,6 +82,7 @@
       "name": "@pf/events",
       "dependencies": {
         "@pf/db": "workspace:*",
+        "@pf/events-contract": "workspace:*",
         "@pf/kernel": "workspace:*",
         "drizzle-orm": "0.45.4",
       },
@@ -88,9 +92,22 @@
     },
     "modules/events-contract": {
       "name": "@pf/events-contract",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@pf/kernel": "workspace:*",
+      },
+    },
+    "modules/guestbook": {
+      "name": "@pf/guestbook",
+      "dependencies": {
+        "@pf/db": "workspace:*",
+        "@pf/events-contract": "workspace:*",
+        "@pf/kernel": "workspace:*",
+        "@pf/protocol": "workspace:*",
+        "drizzle-orm": "0.45.4",
+      },
+      "devDependencies": {
+        "@pf/testkit": "workspace:*",
       },
     },
     "modules/identity": {
@@ -136,7 +153,7 @@
     },
     "packages/kernel": {
       "name": "@pf/kernel",
-      "version": "2.1.0",
+      "version": "3.0.0",
     },
     "packages/protocol": {
       "name": "@pf/protocol",
@@ -287,6 +304,8 @@
     "@pf/events": ["@pf/events@workspace:modules/events"],
 
     "@pf/events-contract": ["@pf/events-contract@workspace:modules/events-contract"],
+
+    "@pf/guestbook": ["@pf/guestbook@workspace:modules/guestbook"],
 
     "@pf/identity": ["@pf/identity@workspace:modules/identity"],
 

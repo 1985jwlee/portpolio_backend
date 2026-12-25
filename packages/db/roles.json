@@ -5,6 +5,31 @@
 			"pf_api_rw": ["SELECT", "INSERT"],
 			"pf_worker_rw": ["SELECT", "INSERT", "DELETE"]
 		},
+		"events.outbox_event": {
+			"pf_api_rw": ["SELECT", "INSERT"],
+			"pf_worker_rw": ["SELECT", "UPDATE"]
+		},
+		"events.trace_step": {
+			"pf_api_rw": ["INSERT"],
+			"pf_worker_rw": ["INSERT"]
+		},
+		"guestbook.entry": {
+			"pf_api_rw": ["INSERT"]
+		},
+		"guestbook.request_key": {
+			"pf_api_rw": ["SELECT", "INSERT", "UPDATE"]
+		},
+		"guestbook.write_lock": {
+			"pf_api_rw": ["SELECT"],
+			"pf_worker_rw": ["SELECT", "INSERT", "UPDATE"]
+		},
+		"guestbook.inbox_message": {
+			"pf_worker_rw": ["SELECT", "INSERT", "UPDATE"]
+		},
+		"guestbook_read.entry_view": {
+			"pf_api_rw": ["SELECT"],
+			"pf_worker_rw": ["SELECT", "INSERT"]
+		},
 		"identity.user_account": {
 			"pf_api_rw": ["SELECT", "INSERT", "UPDATE", "DELETE"],
 			"pf_worker_rw": ["SELECT", "INSERT", "UPDATE", "DELETE"]

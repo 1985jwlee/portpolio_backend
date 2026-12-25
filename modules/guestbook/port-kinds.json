@@ -1,0 +1,34 @@
+{
+	"ports": {
+		"src/port/entry-repository.ts": {
+			"kind": "write",
+			"tables": ["guestbook.entry"],
+			"adapters": ["src/adapter/postgres/entry-repository.ts"]
+		},
+		"src/port/idempotency-store.ts": {
+			"kind": "write",
+			"tables": ["guestbook.request_key"],
+			"adapters": ["src/adapter/postgres/idempotency-store.ts"]
+		},
+		"src/port/write-lock-repository.ts": {
+			"kind": "write",
+			"tables": ["guestbook.write_lock"],
+			"adapters": ["src/adapter/postgres/write-lock-repository.ts"]
+		},
+		"src/port/write-lock-reader.ts": {
+			"kind": "read",
+			"tables": ["guestbook.write_lock"],
+			"adapters": ["src/adapter/postgres/write-lock-repository.ts"]
+		},
+		"src/port/entry-view-reader.ts": {
+			"kind": "read",
+			"tables": ["guestbook_read.entry_view"],
+			"adapters": ["src/adapter/postgres/entry-view-repository.ts"]
+		},
+		"src/port/entry-view-writer.ts": {
+			"kind": "read",
+			"tables": ["guestbook_read.entry_view"],
+			"adapters": ["src/adapter/postgres/entry-view-repository.ts"]
+		}
+	}
+}

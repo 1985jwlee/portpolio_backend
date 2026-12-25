@@ -228,6 +228,8 @@ export function judgeMigrationIsolation(
 		for (const ref of qualifiedReferences(file.sql)) {
 			if (
 				ref.schema === file.module ||
+				// 모듈은 읽기 모델 스키마 `<모듈>_read` 도 함께 소유한다(database-schema §1).
+				ref.schema === `${file.module}_read` ||
 				SHARED_SCHEMAS.has(ref.schema) ||
 				PSEUDO_RELATIONS.has(ref.schema)
 			) {

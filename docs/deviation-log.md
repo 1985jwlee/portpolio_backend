@@ -96,6 +96,17 @@
 | DV-074 | 2026-12-24 | S2-6 | `features/10-identity §13.1` 접근 테이블(`SET expires_at = :now`) | 폐기가 `expires_at` 만 쓰면 떠 있던 늦은 세션 갱신이 만료된 세션을 되살린다(DV-062 와 같은 문제) | 계획 단계 | 일괄 폐기도 `expires_at` 과 `last_seen_at` 을 함께 `now` 로 쓴다. §13.1 을 고쳤다 | A | 설계 공백 | `modules/identity/test/support/session-store-contract.ts` 「만료시킨 세션은 두 열이 모두 now 이고, 이미 만료였던 세션은 값이 그대로다」(메모리·Postgres) |
 | DV-075 | 2026-12-24 | S2-6 | `features/16-cross-cutting §11.3·§11.6` 종료 코드(`3` 대상 없음)·CLI 행위자·`cli_command` 로그 / `features/10-identity §13.1` | F10 은 대상 0건을 오류가 아닌 `count = 0` 으로 적었고 F16 은 `NotFoundError` 에 종료 코드 `3` 을 적었다. 이번 명령에는 `system:cli:<user>` 행위자와 `cli_command` 로그도 없다 | 계획 단계 | 대상 0건은 종료 0 이다. 감사 행은 `actor_role=system` 만 싣는다. §11.3 에 구현 현황을 적었다 | A | 범위 조정 | `apps/worker/test/revoke-sessions-cli.test.ts`(종료 코드) |
 | DV-076 | 2026-12-24 | S2-3·S2-6 | `design/03-api-contract §2` `details` 행 | 계약은 표시 이름 400 이 어느 규칙을 어겼는지 싣지 않아 화면이 규칙을 집어 보일 수 없었다. 추천안(고치지 않음)을 사용자가 뒤집었다 | 체크포인트 A 사용자 결정(ANSWERS Q9) | `invalid_display_name` 응답에 `details.rule` 하나를 싣는다. 03 §2·§4 와 `features/10`·`16` 을 고쳤다 | H (결정) | 범위 조정 | `apps/api/test/identity-routes.test.ts` |
+| DV-077 | 2026-12-26 | S3 | `design/01` 모듈 구성 · `features/13` | 전달 코드를 어디에 둘지 정해야 했다 | 체크포인트 A 사용자 결정(Q1) | outbox·inbox·디스패처를 `modules/events` 한 벌에 둔다 | H (결정) | 범위 조정 | `modules/events/test/integration/` |
+| DV-078 | 2026-12-26 | S3 | `features/11 §15` 초기 행 | 마이그레이션이 잠금 행을 넣는다고 적었다 | 구현 계획 | 행을 넣지 않고 첫 설정 명령이 만든다 | A | 범위 조정 | `modules/guestbook/test/integration/post-entry.test.ts` |
+| DV-079 | 2026-12-26 | S3 | `domains/database-schema.md §4-2 request_key` | 요청 지문을 HMAC 으로 적었다 | 구현 계획 | 방명록도 SHA-256 지문을 쓰고, 백업에서 `request_key` 내용을 뺀다 | A | 범위 조정 | — |
+| DV-080 | 2026-12-26 | S3 | `features/11 §7` 익명 이름 | 익명 글의 이름이 정해지지 않았다 | 구현 계획 | 요청 값이 없으면 `/api/me` 가 보여 주는 이름을 쓴다 | A | 설계 공백 | `apps/api/test/guestbook-routes.test.ts` |
+| DV-081 | 2026-12-26 | S3 | `features/13` 디스패처 | `LISTEN` 과 디바운스 | 구현 계획 | 1초 폴링만 한다 | A | 범위 조정 | — |
+| DV-082 | 2026-12-26 | S3 | `features/13` 선점·임대 시각 | SQL `now()` | 구현 계획 | `tx.now` 를 바인딩한다 | A | 설계 오류 | `modules/events/test/integration/lease.test.ts` |
+| DV-083 | 2026-12-26 | S3 | `features/17 §5.1` worker 헬스 | 작업·밀림의 판정 기준이 없었다 | 구현·리뷰, 임계값 식은 사용자 결정 | 성공한 실행만 센다. 밀림 임계값은 `max(180, 재시도 대기 상한의 합 + MAX_ATTEMPTS × HANDLER_TIMEOUT_SECONDS + 53)`, 기본 260초. 계획의 180초 고정값을 대신한다 | H (결정) | 설계 공백 | `apps/worker/test/integration/worker-health.test.ts` |
+| DV-084 | 2026-12-26 | S3 | `features/13` 리더 확인 주기 | 주기적 리더 확인 | 구현 계획 | 별도 주기 확인을 두지 않고 실행마다 락을 확인한다 | A | 범위 조정 | `modules/events/test/integration/claim.test.ts` 「리더가 아니면 선점하지 않는다」 |
+| DV-085 | 2026-12-26 | S3 | `features/13` 시도 횟수 | 시작하지 못한 행도 시도로 센다 | 구현 계획 | 반납할 때 횟수를 되돌린다 | A | 설계 공백 | `modules/events/test/integration/lease.test.ts` |
+| DV-086 | 2026-12-26 | S3 | `design/03 §1.1` | 새 세션을 만들면 세션별 제한이 새로 시작된다 | 체크포인트 A 사용자 결정(Q4) | 사이트 전체 상한 `write.entry.site`(분당 30·시간당 200)를 둔다 | H (결정) | 설계 공백 | `apps/api/test/guestbook-routes.test.ts`(G17) |
+| DV-087 | 2026-12-26 | S3 | `features/11 §3.4` 본문 규칙 | 짝 깨진 서로게이트를 다루지 않았다 | 구현 계획 | 본문·이름·잠금 사유에서 거절한다 | A | 설계 공백 | `modules/guestbook/test/unit/entry-body.test.ts` |
  발견·수정한 설계 결함 (참고)
 구현 전에 코드 없이 문서만으로 독립 검토를 세 차례 돌렸고, 각 지적은 직접 근거를 확인한 뒤 반영했다. 이 표는 구현 시작 **이전**의 이력이라 위 편차 로그와 구분한다.
 

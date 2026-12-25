@@ -251,13 +251,13 @@ classDiagram
 
 | AC | 요지 | 시험 종류 | 계층·등급 | 위치 |
 |---|---|---|---|---|
-| AC-001 | 작성→outbox→전달→소비 단계 | 모듈 통합(행·`trace_step` 순서) + E2E(화면 단계) | L3 | `modules/guestbook/test/integration/post-entry.test.ts`, `test/e2e/flow-visualization.spec.ts` |
-| AC-002 | 저장·outbox 원자성 | 결함 주입(`faults.failAt('events.outbox_writer.before_append')`)으로 롤백 확인 | L3 | `modules/guestbook/test/integration/atomicity.test.ts` |
-| AC-003 | 멱등 소비 | 같은 이벤트 2회 `receive` → inbox 1행, 집계 1회 | L3 (규칙 부분 L2) | `modules/guestbook/test/integration/idempotent-consume.test.ts` |
+| AC-001 | 작성→outbox→전달→소비 단계 | 모듈 통합(행·`trace_step` 순서) + E2E(화면 단계) | L3 | `apps/api/test/integration/entry-flow.test.ts`, `test/e2e/flow-visualization.spec.ts`(미작성) |
+| AC-002 | 저장·outbox 원자성 | 결함 주입(`faults.failAt('events.outbox_writer.before_append')`)으로 롤백 확인 | L3 | `apps/api/test/integration/entries.test.ts`(G2) |
+| AC-003 | 멱등 소비 | 같은 이벤트 2회 `receive` → inbox 1행, 집계 1회 | L3 (규칙 부분 L2) | `modules/events/test/integration/inbox.test.ts` |
 | AC-004 | 익명 글 수정 403 | usecase 단위(권한 규칙 L2) + API 계약 시험 | L2·L3 | `modules/guestbook/test/unit/`, `apps/api/test/contract/` |
 | AC-005 | 로그인 글 수정·삭제, 타 사용자 403 | API 통합(세션 2종) | L3 | `apps/api/test/integration/edit-delete.test.ts` |
 | AC-006 | 관리자 숨김, 타 사용자 403 | API 통합 + 읽기 모델에서 제외 확인 | L3 | `apps/api/test/integration/hide.test.ts` |
-| AC-007 | 속도 제한 429 | 앱 세션 제한 단위(L2) + API 통합(`Retry-After`). nginx `limit_req` 는 compose 시험 | L2·L3 | `apps/api/test/integration/rate-limit.test.ts`, `test/e2e/nginx-limit.sh` |
+| AC-007 | 속도 제한 429 | 앱 세션 제한 단위(L2) + API 통합(`Retry-After`). nginx `limit_req` 는 compose 시험 | L2·L3 | `apps/api/test/guestbook-routes.test.ts`, `apps/api/test/integration/entries.test.ts`, `test/e2e/nginx-limit.sh`(미작성). 시간당 30건은 버킷 용량이라 분 창과 함께면 33번째가 처음 막힌다 |
 | AC-008 | 실시간 반영·복구 | 재접속 시험(§6, **프로젝터 정지 + 스냅샷 카오스 경로 포함**) + E2E 2 탭 | L3 | `apps/ws-gateway/test/resume.test.ts`, `test/e2e/realtime.spec.ts` |
 | AC-009 | 프라이버시 | 구조 검사(§8) | L2·L3 | `packages/protocol/test/public-privacy.test.ts`, `apps/ws-gateway/test/privacy.test.ts` |
 | AC-010 | 정적 폴백 | E2E: api·web 컨테이너 중단 후 소개·아키텍처 응답, 데모 '점검 중' | L3 (2단계 미러는 G11 후 L4) | `test/e2e/static-fallback.spec.ts` |
@@ -265,9 +265,9 @@ classDiagram
 | AC-012 | 지표·임베드 | `/metrics` 지표 존재·레이블 규칙(L3) + 임베드 표시(G6 후 E2E) | L3 | `apps/api/test/metrics.test.ts` |
 | AC-013 | 성능 | k6 + Lighthouse (§9) | L3 → L4 | `test/load/` |
 | AC-014 | 집 PC 단일 호스트 배포 | 집 PC(Compose, 백엔드+web)에 올려 Funnel 로 노출하고 AC-001·008·010 실행(Oracle 은 미추진) | L4 | 릴리스 체크리스트 |
-| AC-015 | 동시 선점·fencing | 동시성 시험 §5.1·§5.2 | L3 | `test/chaos/claim-race.test.ts`, `claim-fencing.test.ts` |
+| AC-015 | 동시 선점·fencing | 동시성 시험 §5.1·§5.2 | L3 | `modules/events/test/integration/claim.test.ts`, `lease.test.ts` |
 | AC-016 | 동시 수정 409 | 동시성 시험 §5.3 | L3 | `test/chaos/version-conflict.test.ts` |
-| AC-017 | 재구성·순서 뒤섞임 | 프로젝터 규칙(L2) + 뒤섞어 중복 전달 후 정본 대조(L3) + §7.4 | L2·L3 | `modules/guestbook/test/unit/projector.test.ts`, `test/chaos/rebuild.test.ts` |
+| AC-017 | 재구성·순서 뒤섞임 | 프로젝터 규칙(L2) + 뒤섞어 중복 전달 후 정본 대조(L3) + §7.4 | L2·L3 | `modules/guestbook/test/integration/projector.test.ts`, `test/chaos/rebuild.test.ts`(미작성, S6-5). 여러 모듈을 잇는 시험은 `apps/api/test/integration/` 에 둔다(B13) |
 | AC-018 | 신고 메모 보호·열람 | 센티널 메모 신고 후 `pg_dump`·outbox·`request_key`·로그 평문 부재(L3) + 관리자/비관리자 note 조회·감사 행 | L2·L3 | §2.0b, `modules/guestbook/test/integration/report-note.test.ts`, `apps/api/test/contract/` |
 | AC-019 | 쓰기 잠금 | 잠금 on/off 후 대상 4종 503+`Retry-After: 60`, 허용 3종 정상, 감사 행 | L3 | `apps/api/test/integration/write-lock.test.ts` |
 | AC-020 | 감사 기록 원자성 | 결함 주입(`faults.failAt('events.audit_writer.after_record')`)으로 글 상태·`moderation_action`·감사 행 동시 부재 확인 | L3 | §2.0c, `modules/guestbook/test/integration/audit-atomic.test.ts` |

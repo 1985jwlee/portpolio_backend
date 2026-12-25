@@ -29,7 +29,7 @@ beforeAll(async () => {
 	await db.start();
 	const pool = createDbPool({ url: db.url() });
 	const migrated = await runMigrations(pool, {
-		modules: ["events", "identity"].map((name) => ({
+		modules: ["events", "guestbook", "identity"].map((name) => ({
 			name,
 			folder: moduleMigrations(name),
 		})),

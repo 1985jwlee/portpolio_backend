@@ -7,8 +7,14 @@ import {
 	MapEnvSource,
 	SecretString,
 } from "@pf/config";
-import { EXIT_CODES, exitCodeOf } from "@pf/infra";
+import {
+	EXIT_CODES,
+	exitCodeOf,
+	JobLoopComponent,
+	NoopFaults,
+} from "@pf/infra";
 import { createCommands, EXIT_USAGE, runCli } from "../src/cli/run-cli.ts";
+import { checkJobs } from "../src/compose/pipeline-health.ts";
 import { WorkerRoot } from "../src/compose/root.ts";
 import { workerSchema } from "../src/config.ts";
 
@@ -22,9 +28,18 @@ function makeRoot(lines: Record<string, unknown>[] = []) {
 			LOG_LEVEL: "debug",
 			DATABASE_URL: new SecretString(URL_WITH_SECRET),
 			WORKER_PORT: 0,
+			LEASE_SECONDS: 30,
+			HANDLER_TIMEOUT_SECONDS: 10,
+			REAPER_INTERVAL_SECONDS: 10,
+			RETRY_BASE_SECONDS: 1,
+			RETRY_FACTOR: 2,
+			RETRY_CAP_SECONDS: 300,
+			MAX_ATTEMPTS: 8,
+			CLAIM_BATCH_SIZE: 50,
 		},
 		clock: { now: () => new Date("2026-11-26T00:00:00.000Z") },
 		ids: { next: () => TRACE },
+		faults: new NoopFaults(),
 		sink: { write: (line) => lines.push(JSON.parse(line)) },
 	});
 }
@@ -136,6 +151,62 @@ describe("worker 설정", () => {
 		expect(loaded.ok).toBe(false);
 		if (!loaded.ok) {
 			expect(exitCodeFor(loaded.error)).toBe(78);
+		}
+	});
+});
+
+describe("worker 전달 설정 규칙", () => {
+	const load = (extra: Record<string, string>) =>
+		loadConfig(
+			workerSchema,
+			new MapEnvSource({
+				DATABASE_URL: "postgres://u:p@h:5432/db",
+				...extra,
+			}),
+		);
+
+	test.each([[{ CLAIM_BATCH_SIZE: "0" }], [{ HANDLER_TIMEOUT_SECONDS: "16" }]])(
+		"%j 는 설정 오류(78)다",
+		(extra) => {
+			const loaded = load(extra);
+			expect(loaded.ok).toBe(false);
+			if (!loaded.ok) {
+				expect(exitCodeFor(loaded.error)).toBe(78);
+			}
+		},
+	);
+
+	test("처리 제한의 두 배가 임대와 같으면 통과한다", () => {
+		expect(load({ HANDLER_TIMEOUT_SECONDS: "15" }).ok).toBe(true);
+	});
+});
+
+describe("worker 작업 정지 검사", () => {
+	test("매번 던지는 작업은 기준을 넘기면 실패로 판정한다", async () => {
+		let now = 0;
+		const job = new JobLoopComponent({
+			name: "outbox-dispatcher",
+			intervalMs: 1,
+			run: async () => {
+				throw new Error("boom");
+			},
+			log: { info: () => undefined, error: () => undefined },
+			nowMs: () => now,
+		});
+		const check = () => checkJobs([{ job, intervalMs: 1_000 }], 30);
+		await job.start();
+		try {
+			now = 30_000;
+			await Bun.sleep(10);
+			expect(check()).toEqual({ status: "ok" });
+			now = 30_001;
+			await Bun.sleep(10);
+			expect(check()).toEqual({
+				status: "fail",
+				detail: "stalled: outbox-dispatcher",
+			});
+		} finally {
+			await job.stop(1_000);
 		}
 	});
 });

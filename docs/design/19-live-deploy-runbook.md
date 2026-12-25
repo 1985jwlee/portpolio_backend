@@ -62,7 +62,7 @@ U1e(콜백 변경)는 U1c 로 개발 로그인이 새 App 으로 확인된 **뒤
 docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.live.yaml
 ```
 
-- **최초 기동**: `pfc pull` → `pfc up -d postgres` → `pfc ps` 로 healthy 확인 → `pfc run --rm migrate`(출력 `db:migrate: 적용 events, identity`) → `pfc up -d` → `pfc ps`.
+- **최초 기동**: `pfc pull` → `pfc up -d postgres` → `pfc ps` 로 healthy 확인 → `pfc run --rm migrate`(출력 `db:migrate: 적용 events, guestbook, identity`) → `pfc up -d` → `pfc ps`.
 - **업데이트(새 이미지)**: 새 `<SHA>` 는 **main 커밋**이어야 한다(그 밖의 태그는 GHCR 에 없다). U4 반입을 새 `<SHA>` 로 다시 한다(설정이 바뀌었을 수 있다) → `.env` 의 `PF_IMAGE_TAG` 교체 → `pfc pull` → `bash infra/scripts/migrate-with-backup.sh` → `pfc up -d`. 스크립트는 암호화한 백업이 성공한 뒤에만 `migrate` 를 돌린다(아래 "직전 백업"). 업데이트에서는 `pfc run --rm migrate` 를 직접 치지 않는다. proxy 는 다시 만들 필요가 없다 — nginx 가 상류 이름을 10초 주기로 다시 푼다(`infra/nginx/conf.d/pf.conf` 의 `resolve`, 최초 기동 때 L4-10 으로 확인). 그래도 업데이트 직후 502·503 이 계속되면 `pfc restart proxy` 를 한 번 하고 그 사실을 기록한다(재해석 실패 신호, R-2). nginx 설정 파일이 바뀐 업데이트면 마운트 내용 변경을 compose 가 감지하지 못하므로 `pfc restart proxy` 를 붙인다.
 - **마이그레이션 정책**: 마이그레이션은 앞으로만 호환이다([09](09-ci-cd.md) §4). CI 의 `check:migration-additive` 가 새 마이그레이션이 "추가만" 하는지 보고, 아니면 SQL 에 이유(`-- compat: …`)를 적어야 통과시킨다. 직전 코드로 실제로 돌려 보는 시험은 아직 없다(TD-17 17-2).
 - **직전 백업(`infra/scripts/migrate-with-backup.sh`, TD-17 17-10 ④)**: `pg_dump` 를 `age` 로 바로 암호화해 `BACKUP_DIR/pre-migrate/` 에 두고, 성공했을 때만 `migrate` 를 돌린다. 백업이 실패하거나 `BACKUP_DIR` 이 DB 와 같은 디스크면 멈춘다. `--backup-only` 를 주면 백업만 한다. 2026-12-24 에 서버에서 처음 실행했다(8-6절).
@@ -86,6 +86,60 @@ docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/co
 - **로그**: `pfc logs -f api web proxy`. nginx 접근 로그는 쿼리·IP 를 남기지 않는다. 컨테이너 로그는 `json-file` 20MB × 10개로 회전한다(compose 설정이라 데몬 설정과 무관). 일 단위 아카이브는 아직 없다(TD-17 17-2).
 - **자원 상한**: 서비스별 메모리·pids 상한이 `compose.live.yaml` 에 있다. `docker inspect` 의 `OOMKilled` 가 참이거나 재시작이 반복되면 해당 값을 올리는 PR 을 낸다. 상한은 cgroup v2 + systemd 에서만 적용된다(U3, R-9).
 - **재부팅 후**: rootless 데몬(linger)·`restart: unless-stopped`·`funnel --bg` 로 자동 복귀하는지 첫 재부팅 때 관찰한다(S0 잔여 G14 재부팅 항목과 같은 관찰).
+
+### 5-0-1. 방명록(S3)을 처음 올리는 배포
+
+`compose.live.yaml`(worker 의 `stop_grace_period: 30s`)·`migrate-with-backup.sh`·`infra/nginx/conf.d/pf.conf`(목록 조회 제한)가 함께 바뀐다. 아직 운영에서 실행해 보지 않은 절차다.
+
+1. 새 커밋의 파일을 서버로 반입한다.
+2. `PF_IMAGE_TAG` 교체 → `pfc pull` → `bash infra/scripts/migrate-with-backup.sh`. 출력에 `적용 events, guestbook, identity` 가 보여야 한다.
+3. `pfc up -d` → `pfc restart proxy`(nginx 설정 반영). **2번을 건너뛰면 안 된다.** 표가 없으면 로그인은 되지만 `/api/me` 가 "잠김"으로 답하고 글쓰기와 목록은 500 이며 worker 는 `unhealthy` 가 된다.
+4. `pfc ps` 에서 worker 가 healthy 인지 본다.
+5. 브라우저에서 사이트를 한 번 연 뒤 글 하나를 API 로 쓰고 `GET /api/entries` 에 나오는지 본다(방명록 화면은 아직 없다).
+6. DB 크기(`pg_database_size`)와 서버 디스크 여유(`df`)를 배포 기록에 적는다. 정기 확인이 이 값과 비교한다.
+
+직전 백업은 `identity.request_key` 와 `guestbook.request_key` 의 내용을 뺀다(구조만 담는다).
+
+**되돌리기**: 글쓰기만 막으려면 쓰기 잠금을 켠다. 코드를 되돌리려면 직전 이미지 태그로 `pfc up -d` 한다. 새 표는 남고 옛 코드는 읽지 않는다. **직전 이미지로 `migrate` 를 다시 돌리지 않는다.** 옛 `roles.json` 이 새 표의 권한을 거둬 간다.
+
+### 5-0-2. 쓰기 잠금
+
+```
+pfc exec worker bun apps/worker/src/cli/main.ts admin write-lock on --reason "<사유>"
+pfc exec worker bun apps/worker/src/cli/main.ts admin write-lock off
+```
+
+사유는 200자 이하이며 방문자에게 그대로 보인다. `--reason` 은 `on` 에만 줄 수 있다. 종료 코드는 0 성공, 1 실패, 2 사용법 오류, 78 설정 오류다. `실패` 뒤에 "적용됐는지 확인하지 못했다"가 나오면 같은 명령을 다시 실행한다.
+
+### 5-0-3. 올라간 글 내리기
+
+앱에는 숨김 명령이 없다(S6-3). 급할 때는 DB 관리자로 `pfc exec -T postgres psql -U postgres -d pf` 에 접속해 **두 표를 한 트랜잭션에서** 고친다.
+
+1. 도배라면 먼저 쓰기 잠금을 켠다.
+2. 글 id 를 확인한다. `GET /api/entries` 응답의 `id` 가 `guestbook.entry.id` 이고 `guestbook_read.entry_view.entry_id` 다.
+3. 트랜잭션 안에서 `guestbook.entry` 의 `status` 를 `hidden` 으로(`id = <글 id> AND status = 'visible'`), `guestbook_read.entry_view` 의 `status` 를 `hidden` 으로(`entry_id = <글 id>`) 바꾼다. `version` 은 바꾸지 않는다.
+4. 한 세션의 글을 모두 내리려면 `guestbook.entry` 를 `author_session_id`(로그인 글은 `author_user_id`)로 고르고, `entry_view` 는 그 글 id 목록으로 고른다.
+5. 바뀐 행 수가 두 표에서 같은지 확인하고 커밋한다. **`entry_view` 쪽이 적으면 되돌리고 몇 초 뒤 다시 한다.** 아직 목록에 반영되지 않은 글이라 지금 커밋하면 뒤늦게 `visible` 로 올라온다.
+6. 목록에서 사라졌는지 보고 한 일을 운영 기록에 적는다. 이 방법은 감사 기록을 남기지 않는다.
+
+두 표를 다 고치는 이유는 목록이 읽기 표만 보고, 나중의 재구성(S6-5)은 쓰기 표에서 다시 만들기 때문이다. **내리기는 삭제가 아니다.** 본문 사본이 `entry`, `outbox_event`, `inbox_message`, `request_key`, 백업에 남는다.
+
+### 5-0-4. 정기 확인과 503 대응
+
+자동으로 사람을 부르는 장치는 없다. 배포 직후 하루 동안은 하루 한 번, 그 뒤로는 주 1회 본다. `dead` 는 `pfc ps` 에 나타나지 않으므로 헬스 본문을 따로 본다.
+
+```
+pfc exec -T worker bun -e "console.log(await (await fetch('http://127.0.0.1:3003/healthz')).text())"
+```
+
+| 무엇 | 정상 | 아니면 |
+|---|---|---|
+| `pfc ps` 의 worker 상태 | healthy | worker 로그에서 `job`·`event dead` 를 찾는다 → `pfc restart worker` → 5분 안에 돌아오지 않으면 쓰기 잠금을 켜고 이슈를 만든다 |
+| 헬스 본문의 `dead` | 0건 | `outbox_event`·`inbox_message` 에서 `status='dead'` 인 행의 `id`(inbox 는 `message_id`)·`type`·`attempts`·`last_error` 를 본다. 원인을 고친 뒤 `status` 를 `new`(outbox) 또는 `received`(inbox), `attempts` 를 0, `next_attempt_at` 을 지금으로 되돌린다 |
+| 로그 이슈화(8-4절) | 후보 없음 | `--min-count 1` 로 돌린다. 기본값 3건이면 한 번 난 `dead` 는 빠진다. 임대 회수 실패(`job failed`)도 상태가 바뀔 때 한 번만 남는다 |
+| DB 크기 | 1GB 미만이고 디스크 여유가 충분 | 1GB 를 넘거나 방명록 화면을 공개하고 30일이 지나면 보관 정리(S6-6)를 다음 작업으로 올린다. 디스크 여유가 20% 아래면 쓰기 잠금을 켠다 |
+
+**worker `/healthz` 가 503 이 되는 경우**: DB 확인 실패, 작업이 `max(3 × 주기, LEASE_SECONDS)` 넘게 성공하지 못함(`jobs`), 가장 오래된 미처리 메시지가 밀림 임계값을 넘음(`backlog`). 임계값은 `max(180, 재시도 대기 상한의 합 + MAX_ATTEMPTS × HANDLER_TIMEOUT_SECONDS + 53)` 초이고 기본 설정에서 260초다. `dead` 는 `degraded` 이며 503 이 아니다.
 
 ## 5-1. 서버의 rootless Docker 최초 설치 (2026-12-19 실제로 한 순서)
 
@@ -244,7 +298,7 @@ L4-2·L4-10 의 운영 직접 `live:check` 를 위 로컬 확인으로 바꿨다
 
 ## 9. 알려진 한계
 
-이 런북으로 올린 사이트는 로그인·로그아웃 메뉴만 있는 최소판이다. 방명록·실시간·관측·매일 백업, 정적 대체 페이지, 자동 배포는 없다(백업은 마이그레이션 직전에만 뜬다)([TD-17](../domains/tech-debt.md)). `audit`·Trivy 가 웹 의존(`next`·`react`)의 취약점 공지로 막히면 `next` 패치 업데이트 PR 을 먼저 머지한다(TD-17 17-9).
+이 런북으로 올린 사이트의 화면은 로그인·로그아웃 메뉴만 있는 최소판이다. 방명록은 API 만 있고 화면은 없다. 실시간·관측·매일 백업, 정적 대체 페이지, 자동 배포는 없다(백업은 마이그레이션 직전에만 뜬다)([TD-17](../domains/tech-debt.md)). `audit`·Trivy 가 웹 의존(`next`·`react`)의 취약점 공지로 막히면 `next` 패치 업데이트 PR 을 먼저 머지한다(TD-17 17-9).
 
 **사람 몫이고 아직 하지 않은 것 (2026-12-19 기준 — 운영 로그인·로그아웃은 8-5절, 나머지는 대기):**
 

@@ -29,6 +29,7 @@
 | 규칙(등급) | 대상 | 보충 속도 | capacity(연타 허용량) | 추가 창 |
 |---|---|---|---|---|
 | `write.entry` | `POST /api/entries`(흐름 화면 "보내기" 포함) | 5건/분 | 5 | 30건/시간 |
+| `write.entry.site` | `POST /api/entries`, 모든 세션 합산(`write.entry` 를 통과한 요청만 센다) | 30건/분 | 30 | 200건/시간 |
 | `write.react` | `PUT`/`DELETE …/reactions/{emoji}` | 30건/분 | 10 | — |
 | `write.report` | `POST …/reports` | 5건/분 | 3 | 20건/시간 |
 | `write.owner` | `PATCH`/`DELETE /api/entries/{id}` | 20건/분 | 5 | — |
@@ -37,6 +38,7 @@
 | (조회 `GET`) | 목록·`me`·흐름 조회 | 앱 제한 없음 | — | nginx IP 제한만 |
 
 - **세션 발급**은 세션이 없을 때 일어나므로 세션 키 제한이 불가능하다 → `GET /api/me` 의 **접속 주소 제한(nginx)** 이 맡는다(아래). 로그인 경로(`GET /api/auth/github`·`/callback`)도 같은 이유로 세션 키 제한을 걸 수 없어 앱 표에 행이 없다 — nginx `pf_auth` 위치([F17](features/17-ops-observability.md) §9)가 맡는다.
+- **구현 현황(S3)**: `GET /api/entries` 의 nginx 제한은 주소당 초당 20회(`pf_read`, `burst=40`)다. `POST /api/entries` 는 세션이 없으면 발급하지 않고 401 이다.
 - 규칙은 "추가 창"이 있으면 **두 버킷을 모두 통과해야** 한다(분당 5건 + 시간당 30건).
 - 멱등 재생(`Idempotency-Key` 가 같은 요청)도 가드가 먼저 돌므로 **토큰을 쓴다**(단순성). 반응 중복 `PUT` 도 마찬가지다.
 - 관리자도 예외 없이 제한한다(탈취된 관리자 계정의 폭주 방지).
@@ -97,7 +99,7 @@
 |---|---|
 | `code` | 00 §4.3 표의 코드. 클라이언트 분기는 **`code` 로만** 한다 |
 | `message` | 사람이 읽는 문장. 요청 `Accept-Language`(ko/en)에 맞춤. 클라이언트는 표시용으로만 사용 |
-| `details` | 코드별 구조: `validation_failed` → `fields: [{path, rule}]`(**아직 싣지 않는다** — 지금 `validation_failed` 응답에는 `details` 가 없다. `apps/api/src/compose/routes.ts` 의 `onError` 는 `details` 를 429 의 `retryAfterSeconds` 와 표시 이름 400 의 `rule` 에만 싣는다), `version_conflict` → `current`, `rate_limited` → `retryAfterSeconds`, `invalid_display_name` → `rule`(`control`·`edge_space`·`repeated_space`·`length` 중 하나만 온다) |
+| `details` | 코드별 구조: `validation_failed` → `fields: [{path, rule}]`(**아직 싣지 않는다** — 지금 `validation_failed` 응답에는 `details` 가 없다. `apps/api/src/compose/routes.ts` 의 `onError` 는 `details` 를 429 의 `retryAfterSeconds`, 쓰기 잠금 503 의 `reason`(사유가 있을 때만), 표시 이름 400 의 `rule` 에만 싣는다), `version_conflict` → `current`, `rate_limited` → `retryAfterSeconds`, `invalid_display_name` → `rule`(`control`·`edge_space`·`repeated_space`·`length` 중 하나만 온다) |
 | 코드 보강 | 00 §4.3 의 코드에 더해(**wire 코드에는 모듈 접두사를 붙이지 않는다**; 내부 클래스 코드 `guestbook.write_locked` 는 응답에서 `write_locked`): `write_locked`(503 + `Retry-After: 60`), **`overloaded`(503 + `Retry-After` 지터 — 과부하 사다리 2·3단계 거절과 핫 키·대기열 상한 초과. 관리자 쓰기 잠금 `write_locked` 와 원인·문구·재시도 간격이 달라 따로 둔다. 클라이언트는 쓰기를 자동 재시도하지 않는다, HC-2 확정 2026-11-06, [18 §6.2](18-hot-cache-and-surge-control.md))**, `entry_hidden`(409, 이미 숨김), `entry_not_hidden`(409), `request_in_progress`(409 + `Retry-After: 1`), `idempotency_key_reuse`(422), `origin_mismatch`(403), `github_unavailable`(502), `github_rejected`(502), `oauth_state_invalid`(400), `oauth_state_expired`(400), `invalid_display_name`(400), `login_required`(401). 클라이언트 사전 키는 `errors.<code>` ([F15](features/15-web.md)) |
 | 5xx | `message` 는 일반 문구, **내부 정보·스택을 담지 않는다** |
 
@@ -214,12 +216,14 @@ type Me = {
 
 - `GET /api/entries` 는 `guestbook_read.entry_view` 만 읽는다. `myReactions`·`isMine`·`canEdit` 는 행위자 컨텍스트로 **읽기 모델의 보조 테이블**(`my_reaction`, `entry_view.author_actor_key`, §9)에서 채운다.
 - `/api/me` 는 세션 없이 호출돼도 **익명 세션을 발급**한다(첫 접속, 발급 트리거는 이 경로 하나).
+- **구현 현황(S3)**: `POST /api/entries` 와 `GET /api/entries` 를 구현했다. 나머지 방명록·흐름 경로는 아직 없다. `reactions`·`myReactions` 는 비어 있고 `canEdit` 는 항상 `false` 다. `/api/me` 는 잠금 상태를 읽지 못하면 `writeLocked: true` 로 답한다.
+- `GET /api/flow/trace/{traceId}`(S4)를 만들 때는 `trace_id` 만으로 거르지 않고 `owner_key` 를 행마다 걸러야 한다. 요청의 `X-Trace-Id` 가 uuid 모양이면 서버가 그대로 쓰므로 남의 `traceId` 로 단계를 남길 수 있다.
 
 ## 5. 페이지네이션
 
 | 항목 | 규칙 |
 |---|---|
-| 방식 | **커서**(키셋). `cursor` 는 불투명 문자열(base64url(JSON{entryId})) |
+| 방식 | **커서**(키셋). `cursor` 는 불투명 문자열(base64url(JSON{e: entryId})) |
 | 정렬 | `entry_id DESC` (uuid v7 = 시간순). 부분 인덱스 `status='visible'` |
 | 응답 | `{ items, nextCursor }`. 끝이면 `nextCursor: null` |
 | 일관성 | 읽기 모델 기준 결과적 일관. 새 글은 WS(`entry.created`)로 앞에 병합 — 중복은 `id` 로 제거 |

@@ -1,7 +1,7 @@
 # 데이터베이스 구조
 
 Postgres 스키마 설계. **M1 은 테이블 단위로 상세히, Phase 1~5 는 윤곽만** 둔다(아직 확정할 근거가 없다).
-모든 이름은 **설계 이름**이다 — 코드가 아직 없다. 구현하면서 바뀌면 이 문서를 먼저 고친다.
+이름은 설계 이름이고, 구현하면서 바뀌면 이 문서를 먼저 고친다. 구현된 것은 `identity`, `events` 의 `audit_log`·`outbox_event`·`trace_step`, `guestbook` 의 `entry`·`request_key`·`write_lock`·`inbox_message`, `guestbook_read.entry_view` 다(마이그레이션이 정본). `guestbook` 의 반응·신고·관리 조치 표와 S6 에서 더할 열은 아직 없다. `outbox_event`·`inbox_message` 에는 `status='dead'` 행의 부분 인덱스 `(seq)` 가 있다(헬스 검사용).
 근거: [ADR-017](../adr/ADR-017-database-conventions.md)(규약) · [ADR-018](../adr/ADR-018-cqrs.md)(CQRS) · [ADR-005](../adr/ADR-005-outbox-idempotent-consumer.md)(outbox) · [ADR-020](../adr/ADR-020-inbox.md)(inbox) · [ADR-021](../adr/ADR-021-concurrency-control.md)(동시성) · ADR-008(신원·보관) · ADR-010(재고) · ADR-011(정산).
 
 ## 1. 원칙
@@ -146,7 +146,7 @@ Postgres 스키마 설계. **M1 은 테이블 단위로 상세히, Phase 1~5 는
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
-| `id` | smallint | PK, `CHECK (id = 1)` — 항상 한 행(마이그레이션이 `locked=false` 로 삽입) |
+| `id` | smallint | PK, `CHECK (id = 1)` — 많아야 한 행. 마이그레이션은 행을 넣지 않고 첫 설정 명령이 만든다. 행이 없으면 잠기지 않은 것으로 읽는다 |
 | `locked` | boolean | NOT NULL, 기본 false |
 | `reason` | text | 길이 ≤ 200, 표시용 |
 | `changed_by` | uuid | 관리자 `user_id`, FK 없음 |
@@ -168,6 +168,8 @@ Postgres 스키마 설계. **M1 은 테이블 단위로 상세히, Phase 1~5 는
 | `created_at` | 24시간 후 삭제 |
 
 명령과 **같은 트랜잭션**에서 선점·기록한다.
+
+**구현 현황(S3)**: `request_hash` 의 HMAC 은 아직 구현하지 않았다. `guestbook.request_key` 는 요청의 SHA-256 16진수를 저장한다. 직전 백업은 `identity`·`guestbook` 의 `request_key` 내용을 뺀다.
 
 ### 4-3. `events` (쓰기)
 **`outbox_event`** — 전달 대기열(ADR-005)
@@ -425,7 +427,7 @@ flowchart LR
 
 **읽기 모델·쓰기 모델 경계의 예외(모두 명시)**: ① 위 익명화 두 건(`entry_view.author_actor_key`, `my_reaction`)은 이벤트 없이 직접 쓴다 ② 재구성 잡은 `entry_view_next` 를 채우고 교체한다 ③ `LoadEntryForConflict`(409 응답용)는 쓰기 스키마 `guestbook.entry` 를 읽는다. 그 외 모든 읽기 모델 갱신은 inbox 경유 이벤트다.
 
-**모듈 사이 읽기는 테이블이 아니라 공개 usecase 포트로 한다**(예외 아님): realtime 의 스냅샷은 `guestbook.ReadPublicEntries`(guestbook 의 읽기 모델 조회)와 `events.FlowSummaryReader`·`events.TraceReader`(events 의 읽기·추적 조회)를 호출하고, worker 의 세션 정리 잡은 `identity` 공개 usecase 와 `guestbook.AnonymizeSessionData` 를 호출한다. 남의 테이블에 직접 `SELECT`/`DELETE` 하는 곳은 위 ①~③ 뿐이다. 이 ①~③ 은 *읽기 모델 쓰기* 예외이고, *쓰기 스키마 읽기* 예외(X1~X4: `game_event`·chat `last_seq`·`events.trace_step`·`identity.session`)는 P0 §2.4 표가 정본이다(`trace_step` 은 `GetTrace`/`TraceReader`, `session` 은 `ResolveSession`/`GetMe` 가 소유 모듈 안에서 읽는다).
+**모듈 사이 읽기는 테이블이 아니라 공개 usecase 포트로 한다**(예외 아님): realtime 의 스냅샷은 `guestbook.ReadPublicEntries`(guestbook 의 읽기 모델 조회)와 `events.FlowSummaryReader`·`events.TraceReader`(events 의 읽기·추적 조회)를 호출하고, worker 의 세션 정리 잡은 `identity` 공개 usecase 와 `guestbook.AnonymizeSessionData` 를 호출한다. 남의 테이블에 직접 `SELECT`/`DELETE` 하는 곳은 위 ①~③ 뿐이다. 이 ①~③ 은 *읽기 모델 쓰기* 예외이고, *쓰기 스키마 읽기* 예외(X1~X5: `game_event`·chat `last_seq`·`events.trace_step`·`identity.session`)는 P0 §2.4 표가 정본이다(`trace_step` 은 `GetTrace`/`TraceReader`, `session` 은 `ResolveSession`/`GetMe` 가 소유 모듈 안에서 읽는다).
 
 ## 9.1 필드 보호 구분 (컬럼 단위, ADR-026)
 

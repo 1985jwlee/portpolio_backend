@@ -8,6 +8,13 @@
 			"when": 1795695061909,
 			"tag": "0000_audit_log",
 			"breakpoints": true
+		},
+		{
+			"idx": 1,
+			"version": "7",
+			"when": 1798186590000,
+			"tag": "0001_outbox_trace",
+			"breakpoints": true
 		}
 	]
 }

@@ -90,6 +90,8 @@ services:
   worker:
     <<: [*pf-server, *hardened]
     command: ["bun", "apps/worker/src/main.ts"]
+    # 처리 중인 배치를 마치거나 반납할 시간 — 프로세스의 종료 유예(25초)보다 길다.
+    stop_grace_period: 30s
     environment:
       APP_ENV: ${APP_ENV:-production}
       LOG_LEVEL: ${LOG_LEVEL:-info}

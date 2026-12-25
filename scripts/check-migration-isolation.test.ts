@@ -175,3 +175,20 @@ describe("실저장소", () => {
 		expect(judgeMigrationIsolation(files)).toEqual([]);
 	});
 });
+
+describe("읽기 모델 스키마", () => {
+	test("자기 모듈의 `_read` 는 통과하고 다른 모듈의 `_read` 는 위반이다", () => {
+		const judge = (schema: string) =>
+			judgeMigrationIsolation([
+				{
+					module: "guestbook",
+					path: "modules/guestbook/migrations/0000.sql",
+					sql: `CREATE TABLE ${schema}.t (id int);`,
+				},
+			]);
+
+		expect(judge("guestbook_read")).toEqual([]);
+		expect(judge("identity_read")).toHaveLength(1);
+		expect(judge("guestbook_reads")).toHaveLength(1);
+	});
+});

@@ -5,7 +5,7 @@ import {
 	loadConfig,
 	ProcessEnvSource,
 } from "@pf/config";
-import { runRoot, SystemClock, UuidV7Generator } from "@pf/infra";
+import { NoopFaults, runRoot, SystemClock, UuidV7Generator } from "@pf/infra";
 import { StdoutJsonSink } from "@pf/observability";
 import { workerSchema } from "../config.ts";
 import { WorkerRoot } from "./root.ts";
@@ -23,6 +23,7 @@ export async function runWorker(): Promise<void> {
 		config: loaded.value.config,
 		clock: new SystemClock(),
 		ids: new UuidV7Generator(),
+		faults: new NoopFaults(),
 		sink: new StdoutJsonSink(),
 	});
 	for (const warning of loaded.value.warnings) {

@@ -5,6 +5,8 @@
 근거: ADR-018(CQRS), ADR-019(계층), ADR-020(inbox), ADR-021(동시성), ADR-023(재구성·보관).
 
 > 이 문서가 [database-schema.md](../../domains/database-schema.md) 와 다르게 요구하는 점(필드별 순번, `version`, `author_actor_key`, `present`, `deleted` 상태)은 §10 에 모았다. 구현 전에 스키마 문서를 먼저 고친다.
+>
+> **구현 현황(S3).** 글 작성 이벤트(`EntryPosted`)의 프로젝션과 `GET /api/entries` 만 구현했다. 반응 프로젝션과 수정·삭제·숨김 반영은 없다. 응답의 `reactions`·`myReactions` 는 비어 있고 `canEdit` 는 항상 `false` 다. 커서는 base64url(JSON `{e: entryId}`)이다. 목록은 최신순이고 `limit` 기본 20, 최대 50 이다.
 
 ---
 
