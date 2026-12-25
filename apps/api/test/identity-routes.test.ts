@@ -5,6 +5,7 @@ import { EXIT_CODES, exitCodeOf, MemoryRateLimiter } from "@pf/infra";
 import { RequestInProgressError, Result, TransientError } from "@pf/kernel";
 import { DISPLAY_NAME_RULES } from "@pf/protocol";
 import { FakeClock, FakeIdGenerator } from "@pf/testkit";
+import { Elysia } from "elysia";
 import {
 	GuardChain,
 	type RequestContext,
@@ -599,6 +600,14 @@ const RENEWED = {
 	maxAgeSeconds: 604800,
 } as unknown as RequestContext["setCookie"];
 
+// 값을 돌려주는 처리기를 라우트에 태워 바깥에서 보이는 `Response` 로 받는다.
+const respond = (
+	handler: (set: Parameters<typeof handleLogout>[2]) => Promise<unknown>,
+) =>
+	new Elysia()
+		.get("/", ({ set }) => handler(set))
+		.handle(new Request("http://localhost/"));
+
 const linesNamed = (response: Response, name: string) =>
 	response.headers.getSetCookie().filter((line) => line.startsWith(`${name}=`));
 
@@ -768,9 +777,12 @@ describe("POST /api/auth/logout 처리기", () => {
 					}),
 			},
 		});
-		const response = await handleLogout(
-			handlerCtx("http://localhost/api/auth/logout", { setCookie: RENEWED }),
-			deps,
+		const response = await respond((set) =>
+			handleLogout(
+				handlerCtx("http://localhost/api/auth/logout", { setCookie: RENEWED }),
+				deps,
+				set,
+			),
 		);
 		expect(response.status).toBe(200);
 		expect(await response.text()).toBe("{}");
@@ -808,9 +820,9 @@ describe("PUT /api/me/profile 처리기", () => {
 	test("S8 신선한 요청은 응답을 그대로 싣고 재생 헤더가 없다 — 범위는 행위자 키·키·요청 해시다", async () => {
 		const scopes: Record<string, string>[] = [];
 		const { deps } = authDeps({ profile: profileStub(false, scopes) });
-		const response = await handleUpdateProfile(ctxFor(), deps, {
-			displayName: "새이름",
-		});
+		const response = await respond((set) =>
+			handleUpdateProfile(ctxFor(), deps, set, { displayName: "새이름" }),
+		);
 		expect(response.status).toBe(200);
 		expect(await response.json()).toEqual({
 			me: { ...me, writeLocked: false },
@@ -827,12 +839,16 @@ describe("PUT /api/me/profile 처리기", () => {
 	test("S9 재생이면 Idempotency-Replayed 헤더가 붙고 같은 본문은 같은 해시, 다른 본문은 다른 해시다", async () => {
 		const scopes: Record<string, string>[] = [];
 		const { deps } = authDeps({ profile: profileStub(true, scopes) });
-		const replay = await handleUpdateProfile(ctxFor(), deps, {
-			displayName: "새이름",
-		});
+		const replay = await respond((set) =>
+			handleUpdateProfile(ctxFor(), deps, set, { displayName: "새이름" }),
+		);
 		expect(replay.headers.get("idempotency-replayed")).toBe("true");
-		await handleUpdateProfile(ctxFor(), deps, { displayName: "새이름" });
-		await handleUpdateProfile(ctxFor(), deps, { displayName: "다른" });
+		await respond((set) =>
+			handleUpdateProfile(ctxFor(), deps, set, { displayName: "새이름" }),
+		);
+		await respond((set) =>
+			handleUpdateProfile(ctxFor(), deps, set, { displayName: "다른" }),
+		);
 		expect(scopes[0]?.requestHash).toBe(scopes[1]?.requestHash ?? "");
 		expect(scopes[2]?.requestHash).not.toBe(scopes[0]?.requestHash ?? "");
 	});
@@ -1187,4 +1203,139 @@ describe("PUT /api/me/profile 이름 규칙 오류", () => {
 			});
 		},
 	);
+});
+
+// ---- 응답 계약 고정 — 처리기가 Response 를 만들든 값을 돌려주든 바깥에서 보이는 것은 같아야 한다.
+
+describe("JSON 라우트 셋의 응답 계약", () => {
+	const appWith = (overrides: Record<string, unknown>) => {
+		const { deps, issueCookie } = authDeps(overrides);
+		const app = createApiApp({
+			health: {} as never,
+			requests: {
+				recordFailure: () => undefined,
+				recordRoute: () => undefined,
+			} as never,
+			traceId: () => "trace",
+			identity: () => deps,
+		});
+		return { app, issueCookie };
+	};
+
+	const expectContract = async (
+		response: Response,
+		expected: { cookies: (string | RegExp)[]; replayed: string | null },
+	) => {
+		expect(response.status).toBe(200);
+		// 매개변수(`;charset=utf-8`)가 붙으면 계약이 달라진 것이다.
+		expect(response.headers.get("content-type")).toBe("application/json");
+		expect(response.headers.get("cache-control")).toBe("no-store");
+		expect(response.headers.get("idempotency-replayed")).toBe(
+			expected.replayed,
+		);
+		const lines = response.headers.getSetCookie();
+		expect(lines).toHaveLength(expected.cookies.length);
+		for (const [index, line] of expected.cookies.entries()) {
+			expect(lines[index]).toMatch(line);
+		}
+		return response.text();
+	};
+
+	test("GET /api/me", async () => {
+		const { app } = appWith({});
+		const response = await app.handle(new Request("http://localhost/api/me"));
+		const body = await expectContract(response, {
+			cookies: [
+				/^sid=[A-Za-z0-9_-]{43}; Path=\/; Max-Age=604800; HttpOnly; SameSite=Lax$/u,
+			],
+			replayed: null,
+		});
+		const me = JSON.parse(body) as { displayName: string };
+		expect(body).toBe(
+			JSON.stringify({
+				kind: "anonymous",
+				displayName: me.displayName,
+				isAdmin: false,
+				writeLocked: false,
+			}),
+		);
+	});
+
+	test("POST /api/auth/logout", async () => {
+		const { app } = appWith({
+			logout: {
+				execute: async () =>
+					Result.ok({
+						clearCookie: { name: "sid", value: "", maxAgeSeconds: 0 },
+					}),
+			},
+		});
+		const response = await app.handle(
+			new Request("http://localhost/api/auth/logout", {
+				method: "POST",
+				headers: { origin: ORIGIN, "content-type": "application/json" },
+			}),
+		);
+		const body = await expectContract(response, {
+			cookies: ["sid=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"],
+			replayed: null,
+		});
+		expect(body).toBe("{}");
+	});
+
+	test.each([false, true])(
+		"PUT /api/me/profile (재생 %p)",
+		async (replayed) => {
+			const me = { kind: "user", displayName: "새이름", isAdmin: false };
+			const { deps } = authDeps();
+			const passThrough = {
+				run: async (ctx: RequestContext) =>
+					Result.ok({
+						...ctx,
+						actor: { actorKey: { value: "user:1" } },
+						idempotencyKey: KEY,
+						setCookie: RENEWED,
+					}),
+			};
+			const { app } = appWith({
+				chains: { ...deps.chains, profile: passThrough },
+				profile: {
+					handle: async () =>
+						Result.ok({
+							replayed,
+							response: {
+								status: 200,
+								body: { me: { ...me, writeLocked: false } },
+							},
+						}),
+				},
+			});
+			const response = await app.handle(
+				new Request("http://localhost/api/me/profile", {
+					method: "PUT",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ displayName: "새이름" }),
+				}),
+			);
+			const body = await expectContract(response, {
+				cookies: [`sid=${RAW}; Path=/; Max-Age=604800; HttpOnly; SameSite=Lax`],
+				replayed: replayed ? "true" : null,
+			});
+			expect(body).toBe(JSON.stringify({ me: { ...me, writeLocked: false } }));
+		},
+	);
+});
+
+describe("값 반환 라우트의 Set-Cookie 두 줄", () => {
+	test("set.headers 에 배열을 주면 쉼표로 합치지 않고 두 줄로 나간다", async () => {
+		const app = new Elysia().get("/", ({ set }) => {
+			set.headers["set-cookie"] = ["a=1; Path=/", "b=2; Path=/"];
+			return { ok: true };
+		});
+		const response = await app.handle(new Request("http://localhost/"));
+		expect(response.headers.getSetCookie()).toEqual([
+			"a=1; Path=/",
+			"b=2; Path=/",
+		]);
+	});
 });

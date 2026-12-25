@@ -46,6 +46,7 @@ export const TARGETS: Readonly<
 > = {
 	bun: { repo: "oven-sh/bun", packages: ["bun"] },
 	elysia: { repo: "elysiajs/elysia", packages: ["elysia"] },
+	"@elysiajs/eden": { repo: "elysiajs/eden", packages: ["@elysiajs/eden"] },
 	// next 저장소는 패키지 이름 칸을 비우거나 next.js 로 적은 권고가 있다.
 	next: { repo: "vercel/next.js", packages: ["next", "next.js", ""] },
 	react: { repo: "facebook/react", packages: ["react"] },

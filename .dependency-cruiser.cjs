@@ -172,10 +172,41 @@ module.exports = {
 		// B8 웹 격리
 		{
 			name: "B8-web",
-			comment: "apps/web 은 @pf/protocol 외 서버 코드(modules·packages)를 임포트하지 않는다",
+			comment: "apps/web 은 packages/protocol·config 외 서버 코드(modules·packages)를 임포트하지 않는다",
 			severity: "error",
 			from: { path: "^apps/web/" },
-			to: { path: "^(modules|packages)/", pathNot: "^packages/protocol/" },
+			to: {
+				path: "^(modules|packages)/",
+				pathNot: "^packages/(protocol|config)/",
+			},
+		},
+		{
+			name: "B8-web-config",
+			comment: "apps/web 에서 packages/config 는 src/server 와 test 만 임포트한다",
+			severity: "error",
+			from: {
+				path: "^apps/web/",
+				pathNot: ["^apps/web/src/server/", "^apps/web/test/"],
+			},
+			to: { path: "^packages/config/" },
+		},
+		{
+			name: "B8-web-api",
+			comment: "apps/web 은 apps/api 를 타입으로만 임포트한다",
+			severity: "error",
+			from: { path: "^apps/web/" },
+			to: { path: "^apps/api/", dependencyTypesNot: ["type-only"] },
+		},
+		{
+			name: "B8-web-server",
+			// app/ 전체를 열지 않는다 — 거기에는 "use client" 파일도 둘 수 있다.
+			comment: "apps/web/src/server 는 server 자신과 app/api 만 임포트한다",
+			severity: "error",
+			from: {
+				path: "^apps/web/src/",
+				pathNot: "^apps/web/src/(server|app/api)/",
+			},
+			to: { path: "^apps/web/src/server/" },
 		},
 
 		// B9 환경 접근 — AST 검사(check-purity)가 놓치는 `import { env } from "node:process"` 우회를 막는다.

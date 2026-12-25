@@ -48,6 +48,8 @@ log_format pf_json escape=json
 
 코드는 2026-12-23에 위 설계와 맞췄다([TD-19](../domains/tech-debt.md) 19-2). 앱은 nginx가 넘긴 `X-Request-Id`를 `req_id`로 그대로 쓰고, 값이 없거나 16진 32자가 아니면 새로 만든다. 요청 로그에는 라우터가 고른 `route` 템플릿을 싣고, 맞는 라우트가 없으면 `unmatched`로 적는다(`modules/observability/src/request-logger.ts`). 운영 서버에는 새 이미지를 올려야 반영된다.
 
+web 의 BFF 전달자([ADR-055](ADR-055-bff-eden-treaty.md))는 api 호출이 실패하면 `app: "web"`, `msg: "bff upstream failed"` 한 줄을 남긴다(2026-12-25, `apps/web/src/server/forward.ts`). `route` 는 실제 경로가 아니라 `/api/[...path]` 이고 질의·쿠키·본문은 싣지 않는다. `req_id` 는 들어온 `X-Request-Id` 가 16진 32자면 그대로 쓰고 아니면 새로 만든다. nginx 를 거친 요청의 실제 경로는 같은 `req_id` 로 접근 로그(`rid`·`uri`)에서 찾는다. 새로 만든 `req_id` 는 다른 로그와 이어지지 않는다. 사용자가 먼저 끊은 요청은 남기지 않는다.
+
 ### 아카이브 (7일 시간 기준 보관)
 `infra/scripts/archive-logs.sh`를 하루에 한 번 호스트 cron이나 타이머로 돌린다.
 1. 서비스마다 `docker logs --since <어제 00:00> --until <오늘 00:00>` → `/var/log/pf/archive/YYYY-MM-DD/<service>.jsonl`

@@ -218,6 +218,83 @@ export function judgeAnonymousLogout(status: number): {
 	};
 }
 
+// ── BFF 직접 호출 판정 ──────────────────────────────────────
+
+// 연결마다 달라지는 것들. web(Next)이 스스로 더하는 헤더는 비교 방향상 걸리지 않는다.
+const PER_CONNECTION_HEADERS = new Set([
+	"date",
+	"connection",
+	"keep-alive",
+	"transfer-encoding",
+	"content-length",
+	"content-encoding",
+]);
+
+export type BffObservation = {
+	readonly me: {
+		readonly status: number;
+		readonly contentType: string | null;
+		readonly setCookie: readonly string[];
+	};
+	readonly login: { readonly status: number; readonly location: string | null };
+	readonly sameOriginLogout: number;
+	readonly otherOriginLogout: number;
+	/** 같은 요청을 api 와 web 에 보냈을 때의 응답 헤더 이름. */
+	readonly headerNames: readonly {
+		readonly path: string;
+		readonly api: readonly string[];
+		readonly web: readonly string[];
+	}[];
+};
+
+/** web 포트로 직접 보낸 요청의 판정. api 에만 있는 헤더는 전달 허용 목록에서 빠진 것이다. */
+export function judgeBff(seen: BffObservation): {
+	readonly lines: readonly string[];
+	readonly failed: boolean;
+} {
+	const lines: string[] = [];
+	let failed = false;
+	const row = (label: string, ok: boolean, detail: string) => {
+		lines.push(`BFF ${label}: ${detail}${ok ? "" : " — 실패"}`);
+		if (!ok) failed = true;
+	};
+	const session = seen.me.setCookie.some((line) => line.startsWith("sid="));
+	row(
+		"GET /api/me",
+		seen.me.status === 200 &&
+			seen.me.contentType === "application/json" &&
+			session,
+		`${seen.me.status}, content-type ${seen.me.contentType ?? "없음"}, 세션 쿠키 ${session ? "있음" : "없음"}`,
+	);
+	const host = URL.parse(seen.login.location ?? "")?.hostname;
+	row(
+		"GET /api/auth/github",
+		seen.login.status === 302 && host === "github.com",
+		`${seen.login.status}, Location 호스트 ${host ?? "없음"}`,
+	);
+	row(
+		"로그아웃(맞는 Origin)",
+		seen.sameOriginLogout === 200,
+		`${seen.sameOriginLogout}`,
+	);
+	row(
+		"로그아웃(다른 Origin)",
+		seen.otherOriginLogout === 403,
+		`${seen.otherOriginLogout}`,
+	);
+	for (const { path, api, web } of seen.headerNames) {
+		const missing = api.filter(
+			(name) => !PER_CONNECTION_HEADERS.has(name) && !web.includes(name),
+		);
+		row(
+			`헤더 이름 ${path}`,
+			missing.length === 0,
+			missing.length === 0 ? "api 와 같다" : `빠짐 ${missing.join(", ")}`,
+		);
+	}
+	return { lines, failed };
+}
+
 // ── live-check 로컬 판정 ─────────────────────────────────────
 
 export type LiveVerdict = "통과" | "실패" | "로컬 비대상";
