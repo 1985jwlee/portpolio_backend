@@ -136,35 +136,62 @@ describe("상류 실패", () => {
 		error: { code: "unavailable", message: "Service temporarily unavailable" },
 	};
 
+	const RID = "0123456789abcdef0123456789abcdef";
+
 	test.each([
 		["닫힌 포트", { baseUrl: "http://127.0.0.1:1" }],
 		["마감 초과", { baseUrl, deadlineMs: 30 }],
 		["잘못된 설정", { baseUrl: "not a url" }],
-	])("%s 는 503 이고 질의·쿠키를 남기지 않는다", async (_name, options) => {
+	])(
+		"%s 는 503 이고 실제 경로·질의·쿠키를 남기지 않는다",
+		async (_name, options) => {
+			const log = spyOn(console, "error").mockImplementation(() => {});
+			try {
+				const response = await forwardToApi(
+					new Request("http://web.example/api/slow?code=oauth-code", {
+						headers: { cookie: "sid=secret", "x-request-id": RID },
+					}),
+					options,
+				);
+				expect(response.status).toBe(503);
+				expect(await response.json()).toEqual(UNAVAILABLE);
+				expect(log).toHaveBeenCalledTimes(1);
+				const line = String(log.mock.calls[0]?.[0]);
+				expect(line).not.toContain("/api/slow");
+				// 운영 로그 도구는 `level`·`msg` 가 있는 줄만 앱 로그로 읽는다(ADR-027 공통 필드).
+				const record = JSON.parse(line);
+				expect(record).toMatchObject({
+					level: "error",
+					app: "web",
+					msg: "bff upstream failed",
+					route: "/api/[...path]",
+					req_id: RID,
+				});
+				expect(new Date(record.ts).toISOString()).toBe(record.ts);
+				expect(line).not.toContain("oauth-code");
+				expect(line).not.toContain("secret");
+			} finally {
+				log.mockRestore();
+			}
+		},
+	);
+
+	test.each([
+		["없음", undefined],
+		["임의 문자열", "sid=secret"],
+		["대문자 16진", RID.toUpperCase()],
+		["33자", `${RID}0`],
+	])("요청 ID 가 %s 이면 받은 값 대신 새로 만든다", async (_name, value) => {
 		const log = spyOn(console, "error").mockImplementation(() => {});
 		try {
-			const response = await forwardToApi(
-				new Request("http://web.example/api/slow?code=oauth-code", {
-					headers: { cookie: "sid=secret", "x-request-id": "req-9" },
+			await forwardToApi(
+				new Request("http://web.example/api/x", {
+					headers: value === undefined ? {} : { "x-request-id": value },
 				}),
-				options,
+				{ baseUrl: "http://127.0.0.1:1" },
 			);
-			expect(response.status).toBe(503);
-			expect(await response.json()).toEqual(UNAVAILABLE);
-			expect(log).toHaveBeenCalledTimes(1);
-			const line = String(log.mock.calls[0]?.[0]);
-			expect(line).toContain("/api/slow");
-			// 운영 로그 도구는 `level`·`msg` 가 있는 줄만 앱 로그로 읽는다(ADR-027 공통 필드).
-			const record = JSON.parse(line);
-			expect(record).toMatchObject({
-				level: "error",
-				app: "web",
-				msg: "bff upstream failed",
-				req_id: "req-9",
-			});
-			expect(new Date(record.ts).toISOString()).toBe(record.ts);
-			expect(line).not.toContain("oauth-code");
-			expect(line).not.toContain("secret");
+			const { req_id } = JSON.parse(String(log.mock.calls[0]?.[0]));
+			expect(req_id).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
 		} finally {
 			log.mockRestore();
 		}

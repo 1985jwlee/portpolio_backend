@@ -26,6 +26,17 @@ const RESPONSE_HEADERS = [
 
 const DEADLINE_MS = 15_000;
 
+// 실패 로그의 `route` — 실제 경로는 식별자·토큰이 섞일 수 있어 싣지 않고 이 전달자가 맞는 라우트 템플릿을 쓴다(ADR-027).
+const ROUTE_TEMPLATE = "/api/[...path]";
+// nginx `$request_id` 모양. api 의 `resolveRequestId` 와 같은 규칙이다 — web 은 modules 를 임포트할 수 없다(B8-web).
+const REQUEST_ID_PATTERN = /^[0-9a-f]{32}$/;
+
+function logRequestId(header: string | null): string {
+	return header !== null && REQUEST_ID_PATTERN.test(header)
+		? header
+		: crypto.randomUUID();
+}
+
 export type ForwardOptions = {
 	readonly baseUrl?: string;
 	readonly fetch?: typeof fetch;
@@ -89,8 +100,8 @@ export async function forwardToApi(
 					level: "error",
 					msg: "bff upstream failed",
 					app: "web",
-					path: pathname,
-					req_id: request.headers.get("x-request-id") ?? undefined,
+					route: ROUTE_TEMPLATE,
+					req_id: logRequestId(request.headers.get("x-request-id")),
 					error: error instanceof Error ? error.name : typeof error,
 					"err.code": typeof code === "string" ? code : undefined,
 				}),
