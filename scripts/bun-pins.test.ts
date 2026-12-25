@@ -19,7 +19,12 @@ test("Bun 고정 지점이 모두 같다", async () => {
 	];
 	for (const file of ["Dockerfile.server", "Dockerfile.web"]) {
 		const text = await read(`infra/docker/${file}`);
-		const froms = [...text.matchAll(/^FROM oven\/bun:([^@\s]+)/gm)];
+		// `--platform` 이 붙거나 태그가 없는 줄도 센다. 태그가 없으면 빈 값이 되어 실패한다.
+		const froms = [
+			...text.matchAll(
+				/^[ \t]*FROM[ \t]+(?:--\S+[ \t]+)*(?:docker\.io\/)?oven\/bun(?![\w./-])(?::([^@\s]+))?/gim,
+			),
+		];
 		expect(froms.length).toBeGreaterThan(0);
 		for (const [index, from] of froms.entries()) {
 			pins.push([`${file} FROM ${index + 1}`, from[1] ?? ""]);

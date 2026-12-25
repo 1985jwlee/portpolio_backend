@@ -103,6 +103,43 @@ describe("판정", () => {
 		);
 	});
 
+	// 한 권고의 다른 항목이 적은 고친 버전이 이 항목의 창을 가리면 안 된다.
+	test.each([
+		["<= 1.4.2", "1.4.3", ">= 1.4.4 < 1.4.7", "1.4.7", "1.4.5", "affected"],
+		["< 1.4.31", "1.4.31", ">=1.4.32 <1.4.33", "1.4.33", "1.4.32", "affected"],
+		["<= 1.4.2", "1.4.3", ">= 1.4.4", null, "1.4.5", "affected"],
+		[
+			">= 16.0.0 < 16.3.?",
+			"16.3.?",
+			">= 16.4.0 <= 16.4.2",
+			"16.4.3",
+			"16.4.1",
+			"affected",
+		],
+		[
+			">= 16.0.0 < 16.3.?",
+			"16.3.?",
+			">= 16.4.0",
+			"16.4.3",
+			"16.4.1",
+			"affected",
+		],
+		["10.x", "10.x", ">= 11.0.0", "11.0.2", "11.0.1", "affected"],
+		["< 1.4.3", "1.4.3", ">= 1.0.0", null, "1.4.5", "not_affected"],
+		["<= 1.4.2", "1.4.3", "< 1.4.7", "1.4.7", "1.4.5", "affected"],
+		["< 1.4.3", "1.4.3", "< 2.0.0", "2.0.0", "1.4.5", "not_affected"],
+	] as const)(
+		"두 항목 %s(고침 %p) · %s(고침 %p) %s → %s",
+		(rangeA, patchedA, rangeB, patchedB, version, verdict) => {
+			const vulnerabilities = [
+				...(advisory(rangeA, patchedA).vulnerabilities ?? []),
+				...(advisory(rangeB, patchedB).vulnerabilities ?? []),
+			];
+			const two = { ...advisory(rangeA), vulnerabilities };
+			expect(judgeAdvisory(two, ["elysia"], version)).toBe(verdict);
+		},
+	);
+
 	test("다른 패키지의 항목은 보지 않는다", () => {
 		expect(judgeAdvisory(advisory("<= 9.0.0"), ["next"], "1.0.0")).toBe(
 			"not_affected",

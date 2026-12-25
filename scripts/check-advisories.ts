@@ -178,23 +178,43 @@ function patchVersions(text: string | null): Version[] {
 		.map((comparator) => comparator.version);
 }
 
+/**
+ * 현재와 같은 major.minor 의 고친 버전들.
+ * `16.3.?`·`10.x` 는 어느 버전인지 적지 않은 것이라 뺀다(경계값으로 바꾸면 다음 줄의 고침으로 읽힌다).
+ */
+function fixesOnLine(text: string | null, version: Version): Version[] {
+	const exact = (text ?? "").replace(/\d+(\.\d+)*\.[x?]/g, "");
+	return patchVersions(exact).filter(
+		({ core }) => core[0] === version.core[0] && core[1] === version.core[1],
+	);
+}
+
 function judgeRange(
 	range: string,
 	patched: readonly Version[],
+	ownFixes: readonly Version[],
+	lineFixes: readonly Version[],
 	version: Version,
 ): Verdict {
 	const intervals = parseRange(range);
 	if (intervals === undefined) return "undetermined";
 
+	// 이 항목이 같은 줄의 고침을 현재보다 뒤로 적었으면 다른 항목의 고침으로 가리지 않는다.
+	const fixedLater = ownFixes.some((fix) => compareVersions(fix, version) > 0);
+
 	let verdict: Verdict = "not_affected";
 	for (const interval of intervals) {
 		// `>=15, >=16` 처럼 하한이 겹치면 뜻이 정해지지 않는다. 가장 낮은 하한만 넘으면 후보다.
-		const lowers = interval.filter((c) => isLower(c.op));
+		const lowers = interval.filter((c) => isLower(c.op) || c.op === "=");
 		const rest = interval.filter((c) => !isLower(c.op));
-		const candidate =
-			rest.every((c) => satisfies(version, c)) &&
-			(lowers.length === 0 || lowers.some((c) => satisfies(version, c)));
-		if (!candidate) continue;
+		const startedBy = (at: Version) =>
+			lowers.length === 0 || lowers.some((c) => satisfies(at, c));
+		if (!rest.every((c) => satisfies(version, c)) || !startedBy(version)) {
+			continue;
+		}
+
+		// 같은 줄에서 이미 고쳤다. 그 고침보다 뒤에서 시작하는 범위는 남긴다.
+		if (!fixedLater && lineFixes.some(startedBy)) continue;
 
 		// 상한 없는 범위의 보정: 적힌 고친 버전이 모두 현재 이하면 해당하지 않는다.
 		const unbounded = !interval.some((c) => isUpper(c.op) || c.op === "=");
@@ -220,21 +240,16 @@ export function judgeAdvisory(
 	const entries = (advisory.vulnerabilities ?? []).filter((entry) =>
 		packageNames.includes(entry.package?.name ?? ""),
 	);
-	// 같은 major.minor 에 고친 버전이 있고 현재가 그 이상이면 다른 항목의 넓은 범위는 보지 않는다.
-	const fixedOnThisLine = entries
-		.flatMap((entry) => patchVersions(entry.patched_versions))
-		.some(
-			(patch) =>
-				patch.core[0] === current.core[0] &&
-				patch.core[1] === current.core[1] &&
-				compareVersions(current, patch) >= 0,
-		);
-	if (fixedOnThisLine) return "not_affected";
-
+	// 현재 이하로 나온 같은 줄의 고침. 어느 항목이 적었든 모은다.
+	const lineFixes = entries
+		.flatMap((entry) => fixesOnLine(entry.patched_versions, current))
+		.filter((fix) => compareVersions(current, fix) >= 0);
 	const verdicts = entries.map((entry) =>
 		judgeRange(
 			entry.vulnerable_version_range ?? "",
 			patchVersions(entry.patched_versions),
+			fixesOnLine(entry.patched_versions, current),
+			lineFixes,
 			current,
 		),
 	);
