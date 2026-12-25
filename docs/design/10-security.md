@@ -296,7 +296,7 @@ sequenceDiagram
 |---|---|
 | 잠금 파일 | `bun.lock` 커밋, CI 는 `--frozen-lockfile` |
 | 설치 스크립트 | Bun 은 의존성의 lifecycle 스크립트를 기본 실행하지 않는다. 필요한 패키지만 `trustedDependencies` 에 명시하고 사유를 주석으로 남긴다 |
-| 취약점 점검 | CI `bun audit`(사용 가능 여부 **미확인**) + 주 1회 `schedule.yml`. 릴리스 전에는 `oss-analysis` 스킬의 하위 가이드 `supply-chain-audit`(npm·PyPI·Go) 기준으로 직접 의존성 전체를 점검 |
+| 취약점 점검 | CI `audit` 잡의 `bun audit` 와 `check:advisories`(상류 저장소 권고, [09](09-ci-cd.md)) + 주 1회 `schedule.yml`(설계만 있다). `check:advisories` 는 PR·`main` 푸시 때만 돌아, **커밋이 없는 동안 나온 새 권고는 알 수 없다**([R-22](../domains/risks.md)). 예외는 `scripts/check-advisories.ts` 의 `IGNORED` 에 권고 ID·근거·하한 버전·만료일로만 둔다. 지금 하나다: drizzle-orm `GHSA-gpj5-g38j-94v9`, `0.45.2` 이상, **2027-03-31** 까지(상한이 없는 것과 만료 대응은 [TD-22](../domains/tech-debt.md)). 릴리스 전에는 `oss-analysis` 스킬의 하위 가이드 `supply-chain-audit`(npm·PyPI·Go) 기준으로 직접 의존성 전체를 점검 |
 | 갱신 | Dependabot(GitHub 무료)로 npm·GitHub Actions·Docker 베이스를 주 1회 PR. 자동 머지는 하지 않는다 |
 | 버전 고정 | Drizzle 0.45.x 고정, 이미지는 메이저(+마이너) 태그 (tech-stack.md §12). Actions 는 커밋 SHA 고정(09) |
 | 신규 의존성 | 추가 시 유지 보수 상태(최근 릴리스·deprecated 여부)를 PR 설명에 적는다. Arctic 이 deprecated 라 직접 구현으로 간 사례가 기준(ADR-022) |
