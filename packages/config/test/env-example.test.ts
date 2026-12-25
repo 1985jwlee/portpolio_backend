@@ -13,7 +13,7 @@ const devDatabaseKeys = [
 ];
 
 // 앱 전용 키(각 앱의 config.ts 가 정의 — 이 패키지는 앱을 임포트할 수 없다)와 compose 전용 키(앱이 읽지 않는다).
-const appKeys = ["API_PORT", "WORKER_PORT"];
+const appKeys = ["API_PORT", "WORKER_PORT", "API_INTERNAL_URL"];
 const composeKeys = ["PF_DEV_DB_PASSWORD"];
 // 앱이 읽지 않고 운영 스크립트(infra/scripts/migrate-with-backup.sh)만 읽는 키.
 const scriptKeys = ["BACKUP_AGE_RECIPIENT"];

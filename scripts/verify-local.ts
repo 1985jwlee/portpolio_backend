@@ -35,10 +35,12 @@ import {
 } from "./verify-local/procs.ts";
 import {
 	assessDockerProbe,
+	type BffObservation,
 	type CommandRecord,
 	finalizeStep,
 	formatLogEntry,
 	judgeAnonymousLogout,
+	judgeBff,
 	mapLiveResults,
 	type Options,
 	parseArgs,
@@ -521,7 +523,11 @@ async function stepStack(ctx: Ctx): Promise<StepResult> {
 	await spawn(
 		"web",
 		[bun, ".next/standalone/apps/web/server.js"],
-		childEnv(ctx, { PORT: String(PORTS.web), HOSTNAME: "127.0.0.1" }),
+		childEnv(ctx, {
+			PORT: String(PORTS.web),
+			HOSTNAME: "127.0.0.1",
+			API_INTERNAL_URL: `http://127.0.0.1:${PORTS.api}`,
+		}),
 		join(ROOT, "apps/web"),
 	);
 	await spawn("proxy", [bun, "scripts/dev-proxy.ts"], childEnv(ctx), ROOT);
@@ -556,6 +562,45 @@ async function stepStack(ctx: Ctx): Promise<StepResult> {
 			: "준비되지 않은 프로세스가 있다(logs/stack-*.log)",
 		commands,
 		lines,
+	};
+}
+
+// 로컬 proxy 는 `/api` 를 api 로 바로 보낸다 — BFF 는 web 포트로 직접 불러야 지난다.
+async function observeBff(publicOrigin: string): Promise<BffObservation> {
+	const api = `http://127.0.0.1:${PORTS.api}`;
+	const web = `http://127.0.0.1:${PORTS.web}`;
+	const get = (url: string) => fetch(url, { redirect: "manual" });
+	const logout = (origin: string) =>
+		fetch(`${web}/api/auth/logout`, {
+			method: "POST",
+			headers: { "content-type": "application/json", origin },
+			body: "{}",
+			redirect: "manual",
+		});
+	const paths = ["/api/me", "/api/auth/github"] as const;
+	const [me, login] = await Promise.all(
+		paths.map((path) => get(`${web}${path}`)),
+	);
+	const headerNames = await Promise.all(
+		paths.map(async (path, index) => ({
+			path,
+			api: [...(await get(`${api}${path}`)).headers.keys()],
+			web: [...((index === 0 ? me : login)?.headers.keys() ?? [])],
+		})),
+	);
+	return {
+		me: {
+			status: me?.status ?? 0,
+			contentType: me?.headers.get("content-type") ?? null,
+			setCookie: me?.headers.getSetCookie() ?? [],
+		},
+		login: {
+			status: login?.status ?? 0,
+			location: login?.headers.get("location") ?? null,
+		},
+		sameOriginLogout: (await logout(publicOrigin)).status,
+		otherOriginLogout: (await logout("http://evil.example")).status,
+		headerNames,
 	};
 }
 
@@ -616,12 +661,15 @@ async function stepLive(ctx: Ctx): Promise<StepResult> {
 	const logoutRow = judgeAnonymousLogout(logout.status);
 	lines.push(logoutRow.line);
 	if (logoutRow.failed) failed = true;
+	const bff = judgeBff(await observeBff(base));
+	lines.push(...bff.lines);
+	if (bff.failed) failed = true;
 	return {
 		id: "live",
 		status: failed ? "실패" : "통과",
 		summary: failed
 			? "live 판정 중 실패가 있다"
-			: "live-check·로그인 시작 302·로그아웃 관측",
+			: "live-check·로그인 시작 302·로그아웃·BFF 직접 호출 관측",
 		commands: [strip(live)],
 		lines,
 	};

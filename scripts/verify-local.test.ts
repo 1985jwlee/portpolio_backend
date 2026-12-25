@@ -23,6 +23,7 @@ import {
 	finalizeStep,
 	formatLogEntry,
 	judgeAnonymousLogout,
+	judgeBff,
 	mapLiveResults,
 	parseArgs,
 	queryLeftover,
@@ -506,6 +507,51 @@ describe("judgeAnonymousLogout — REVIEW-3(A18)", () => {
 		expect(judgeAnonymousLogout(200).failed).toBe(false);
 		for (const status of [401, 403, 500])
 			expect(judgeAnonymousLogout(status).failed).toBe(true);
+	});
+});
+
+describe("judgeBff — web 포트 직접 호출", () => {
+	const good = {
+		me: {
+			status: 200,
+			contentType: "application/json",
+			setCookie: ["sid=a; Path=/"],
+		},
+		login: { status: 302, location: "https://github.com/login" },
+		sameOriginLogout: 200,
+		otherOriginLogout: 403,
+		headerNames: [
+			{
+				path: "/api/me",
+				api: ["content-type", "x-trace-id", "date", "content-length"],
+				web: ["content-type", "x-trace-id", "vary"],
+			},
+		],
+	};
+
+	test("기대대로면 통과 — 연결별 헤더와 web 이 더한 헤더는 보지 않는다", () => {
+		expect(judgeBff(good).failed).toBe(false);
+	});
+
+	test("api 에만 있는 헤더가 있으면 이름을 대고 실패", () => {
+		const judged = judgeBff({
+			...good,
+			headerNames: [
+				{ path: "/api/me", api: ["x-trace-id"], web: ["content-type"] },
+			],
+		});
+		expect(judged.failed).toBe(true);
+		expect(judged.lines.join("\n")).toContain("빠짐 x-trace-id");
+	});
+
+	test.each([
+		{ me: { ...good.me, setCookie: [] } },
+		{ me: { ...good.me, contentType: "text/plain" } },
+		{ login: { status: 302, location: null } },
+		{ sameOriginLogout: 403 },
+		{ otherOriginLogout: 200 },
+	])("어긋난 관측 %o 은 실패", (change) => {
+		expect(judgeBff({ ...good, ...change }).failed).toBe(true);
 	});
 });
 

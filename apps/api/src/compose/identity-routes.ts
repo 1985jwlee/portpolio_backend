@@ -287,7 +287,9 @@ export function composeIdentity(input: {
 				body: (tx, ctx, body) => updateProfile.executeIn(tx, ctx, body),
 				encode: (me) => ({
 					status: 200,
-					body: { me: { ...me, writeLocked: false } },
+					body: {
+						me: { ...me, writeLocked: false },
+					} satisfies ProfileResponse,
 				}),
 			}),
 			chains: {
@@ -319,11 +321,28 @@ export function setCookieHeader(
 	return attributes.secure ? `${line}; Secure` : line;
 }
 
+/** 값을 반환하는 처리기가 헤더·상태를 싣는 자리 — Elysia `set` 중 필요한 부분. */
+type ResponseSink = {
+	status?: number | string;
+	headers: Record<string, string | number | string[]>;
+};
+
+// 값을 반환하면 Elysia 가 `content-type` 에 charset 을 붙인다 — 계약 값을 그대로 지키려면 명시해야 한다.
+function setJsonHeaders(set: ResponseSink): void {
+	set.headers["content-type"] = "application/json";
+	set.headers["cache-control"] = "no-store";
+}
+
+type ProfileResponse = {
+	readonly me: MeView & { readonly writeLocked: boolean };
+};
+
 // GET /api/me
 export async function handleGetMe(
 	ctx: RequestContext,
 	deps: IdentityRouteDeps,
-): Promise<Response> {
+	set: ResponseSink,
+): Promise<MeView & { writeLocked: boolean }> {
 	if (ctx.actor === undefined) {
 		// 가드가 `issue` 모드면 행위자가 항상 채워진다 — 비어 있으면 연결을 잘못한 프로그래머 오류다.
 		throw new Error("/api/me 에 행위자 없이 도달했다");
@@ -332,29 +351,20 @@ export async function handleGetMe(
 	if (!me.ok) {
 		throw me.error;
 	}
-	const headers = new Headers({
-		"Content-Type": "application/json",
-		"Cache-Control": "no-store",
-	});
+	setJsonHeaders(set);
 	if (ctx.setCookie !== undefined) {
 		// 토큰 원문은 직렬화하는 이 식에서만 꺼낸다.
-		headers.set(
-			"Set-Cookie",
-			setCookieHeader(
-				{
-					name: ctx.setCookie.name,
-					value: ctx.setCookie.value.reveal(),
-					maxAgeSeconds: ctx.setCookie.maxAgeSeconds,
-				},
-				deps.sessionCookie,
-			),
+		set.headers["set-cookie"] = setCookieHeader(
+			{
+				name: ctx.setCookie.name,
+				value: ctx.setCookie.value.reveal(),
+				maxAgeSeconds: ctx.setCookie.maxAgeSeconds,
+			},
+			deps.sessionCookie,
 		);
 	}
 	// 쓰기 잠금은 S3 가 `GetWriteLockState` 로 채울 때까지 거짓으로 고정한다(TD-10 10-9).
-	return new Response(JSON.stringify({ ...me.value, writeLocked: false }), {
-		status: 200,
-		headers,
-	});
+	return { ...me.value, writeLocked: false };
 }
 
 // 처리기 공통 — 체인에 넣을 빈 컨텍스트.
@@ -449,21 +459,19 @@ export async function handleGithubCallback(
 export async function handleLogout(
 	ctx: RequestContext,
 	deps: IdentityRouteDeps,
-): Promise<Response> {
+	set: ResponseSink,
+): Promise<Record<string, never>> {
 	const done = await deps.logout.execute(ctx.actor, { traceId: ctx.traceId });
 	if (!done.ok) {
 		throw done.error;
 	}
-	const headers = new Headers({
-		"Content-Type": "application/json",
-		"Cache-Control": "no-store",
-	});
+	setJsonHeaders(set);
 	// 세션 쿠키 이름의 줄은 이것 하나다 — 가드의 갱신 쿠키(ctx.setCookie)는 싣지 않는다.
-	headers.set(
-		"Set-Cookie",
-		setCookieHeader(done.value.clearCookie, deps.sessionCookie),
+	set.headers["set-cookie"] = setCookieHeader(
+		done.value.clearCookie,
+		deps.sessionCookie,
 	);
-	return new Response("{}", { status: 200, headers });
+	return {};
 }
 
 // 키를 재귀 정렬한 JSON — 같은 본문이면 키 순서와 무관하게 같은 문자열이다.
@@ -492,8 +500,9 @@ function profileRequestHash(body: ProfileBody): string {
 export async function handleUpdateProfile(
 	ctx: RequestContext,
 	deps: IdentityRouteDeps,
+	set: ResponseSink,
 	body: ProfileBody,
-): Promise<Response> {
+): Promise<ProfileResponse> {
 	// 체인이 required 세션과 Idempotency-Key 를 보장한다 — 비어 있으면 연결을 잘못한 프로그래머 오류다.
 	if (ctx.actor === undefined || ctx.idempotencyKey === undefined) {
 		throw new Error("/api/me/profile 에 행위자나 멱등 키 없이 도달했다");
@@ -507,31 +516,24 @@ export async function handleUpdateProfile(
 		throw outcome.error;
 	}
 	const { response, replayed } = outcome.value;
-	const headers = new Headers({
-		"Content-Type": "application/json",
-		"Cache-Control": "no-store",
-	});
+	setJsonHeaders(set);
 	if (replayed) {
-		headers.set("Idempotency-Replayed", "true");
+		set.headers["idempotency-replayed"] = "true";
 	}
 	if (ctx.setCookie !== undefined) {
 		// 이 경로는 다른 세션 쿠키를 내지 않으므로 가드의 갱신 쿠키가 유일한 줄이다.
-		headers.set(
-			"Set-Cookie",
-			setCookieHeader(
-				{
-					name: ctx.setCookie.name,
-					value: ctx.setCookie.value.reveal(),
-					maxAgeSeconds: ctx.setCookie.maxAgeSeconds,
-				},
-				deps.sessionCookie,
-			),
+		set.headers["set-cookie"] = setCookieHeader(
+			{
+				name: ctx.setCookie.name,
+				value: ctx.setCookie.value.reveal(),
+				maxAgeSeconds: ctx.setCookie.maxAgeSeconds,
+			},
+			deps.sessionCookie,
 		);
 	}
-	return new Response(JSON.stringify(response.body), {
-		status: response.status,
-		headers,
-	});
+	set.status = response.status;
+	// 저장소를 거치면 `Record<string, unknown>` 이 된다 — 모양은 위 `encode` 의 `satisfies` 가 묶는다.
+	return response.body as ProfileResponse;
 }
 
 /** 오류는 던진다 — AppError → HTTP 매핑은 createApiApp 의 onError 한 곳이 한다. */
@@ -541,7 +543,7 @@ export function createIdentityRoutes(
 ) {
 	return (
 		new Elysia()
-			.get("/api/me", async ({ request }) => {
+			.get("/api/me", async ({ request, set }) => {
 				const deps = getDeps();
 				const checked = await deps.sessionGuard.check({
 					request,
@@ -554,7 +556,7 @@ export function createIdentityRoutes(
 				if (!checked.ok) {
 					throw checked.error;
 				}
-				return handleGetMe(checked.value, deps);
+				return handleGetMe(checked.value, deps, set);
 			})
 			.get("/api/auth/github", async ({ request }) =>
 				handleBeginGithubLogin(
@@ -572,23 +574,23 @@ export function createIdentityRoutes(
 				return handleGithubCallback(ctx, deps);
 			})
 			// 핸들러가 body 를 참조하지 않아야 Elysia 가 본문을 파싱하지 않는다 — 빈 본문도 통과한다.
-			.post("/api/auth/logout", async ({ request }) => {
+			.post("/api/auth/logout", async ({ request, set }) => {
 				const deps = getDeps();
 				const ctx = await passChain(
 					deps.chains.logout,
 					bareContext(request, "/api/auth/logout", traceId()),
 				);
-				return handleLogout(ctx, deps);
+				return handleLogout(ctx, deps, set);
 			})
 			.put(
 				"/api/me/profile",
-				async ({ request, body }) => {
+				async ({ request, body, set }) => {
 					const deps = getDeps();
 					const ctx = await passChain(
 						deps.chains.profile,
 						bareContext(request, "/api/me/profile", traceId()),
 					);
-					return handleUpdateProfile(ctx, deps, body);
+					return handleUpdateProfile(ctx, deps, set, body);
 				},
 				// 스키마 위반은 onError 가 400 으로 바꾼다.
 				{ body: t.Object({ displayName: t.String() }) },

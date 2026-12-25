@@ -72,6 +72,9 @@ const EXPECTED_VIOLATING: readonly string[] = [
 	"B7-modules-up modules/mod-up/src/x.ts → apps/api/src/y.ts",
 	"B7-kernel packages/kernel/src/k.ts → fs",
 	"B8-web apps/web/src/x.tsx → packages/db/src/index.ts",
+	"B8-web-config apps/web/src/cfg.ts → packages/config/src/index.ts",
+	"B8-web-api apps/web/src/api.ts → apps/api/src/y.ts",
+	"B8-web-server apps/web/src/app/page.ts → apps/web/src/server/s.ts",
 	"B9-env modules/m3/src/usecase/env.ts:2",
 	// 문자열 규칙이 cruise 와 같은 확장자·점 디렉토리를 읽는지(열거 범위) — 하나라도 좁으면 그 줄이 빠져 빨강이 된다.
 	"B9-env modules/m3/src/usecase/env.mts:2",
