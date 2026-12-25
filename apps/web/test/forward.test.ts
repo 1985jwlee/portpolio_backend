@@ -154,9 +154,37 @@ describe("상류 실패", () => {
 			expect(log).toHaveBeenCalledTimes(1);
 			const line = String(log.mock.calls[0]?.[0]);
 			expect(line).toContain("/api/slow");
-			expect(line).toContain("req-9");
+			// 운영 로그 도구는 `level`·`msg` 가 있는 줄만 앱 로그로 읽는다(ADR-027 공통 필드).
+			const record = JSON.parse(line);
+			expect(record).toMatchObject({
+				level: "error",
+				app: "web",
+				msg: "bff upstream failed",
+				req_id: "req-9",
+			});
+			expect(new Date(record.ts).toISOString()).toBe(record.ts);
 			expect(line).not.toContain("oauth-code");
 			expect(line).not.toContain("secret");
+		} finally {
+			log.mockRestore();
+		}
+	});
+
+	test("오류의 문자열 code 만 `err.code` 로 싣고 message 는 싣지 않는다", async () => {
+		const log = spyOn(console, "error").mockImplementation(() => {});
+		try {
+			const failing = (async () => {
+				throw Object.assign(new Error("http://api/?code=oauth-code"), {
+					code: "ECONNREFUSED",
+				});
+			}) as unknown as typeof fetch;
+			await forwardToApi(new Request("http://web.example/api/x"), {
+				baseUrl,
+				fetch: failing,
+			});
+			const line = String(log.mock.calls[0]?.[0]);
+			expect(JSON.parse(line)["err.code"]).toBe("ECONNREFUSED");
+			expect(line).not.toContain("oauth-code");
 		} finally {
 			log.mockRestore();
 		}

@@ -81,12 +81,18 @@ export async function forwardToApi(
 		// 사용자가 먼저 끊었으면 받을 사람이 없다 — 실패로 남기지 않는다.
 		if (!request.signal.aborted) {
 			// 질의·쿠키·본문은 적지 않는다(콜백 질의에 OAuth `code` 가 있다).
+			// 필드 이름은 공통 로그 규약(ADR-027)을 따른다 — 다르면 운영 로그 도구가 줄을 버린다.
+			const code = (error as { code?: unknown } | null)?.code;
 			console.error(
 				JSON.stringify({
+					ts: new Date().toISOString(),
+					level: "error",
 					msg: "bff upstream failed",
+					app: "web",
 					path: pathname,
-					requestId: request.headers.get("x-request-id"),
+					req_id: request.headers.get("x-request-id") ?? undefined,
 					error: error instanceof Error ? error.name : typeof error,
+					"err.code": typeof code === "string" ? code : undefined,
 				}),
 			);
 		}

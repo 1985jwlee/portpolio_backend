@@ -75,6 +75,8 @@ const PROTECTED = [
 	"packages/",
 	"apps/web/src/lib/",
 	"apps/web/src/app/",
+	"apps/web/src/hooks/",
+	"apps/web/src/server/",
 	"apps/web/src/proxy.ts",
 	"apps/web/next.config.ts",
 	"apps/web/package.json",
