@@ -80,6 +80,7 @@ docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/co
   - 백업은 지우지 않고 쌓는다. 매일 백업·회전·외부 보관은 아직 없다(S8-4).
 - **`0001_display_name_length_check`(적용됨, 2026-12-24)**: 이것이 위에서 말한 두 번째 마이그레이션이다([TD-19](../domains/tech-debt.md) 19-1). 첫 백업의 복원을 확인한 뒤 운영에 적용했다(8-6절). 그래서 업데이트에서 마이그레이션 단계를 건너뛰던 예외는 끝났고, 업데이트마다 위 절차대로 `migrate-with-backup.sh` 를 돌린다. 되돌릴 이미지 `sha-08c2695` 도 이름을 20자로 막으므로 되돌려도 40자 제약에 걸리지 않는다. `0001` 은 `check:migration-additive` 가 생기기 전에 `main` 에 들어와 CI 가 판정하지 않았고, 앞의 근거는 두 이미지의 코드를 비교해 본 것이다.
 - **되돌리기(U9)**: `.env` 의 `PF_IMAGE_TAG` 를 직전 값으로 → 반입 파일도 직전 `<SHA>` 로 → `pfc up -d`(설정이 바뀌었으면 `pfc restart proxy`). 마이그레이션은 되돌리지 않는다.
+- **2026-12-25 변경의 배포 순서(PR 둘)**: ① Bun·`elysia`·`next` 업그레이드([TD-21](../domains/tech-debt.md))를 먼저 병합·배포한다. ② 그다음 BFF 전달자·Eden([TD-20](../domains/tech-debt.md) 20-1·20-2)을 올린다. ②에서는 nginx 설정을 바꾸지 않는다(`/api/*` 는 계속 api 직행). 상류 전환(20-3)은 BFF 가 든 web 이미지가 떠 있는 것을 확인한 뒤의 별도 일이다. **①보다 앞 태그로 되돌리면 고친 취약점이 다시 돌아온다** — 되돌렸으면 기록하고 곧 다시 올린다. 병합 뒤에는 병합 커밋의 `ci` 에서 `audit` 잡(`bun audit` 와 `check:advisories`) 결과를 확인한다.
 - **G3 실패 시**: ADR-022 — `Dockerfile.web` 실행 단계를 Node 22 로 바꾸는 PR 을 내고 새 이미지로 업데이트한다.
 - **Funnel 끄기**: `tailscale funnel --https=443 off`. 사이트 전체가 닫히고 대체 페이지는 아직 없다(TD-17 17-3).
 - **로그**: `pfc logs -f api web proxy`. nginx 접근 로그는 쿼리·IP 를 남기지 않는다. 컨테이너 로그는 `json-file` 20MB × 10개로 회전한다(compose 설정이라 데몬 설정과 무관). 일 단위 아카이브는 아직 없다(TD-17 17-2).
@@ -179,7 +180,7 @@ L4-2·L4-10 의 운영 직접 `live:check` 를 위 로컬 확인으로 바꿨다
 
 서버의 에러 로그를 개발 PC 로 가져와 GitHub 이슈로 올리는 수동 절차다(ANSWERS A6). 자동 수집·전송은 없다. **저장소가 공개라서 이슈 본문에 쿠키·토큰·숫자 ID·DB 주소가 실리면 안 된다** — 스크립트가 마스킹하고 마지막에 gitleaks 로 한 번 더 막지만 TD-18 18-2 가 열려 있다. 아직 한 번도 `--apply` 로 돌린 적이 없다.
 
-1. **로그 가져오기.** 서버 `~/pf` 에서 `pfc logs --no-color --since <시각> api worker proxy > ops.log` 처럼 파일로 받아 개발 PC 의 저장소 루트 `ops-logs/` 로 옮긴다(`scp`). `ops-logs/` 는 `.gitignore` 대상이다. 입력은 `pfc logs` 출력(`<서비스>-<n>  | ` 접두 + JSON 한 줄)이거나 접두 없는 JSON 줄이다. 후보는 앱 로그의 `error` 와 nginx 5xx 뿐이다.
+1. **로그 가져오기.** 서버 `~/pf` 에서 `pfc logs --no-color --since <시각> api worker web proxy > ops.log` 처럼 파일로 받아 개발 PC 의 저장소 루트 `ops-logs/` 로 옮긴다(`scp`). `ops-logs/` 는 `.gitignore` 대상이다. 입력은 `pfc logs` 출력(`<서비스>-<n>  | ` 접두 + JSON 한 줄)이거나 접두 없는 JSON 줄이다. 후보는 앱 로그의 `error` 와 nginx 5xx 뿐이다.
 2. **gitleaks 8.30.1 설치(사람).** CI(`.github/workflows/ci.yml:159-161`)와 **같은 릴리스** `8.30.1` 이어야 한다 — 스크립트가 버전이 다르면 `--apply` 를 거절한다(종료 코드 4). WSL 이면 CI 와 같은 linux_x64 자산을 받아 릴리스의 `gitleaks_8.30.1_checksums.txt` 로 체크섬을 검증한다(`ci.yml:161` 의 linux_x64 sha256 `551f6fc8…70eb`). Windows 면 같은 릴리스의 Windows 자산을 받아 같은 체크섬 파일로 검증한다. 스크립트는 PATH 의 `gitleaks` 를 먼저, 없으면 WSL(`wsl -d Ubuntu-26.04 -- gitleaks`)을 찾는다. 다른 실행 방법은 `--gitleaks "<명령>"` 으로 준다. **이 PC 에는 gitleaks 가 없어 이번 런은 설치하지 못했다 — 대기.**
 3. **dry-run 먼저.** `bun run ops-log:issues ops-logs/<파일>` — `--apply` 없이 돌리면 gh 에 쓰지 않고 이슈 후보를 `새 이슈`·`댓글 갱신`·`건너뜀`·`막힘` 으로만 보여 준다. gitleaks 가 없어도 돌지만 그 경우 마지막 방어선이 빠진 결과다.
 4. **라벨 만들기(사람, 한 번).** `gh label create ops-log`. 라벨이 없으면 `--apply` 가 종료 코드 3 으로 멈춘다. **이 PC 에서는 실제 gh 인증·라벨 생성을 하지 않았다 — 대기.**

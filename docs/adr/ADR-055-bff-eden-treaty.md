@@ -1,7 +1,7 @@
 # ADR-055: Next 를 전면 BFF 로 두고 api 호출에 Eden Treaty 를 쓴다
 - 상태: Accepted
 - 날짜: 2026-12-24
-- 구현: 2026-12-24 기준 미구현. 남은 일은 [TD-20](../domains/tech-debt.md)
+- 구현: 2026-12-25 에 ①②(api 값 반환·타입 내보내기, web 의 BFF 전달자·Eden 클라이언트)가 코드로 들어갔다(배포 전). ③ nginx 상류 전환은 남았다. 남은 일은 [TD-20](../domains/tech-debt.md)
 - 근거: 사용자 결정(2026-12-24) · [spikes/eden-bff-types](../../spikes/eden-bff-types/README.md) · [spikes/eden-bff-next](../../spikes/eden-bff-next/README.md)
 
 ## 맥락
@@ -49,7 +49,7 @@
 | 방향 | 옮기는 것 |
 |---|---|
 | 요청 | `cookie`, `origin`, `referer`, `content-type`, `idempotency-key`, `x-request-id`, 질의 문자열, 본문. 목록에 없는 헤더는 옮기지 않는다 |
-| 응답 | 상태, 본문, `set-cookie`(여러 줄 모두), `location`, `cache-control`, `retry-after`, `ratelimit-*`, `idempotency-replayed` |
+| 응답 | 상태, 본문, `set-cookie`(여러 줄 모두), `content-type`, `location`, `cache-control`, `retry-after`, `ratelimit-limit`·`ratelimit-remaining`·`ratelimit-reset`, `idempotency-replayed`, `x-trace-id` |
 
 지켜야 할 것:
 
@@ -58,7 +58,9 @@
 - 전달자는 `redirect: "manual"` 로 `302` 를 그대로 돌려준다. 로그인 시작은 지금처럼 `<a href>` 이동이다.
 - Eden 클라이언트는 둘 다 `parseDate: false` 로 만든다. 기본값은 ISO 문자열을 `Date` 로 바꿔 계약(문자열)과 타입이 어긋난다.
 - 전달자의 api 연결 실패는 잡아서 nginx 의 `@api_unavailable` 과 같은 `503 {"error":{"code":"unavailable",...}}` 를 낸다. 서버용 Eden 은 연결 실패를 `status: 503` 과 `Error` 인 `error.value` 로 준다.
-- BFF 의 api 호출 마감은 api 핸들러 제한(10초)보다 길고 nginx `proxy_read_timeout`(30초)보다 짧게 둔다.
+- BFF 의 api 호출 마감은 api 핸들러 제한(10초)보다 길고 nginx `proxy_read_timeout`(30초)보다 짧게 둔다. 구현은 15초이고, 마감 초과도 연결 실패와 같은 `503` 이다. 응답 본문을 읽는 중의 끊김·마감도 `503` 으로 접는다.
+- 사용자가 요청을 끊으면 전달자의 api 호출도 취소하고(`request.signal`) 실패 로그는 남기지 않는다. Next 런타임이 이 신호를 실제 연결 끊김에 잇는지는 확인하지 않았다.
+- 클라이언트 IP 는 옮기지 않는다(허용 목록에 `x-forwarded-for` 가 없다). IP 별 속도 제한은 nginx 가 한다.
 
 ### 서버 컴포넌트
 
@@ -126,6 +128,10 @@
 | 워크스페이스를 넘는 타입 가져오기 | `@pf/api` 의 `exports` 경로는 `tsc -b` 통과, 상대 경로는 `TS6307` | 같음(손으로 확인, 스크립트 없음) |
 
 확인하지 않은 것: 실제 `apps/api`·`apps/web`, 워크스페이스 타입을 읽는 `next build`, nginx 경유, `standalone` 출력, 컨테이너의 Bun 1.4.4, OAuth `302` 의 브라우저 왕복, 지연·번들 크기.
+
+### 구현 뒤 확인 (2026-12-25)
+
+Linux 컨테이너(Bun 1.5.0)에서 `tsc -b`·`arch`·`bun test`·통합 시험이 통과했고, web 이미지는 api 없이 `/api/me` 가 `503 unavailable` 이었다. `verify:local`(Windows + WSL docker)에서 BFF 를 직접 부른 `/api/me` 200, 로그인 시작 302, 같은 Origin 200, 다른 Origin 403, 헤더 이름 일치를 봤다. 위 "확인하지 않은 것" 가운데 실제 `apps/api`·`apps/web` 과 `next build` 는 여기서 확인됐다. nginx 경유, 실제 GitHub 로그인, 지연·메모리는 여전히 확인하지 않았다.
 
 ## 실서비스라면
 

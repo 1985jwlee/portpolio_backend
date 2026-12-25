@@ -111,7 +111,7 @@ flowchart TB
 ```
 
 - `@pf/web` 은 **`@pf/protocol` 만** 임포트한다(서버 코드가 번들에 섞이지 않게).
-  - [ADR-055](../adr/ADR-055-bff-eden-treaty.md)(2026-12-24, 미구현)이 이를 넓힌다: `@pf/api` 는 type-only, `@pf/config` 는 서버 전용 코드에서 허용한다. §5 의 B8 은 구현 때 함께 고친다.
+  - [ADR-055](../adr/ADR-055-bff-eden-treaty.md)(2026-12-25 구현)가 이를 넓혔다: `@pf/api` 는 type-only, `@pf/config` 는 `apps/web/src/server/` 와 시험에서만 허용한다. 규칙은 §5 의 B8.
 - 점선은 drizzle-kit 집계 전용 예외다.
 - `GB → EV` 는 `events` 공개 포트(outbox 기록)로만 연결된다(architecture.md §4 모듈 지도).
 - 다른 워크스페이스 패키지를 임포트하는 단위는 자기 `package.json` 의 `dependencies` 에 `"@pf/<이름>": "workspace:*"` 를 선언한다. 선언이 없으면 isolated 링커가 링크를 만들지 않아 `tsc`(TS2307)·`bun test`·`bun run arch`(`unresolvable`)가 실패한다 — 이것이 ADR-052 결정 5("적어 둔 의존만으로 타입검사")를 지켜 준다(TD-7 7-3).
@@ -181,7 +181,7 @@ tsconfig.json                 # 루트: files: [], references 로 위 전부 나
 | **B5** 순환 금지 | 모듈·패키지 단위 순환 | `GB → ID → GB` 같은 순환 |
 | **B6** 조립 위치 | `adapter/**` 임포트는 `apps/*/src/compose/**` 와 같은 모듈의 `adapter` 안에서만 | usecase 가 어댑터를 직접 앎 |
 | **B7** 패키지 방향 | `packages/*` ↛ `modules/*`·`apps/*` / `modules/*` ↛ `apps/*` / `kernel` 은 아무것도 임포트 안 함 | 상향 의존 |
-| **B8** 웹 격리 | `apps/web` 은 `@pf/protocol` 외 `@pf/*` 금지 | 서버 코드 번들 유입 |
+| **B8** 웹 격리 | 규칙 넷: ① `apps/web` 은 `modules`·`packages` 중 `protocol`·`config` 만 ② `config` 는 `src/server/`·`test/` 만 ③ `apps/api` 는 타입으로만 ④ `src/server/` 는 자신과 `src/app/api/` 만 가져온다 | 서버 코드 번들 유입 |
 | **B9** 환경 접근 | `process.env`·`Bun.env` 참조는 `packages/config` 에서만 | 설정 우회 (규칙은 `scripts/check-purity.ts` 의 AST 검사로 보강) |
 | **B11** 쓰기는 트랜잭션 | `.insert(`·`.update(`·`.delete(`·쓰기 `execute` 는 `UnitOfWork` 가 주는 `TxContext` 에서만. `ReadDb`/풀 핸들에는 쓰기 메서드가 없다. `check-purity` 가 `adapter/postgres` 밖 사용을 문자열로 검출 | 자동 커밋 쓰기 (ADR-025) |
 | **B13** 모듈 계약 패키지 (ADR-052) | 모듈 간·엔트리포인트 비조립 코드는 `@pf/<m>-contract`(이벤트 스키마·DTO·공개 포트·오류 코드)만 의존. 계약 패키지는 `@pf/kernel` 외 아무것도 임포트하지 않는다. 계약 변경은 `package.json` 버전 상승을 동반한다(골든 JSON 비교 CI) | 구현 임포트, 버전 없는 계약 변경 |
@@ -470,7 +470,7 @@ flowchart TD
 | `SEO_INDEXING` | `on`/`off` | `off` | 아니오 | 아니오 | 검색 색인 허용. 기본 `off`(`robots.txt` disallow + `noindex`), 공개 전환 시 `on` ([14](14-seo-and-error-pages.md)) |
 | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | base64 | — | 다중 인스턴스일 때만 | **예** | 단일 인스턴스에서는 생략 가능 (tech-stack.md §5) |
 
-**최소판 구현(2026-12-18)은 위 키를 읽지 않는다.** `apps/web` 소스에 `process.env`·`WEB_PORT`·`API_INTERNAL_URL`·`SEO_INDEXING` 참조가 없고(Grep), 같은 출처의 `/api/*` 는 nginx 가 api 로 보내므로 웹이 api 를 부르는 내부 주소를 쓰지 않는다. 포트는 컨테이너의 `PORT`·`HOSTNAME` 이 정한다. 위 표는 SSR·색인 기능이 들어올 때의 설계다.
+**지금 구현(2026-12-25)은 위 키 중 `API_INTERNAL_URL` 만 읽는다.** `apps/web/src/server/config.ts` 가 `@pf/config` 로 읽고(기본 `http://api:3001`, URL 이 아니면 던진다), BFF 전달자와 서버용 Eden 클라이언트가 쓴다. 처음 부를 때 읽는다(`next build` 가 라우트 모듈을 실행하기 때문). 운영의 `/api/*` 는 아직 nginx 가 api 로 바로 보낸다([TD-20](../domains/tech-debt.md) 20-3). `WEB_PORT`·`SEO_INDEXING` 은 읽지 않고 포트는 컨테이너의 `PORT`·`HOSTNAME` 이 정한다. 나머지는 SSR·색인 기능이 들어올 때의 설계다.
 
 **web `proxy.ts` matcher**: `/healthz`, `/readyz`, `/metrics`, `/api` 와 정적 자원은 반드시 제외한다. 예: `'/((?!api|healthz|readyz|metrics|_next|_vercel|.*\\..*).*)'`. 제외하지 않으면 로케일 협상이 이 경로를 `/en/healthz` 로 307 리다이렉트하고 따라간 결과가 404 가 된다(G3 실측: `/healthz`·`/api/time` 모두 재현).
 
