@@ -22,11 +22,21 @@ export type FailureKind = "transient" | "rejected";
 export type Exception = {
 	readonly id: string;
 	readonly reason: string;
+	/** 이 버전 이상에만 적용한다. 그보다 낮으면 막는다. */
+	readonly minVersion: string;
 	/** YYYY-MM-DD. 이 날까지 유효하다. */
 	readonly until: string;
 };
 
-export const IGNORED: readonly Exception[] = [];
+export const IGNORED: readonly Exception[] = [
+	{
+		id: "GHSA-gpj5-g38j-94v9",
+		// 둘째 항목 `<= 1.0.0-beta.19` 는 하한이 없어 숫자로는 0.45 줄까지 덮는다.
+		reason: "drizzle-orm 0.45 줄은 0.45.2 에서 고쳤다(첫째 항목)",
+		minVersion: "0.45.2",
+		until: "2027-03-31",
+	},
+];
 
 export const TARGETS: Readonly<
 	Record<
@@ -88,16 +98,33 @@ function compareVersions(a: Version, b: Version): number {
 	return a.pre.localeCompare(b.pre, "en", { numeric: true });
 }
 
-/** `16.3.?` 는 다음 minor, `10.x` 는 그 major 전체다. */
+/** `16.3.?` 는 다음 minor, `16.3.x` 는 16.3 줄, `10.x` 는 그 major 전체다. */
 function toComparators(op: Operator, text: string): Comparator[] {
-	const [major = "0", minor = "0"] = text.split(".");
 	if (text.endsWith(".x")) {
-		return [
-			{ op: ">=", version: parseVersion(major) },
-			{ op: "<", version: parseVersion(`${Number(major) + 1}`) },
-		];
+		const parts = text.slice(0, -2).split(".").map(Number);
+		const first = parseVersion(parts.join("."));
+		const last = parts.length - 1;
+		const next = parseVersion(
+			parts.with(last, (parts[last] ?? 0) + 1).join("."),
+		);
+		switch (op) {
+			case ">=":
+				return [{ op, version: first }];
+			case ">":
+				return [{ op: ">=", version: next }];
+			case "<":
+				return [{ op, version: first }];
+			case "<=":
+				return [{ op: "<", version: next }];
+			case "=":
+				return [
+					{ op: ">=", version: first },
+					{ op: "<", version: next },
+				];
+		}
 	}
 	if (text.endsWith(".?")) {
+		const [major = "0", minor = "0"] = text.split(".");
 		return [{ op, version: parseVersion(`${major}.${Number(minor) + 1}.0`) }];
 	}
 	return [{ op, version: parseVersion(text) }];
@@ -172,10 +199,17 @@ function satisfies(version: Version, { op, version: bound }: Comparator) {
 
 /** 고쳐진 버전 칸에서 버전을 뽑는다. `<`·`≤` 뒤의 것은 고쳐진 버전이 아니다. */
 function patchVersions(text: string | null): Version[] {
-	return [...(text ?? "").matchAll(TOKEN)]
-		.filter((token) => !isUpper(OPERATORS[token[1] ?? ""] ?? "="))
-		.flatMap((token) => toComparators(">=", token[2] ?? ""))
-		.map((comparator) => comparator.version);
+	return (
+		[...(text ?? "").matchAll(TOKEN)]
+			.filter((token) => !isUpper(OPERATORS[token[1] ?? ""] ?? "="))
+			// `10.x` 에서 고쳤다고만 적었으면 그 줄을 다 지난 버전부터 고친 것으로 본다.
+			.flatMap((token) => toComparators(">", token[2] ?? ""))
+			.map((comparator) => comparator.version)
+	);
+}
+
+function isSameLine(a: Version, b: Version): boolean {
+	return a.core[0] === b.core[0] && a.core[1] === b.core[1];
 }
 
 /**
@@ -184,9 +218,7 @@ function patchVersions(text: string | null): Version[] {
  */
 function fixesOnLine(text: string | null, version: Version): Version[] {
 	const exact = (text ?? "").replace(/\d+(\.\d+)*\.[x?]/g, "");
-	return patchVersions(exact).filter(
-		({ core }) => core[0] === version.core[0] && core[1] === version.core[1],
-	);
+	return patchVersions(exact).filter((fix) => isSameLine(fix, version));
 }
 
 function judgeRange(
@@ -199,7 +231,7 @@ function judgeRange(
 	const intervals = parseRange(range);
 	if (intervals === undefined) return "undetermined";
 
-	// 이 항목이 같은 줄의 고침을 현재보다 뒤로 적었으면 다른 항목의 고침으로 가리지 않는다.
+	// 범위에 드는 버전은 아래 두 경우처럼 고쳐진 것이 확실할 때만 뺀다. 애매하면 막는다.
 	const fixedLater = ownFixes.some((fix) => compareVersions(fix, version) > 0);
 
 	let verdict: Verdict = "not_affected";
@@ -213,18 +245,20 @@ function judgeRange(
 			continue;
 		}
 
-		// 같은 줄에서 이미 고쳤다. 그 고침보다 뒤에서 시작하는 범위는 남긴다.
-		if (!fixedLater && lineFixes.some(startedBy)) continue;
-
-		// 상한 없는 범위의 보정: 적힌 고친 버전이 모두 현재 이하면 해당하지 않는다.
-		const unbounded = !interval.some((c) => isUpper(c.op) || c.op === "=");
-		if (
-			unbounded &&
+		const uppers = interval.filter((c) => isUpper(c.op) || c.op === "=");
+		// 1) 이 항목이 현재 줄에서 고쳤다고 적었고, 상한이 그 줄을 직접 가리키지 않는다.
+		//    고침보다 뒤에서 시작하는 범위는 남긴다.
+		const fixedOnLine =
+			!fixedLater &&
+			ownFixes.some(startedBy) &&
+			!uppers.some((c) => isSameLine(c.version, version));
+		// 2) 상한 없는 범위이고 이 항목이 적은 고친 버전이 모두 현재 이하다.
+		const fixedBefore =
+			uppers.length === 0 &&
 			patched.length > 0 &&
-			patched.every((p) => compareVersions(p, version) <= 0)
-		) {
-			continue;
-		}
+			patched.every((p) => compareVersions(p, version) <= 0);
+		if (fixedOnLine || fixedBefore) continue;
+
 		if (lowers.length <= 1) return "affected";
 		verdict = "undetermined";
 	}
@@ -261,8 +295,14 @@ export function isIgnored(
 	exceptions: readonly Exception[],
 	id: string,
 	today: string,
+	version: string,
 ): boolean {
-	return exceptions.some((e) => e.id === id && today <= e.until);
+	return exceptions.some(
+		(e) =>
+			e.id === id &&
+			today <= e.until &&
+			compareVersions(parseVersion(version), parseVersion(e.minVersion)) >= 0,
+	);
 }
 
 // ── 직접 의존 ───────────────────────────────────────────────
@@ -457,12 +497,14 @@ export async function runCheck(input: CheckInput): Promise<number> {
 			const verdict = judgeAdvisory(advisory, target.packages, version);
 			if (verdict === "not_affected") continue;
 			const line = `ADVISORY-${verdict} ${name}@${version} ${advisory.ghsa_id} (${advisory.severity})`;
-			if (isIgnored(exceptions, advisory.ghsa_id, today)) {
+			if (isIgnored(exceptions, advisory.ghsa_id, today, version)) {
 				log(`${line} — 예외로 뺐다`);
 				continue;
 			}
-			const expired = exceptions.some((e) => e.id === advisory.ghsa_id);
-			log(expired ? `${line} — 예외 만료` : line);
+			const exception = exceptions.find((e) => e.id === advisory.ghsa_id);
+			if (exception === undefined) log(line);
+			else if (today > exception.until) log(`${line} — 예외 만료`);
+			else log(`${line} — 예외는 ${exception.minVersion} 이상에만 적용`);
 			if (isBlocking(advisory.severity)) blocked += 1;
 		}
 	}

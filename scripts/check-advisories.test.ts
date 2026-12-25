@@ -57,7 +57,12 @@ describe("저장소의 고정 버전", () => {
 		"%s 는 high 이상 권고에 해당하지 않는다",
 		async (name) => {
 			const version = (await directDependencies(ROOT)).get(name) ?? "";
-			expect(await blocking(name, version)).toEqual([]);
+			// 만료는 아래 "예외" 시험과 실제 검사가 본다.
+			const found = await blocking(name, version);
+			const left = found.filter(
+				(id) => !IGNORED.some((e) => isIgnored([e], id, e.until, version)),
+			);
+			expect(left).toEqual([]);
 		},
 	);
 
@@ -76,7 +81,8 @@ describe("판정", () => {
 		["bun", "1.4.4", 1],
 		["bun", "1.5.0", 0],
 		["drizzle-orm", "0.45.1", 1],
-		["drizzle-orm", "0.45.4", 0],
+		// 하한 없는 항목 때문에 걸린다. 통과는 IGNORED 의 예외가 맡는다.
+		["drizzle-orm", "0.45.4", 1],
 	])("%s %s 의 high 이상은 %i건이다", async (name, version, count) => {
 		expect(await blocking(name, version)).toHaveLength(count);
 	});
@@ -97,6 +103,16 @@ describe("판정", () => {
 		[">=15, >=16", "16.0.9", "16.0.0", "undetermined"],
 		[">=15, >=16", "16.0.9", "14.0.0", "not_affected"],
 		["all versions", null, "1.0.0", "undetermined"],
+		// `.x` 는 적은 자리와 연산자대로 읽는다.
+		["16.3.x", null, "16.3.9", "affected"],
+		["16.3.x", null, "16.4.0", "not_affected"],
+		["<10.x", null, "9.9.9", "affected"],
+		["<10.x", null, "10.5.0", "not_affected"],
+		["<=10.x", null, "10.5.0", "affected"],
+		[">=10.x", null, "12.0.0", "affected"],
+		[">10.x", null, "10.9.9", "not_affected"],
+		[">10.x", null, "11.0.0", "affected"],
+		[">= 9.0.0", "10.x", "10.5.0", "affected"],
 	] as const)("%s (고침 %p) %s → %s", (range, patched, version, verdict) => {
 		expect(judgeAdvisory(advisory(range, patched), ["elysia"], version)).toBe(
 			verdict,
@@ -125,9 +141,29 @@ describe("판정", () => {
 			"affected",
 		],
 		["10.x", "10.x", ">= 11.0.0", "11.0.2", "11.0.1", "affected"],
-		["< 1.4.3", "1.4.3", ">= 1.0.0", null, "1.4.5", "not_affected"],
+		["< 1.4.3", "1.4.3", ">= 1.0.0", null, "1.4.5", "affected"],
+		["<= 1.4.2", "1.4.3", "< 1.4.7", null, "1.4.5", "affected"],
+		["< 1.4.3", "1.4.3", ">= 1.0.0 <= 1.4.6", "1.5.0", "1.4.5", "affected"],
+		["< 1.4.3", "1.4.3", ">= 1.0.0 <= 1.4.6", "1.4.3", "1.4.5", "affected"],
 		["<= 1.4.2", "1.4.3", "< 1.4.7", "1.4.7", "1.4.5", "affected"],
-		["< 1.4.3", "1.4.3", "< 2.0.0", "2.0.0", "1.4.5", "not_affected"],
+		["< 1.4.3", "1.4.3", "< 2.0.0", "2.0.0", "1.4.5", "affected"],
+		// 사전 배포판 상한이어도 다른 항목의 고침으로 빼지 않는다(drizzle-orm 의 실제 권고).
+		[
+			"<= 0.45.1",
+			"0.45.2",
+			"<= 1.0.0-beta.19",
+			"1.0.0-beta.20",
+			"0.45.4",
+			"affected",
+		],
+		[
+			"<= 0.45.1",
+			"0.45.2",
+			"<= 1.0.0-beta.19",
+			"1.0.0-beta.20",
+			"0.44.0",
+			"affected",
+		],
 	] as const)(
 		"두 항목 %s(고침 %p) · %s(고침 %p) %s → %s",
 		(rangeA, patchedA, rangeB, patchedB, version, verdict) => {
@@ -149,7 +185,12 @@ describe("판정", () => {
 
 describe("예외", () => {
 	const exceptions: Exception[] = [
-		{ id: "GHSA-test", reason: "시험", until: "2026-06-15" },
+		{
+			id: "GHSA-test",
+			reason: "시험",
+			minVersion: "1.0.0",
+			until: "2026-06-15",
+		},
 	];
 
 	test.each([
@@ -157,13 +198,38 @@ describe("예외", () => {
 		["2026-06-15", true],
 		["2026-06-16", false],
 	])("%s 에 유효한가 → %p", (today, expected) => {
-		expect(isIgnored(exceptions, "GHSA-test", today)).toBe(expected);
+		expect(isIgnored(exceptions, "GHSA-test", today, "1.0.0")).toBe(expected);
 	});
 
 	test("등록한 예외의 기한은 날짜 모양이다", () => {
 		for (const exception of IGNORED) {
 			expect(exception.until).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 		}
+	});
+
+	test.each([
+		["2027-03-31", 0],
+		["2027-04-01", 1],
+	])("drizzle-orm 예외는 %s 에 %i 로 끝난다", async (today, expected) => {
+		const code = await run(respond(await fixture("drizzle-orm")), {
+			dependencies: new Map([["drizzle-orm", "0.45.4"]]),
+			exceptions: IGNORED,
+			today,
+		});
+		expect(code).toBe(expected);
+	});
+
+	test.each([
+		["0.45.1", 1],
+		["0.45.2", 0],
+		["0.45.4", 0],
+	])("drizzle-orm %s 은 만료 전에 %i 로 끝난다", async (version, expected) => {
+		const code = await run(respond(await fixture("drizzle-orm")), {
+			dependencies: new Map([["drizzle-orm", version]]),
+			exceptions: IGNORED,
+			today: "2026-12-25",
+		});
+		expect(code).toBe(expected);
 	});
 
 	test("기한이 지난 예외는 가리지 않고 만료를 알린다", async () => {
