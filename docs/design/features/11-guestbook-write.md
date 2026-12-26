@@ -6,6 +6,8 @@
 
 > **읽는 법.** §1~§5 는 모든 명령이 공유하는 구조(아키텍처·도메인 모델·표준 9단계·읽기-내-쓰기), §6 이후는 기능별 절이다.
 > 조회·프로젝션은 [F12](12-guestbook-read.md), 디스패처·inbox 는 [F13](13-events-pipeline.md) 이 다룬다. 이 문서의 명령은 **쓰기 모델과 outbox 까지만** 건드린다.
+>
+> **구현 현황(S3).** `PostEntry`(GB-01)·`SetWriteLock`(GB-10)·`GetWriteLockState` 만 구현했다. 수정·삭제·반응·신고·숨김은 아직 없다. 구현이 이 문서와 다른 점은 다음과 같다. 익명 글의 이름은 요청 값이 없으면 `/api/me` 가 보여 주는 이름이고, 로그인 사용자는 프로필 이름을 쓴다. 멱등 지문은 `POST /api/entries` 와 정규화한 본문의 SHA-256 이다. 본문과 이름의 짝 깨진 서로게이트는 거절한다. 전달 코드(outbox·inbox·디스패처)는 `modules/events` 한 벌이다. 속도 제한은 세션 규칙 `write.entry` 와 사이트 전체 규칙 `write.entry.site`(분당 30건·시간당 200건)이며 세션이 없는 POST 는 401 이다.
 
 ---
 
@@ -92,7 +94,7 @@ flowchart TB
 | 순서 | 행 갱신/잠금(4~6) **이후에** outbox 추가(7). 같은 집합체의 이벤트 `seq` 순서가 커밋 순서와 일치하도록 한다(§3.5) |
 | 시간·식별자 | `Clock`·`IdGenerator` 포트만 사용. 한 명령 안의 모든 시각은 **한 번 읽은 `now`** 를 공유한다 |
 | 오류 | 던지지 않고 `Result.err(AppError)`. 예상 밖 예외는 `PermanentError` 로 감싸 500 |
-| `traceId` | 가드가 요청마다 만든 `ctx.traceId`. 응답 본문과 `X-Trace-Id`, outbox, `trace_step` 이 같은 값 |
+| `traceId` | 요청의 `ctx.traceId`. 요청 헤더 `X-Trace-Id` 가 uuid 모양이면 그 값을 그대로 쓰고, 아니면 새로 만든다. 응답 본문과 `X-Trace-Id`, outbox, `trace_step` 이 같은 값 |
 | `ownerKey` | `ctx.actor.actorKey` **그대로**(`session:<id>` / `user:<id>`, 05). 비공개 흐름 열람 권한. 공개 변환에서 제거 |
 
 ### 2.2 템플릿 클래스
@@ -1793,7 +1795,7 @@ flowchart TD
 | `changed_at` | timestamptz | |
 | `version` | int | NOT NULL, 기본 1. 변경 횟수 카운터(진단용, 조건에 쓰지 않음) |
 
-초기 행은 마이그레이션이 `INSERT` 한다(`locked=false`). 변경 이력 표는 두지 않고 **감사 로그 `audit.write_lock`** 으로 남긴다(`trace_id`, `locked`, `admin_user_id`, 이전/이후 `version`). 이력 테이블이 필요한지는 미확인.
+초기 행은 마이그레이션이 넣지 않는다. 첫 설정 명령이 `version=0` 행을 만든 뒤(`ON CONFLICT DO NOTHING`) 행을 잠그고 버전을 올린다. 행이 없으면 "잠기지 않음"으로 읽는다. 변경 이력 표는 두지 않고 **감사 로그 `audit.write_lock`** 으로 남긴다(`trace_id`, `locked`, `admin_user_id`, 이전/이후 `version`). 이력 테이블이 필요한지는 미확인.
 
 | 접근 테이블 | 동작 |
 |---|---|

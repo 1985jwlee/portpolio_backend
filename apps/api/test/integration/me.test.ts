@@ -31,6 +31,9 @@ const IDENTITY_MIGRATIONS = fileURLToPath(
 const EVENTS_MIGRATIONS = fileURLToPath(
 	new URL("../../../../modules/events/migrations", import.meta.url),
 );
+const GUESTBOOK_MIGRATIONS = fileURLToPath(
+	new URL("../../../../modules/guestbook/migrations", import.meta.url),
+);
 const ROLES_JSON = new URL(
 	"../../../../packages/db/roles.json",
 	import.meta.url,
@@ -50,6 +53,7 @@ beforeAll(async () => {
 		modules: [
 			{ name: "events", folder: EVENTS_MIGRATIONS },
 			{ name: "identity", folder: IDENTITY_MIGRATIONS },
+			{ name: "guestbook", folder: GUESTBOOK_MIGRATIONS },
 		],
 		roles,
 	});

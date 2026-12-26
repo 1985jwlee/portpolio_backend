@@ -22,6 +22,7 @@ import { isUuid } from "@pf/protocol";
 import { EXIT_USAGE } from "../cli/exit-codes.ts";
 import type { CliCommand } from "../cli/run-cli.ts";
 import { workerSchema } from "../config.ts";
+import { runWriteLockCommand, WRITE_LOCK_USAGE } from "./write-lock.ts";
 
 const EXIT_OK = 0;
 const EXIT_FAILED = 1;
@@ -198,11 +199,15 @@ async function revokeWithDatabase(
 export function createAdminCommand(): CliCommand {
 	return {
 		name: "admin",
-		summary: "운영자 명령 (revoke-sessions)",
+		summary: "운영자 명령 (revoke-sessions, write-lock)",
 		run: async (args, write, writeError) => {
 			const [action, ...rest] = args;
+			if (action === "write-lock") {
+				return runWriteLockCommand(rest, write, writeError);
+			}
 			if (action !== "revoke-sessions") {
 				writeError(USAGE);
+				writeError(WRITE_LOCK_USAGE);
 				return EXIT_USAGE;
 			}
 			// 인자 오류는 설정을 읽기 전에 끝낸다.

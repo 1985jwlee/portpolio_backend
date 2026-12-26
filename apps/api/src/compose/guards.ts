@@ -260,6 +260,8 @@ export class SessionGuard implements RequestGuard {
 export type RateLimitRule = {
 	readonly name: string;
 	readonly windows: readonly [RateRule, ...RateRule[]];
+	/** `actor`(기본)는 행위자마다, `site` 는 모두가 한 버킷을 나눠 쓴다. */
+	readonly scope?: "actor" | "site";
 };
 
 /** 거절한 `RateLimitedError.details` 에 싣는 보고서 — `onError` 가 헤더로 바꾼다. */
@@ -286,9 +288,16 @@ export class RateLimitGuard implements RequestGuard {
 	readonly #limiter: RateLimiter;
 	readonly #rule: RateLimitRule | undefined;
 
-	constructor(limiter: RateLimiter, rule: RateLimitRule | undefined) {
+	readonly #onBlocked: (() => void) | undefined;
+
+	constructor(
+		limiter: RateLimiter,
+		rule: RateLimitRule | undefined,
+		onBlocked?: () => void,
+	) {
 		this.#limiter = limiter;
 		this.#rule = rule;
+		this.#onBlocked = onBlocked;
 	}
 
 	async check(ctx: RequestContext): Promise<Result<RequestContext, AppError>> {
@@ -296,16 +305,13 @@ export class RateLimitGuard implements RequestGuard {
 		if (rule === undefined) {
 			return Result.ok(ctx);
 		}
-		// 행위자는 세션 가드가 채운다 — 없으면 체인 조립 오류다(쓰기 경로는 required 세션 뒤에 둔다).
-		if (ctx.actor === undefined) {
-			throw new Error("rate-limit 가드는 세션 가드 뒤에서만 쓴다");
-		}
-		const key = `${rule.name}:${ctx.actor.actorKey.value}`;
+		const key = `${rule.name}:${subjectOf(rule, ctx)}`;
 		// limiter 장애는 어댑터가 허용으로 처리한다(ADR-024) — 여기서 예외를 잡지 않는다.
 		const decision = await this.#limiter.hit(key, ...rule.windows);
 		if (decision.allowed) {
 			return Result.ok(ctx);
 		}
+		this.#onBlocked?.();
 		const report: RateLimitReport = {
 			retryAfterSeconds: Math.ceil(decision.retryAfterMs / 1000),
 			limit: decision.limit,
@@ -319,6 +325,17 @@ export class RateLimitGuard implements RequestGuard {
 			}),
 		);
 	}
+}
+
+// 키의 뒷부분 — 행위자는 세션 가드가 채운다. 없으면 체인 조립 오류다(쓰기 경로는 required 세션 뒤에 둔다).
+function subjectOf(rule: RateLimitRule, ctx: RequestContext): string {
+	if (rule.scope === "site") {
+		return "site";
+	}
+	if (ctx.actor === undefined) {
+		throw new Error("rate-limit 가드는 세션 가드 뒤에서만 쓴다");
+	}
+	return ctx.actor.actorKey.value;
 }
 
 export class SchemaGuard implements RequestGuard {

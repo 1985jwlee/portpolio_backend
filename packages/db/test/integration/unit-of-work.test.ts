@@ -126,6 +126,26 @@ describe("PostgresUnitOfWork.run", () => {
 		TIMEOUT_MS,
 	);
 
+	// 저장소의 `guarded` 는 일시 장애를 TransientError 로 던진다 — 영구 실패로 다시 분류하면 503 이 500 이 된다.
+	test(
+		"콜백이 TransientError 를 던짐 → 롤백되고 같은 오류를 그대로 Err 로 낸다",
+		async () => {
+			const thrown = new TransientError({ details: { sqlstate: "57014" } });
+			const result = await uow.run(async (tx) => {
+				await tx.db
+					.insert(alphaItem)
+					.values({ id: 4, entryId: 4, actorId: "a" });
+				throw thrown;
+			});
+			expect(result.ok).toBe(false);
+			if (!result.ok) {
+				expect(result.error).toBe(thrown);
+			}
+			expect(await itemIds()).toEqual([1]);
+		},
+		TIMEOUT_MS,
+	);
+
 	test(
 		"중첩 run → 안쪽 fn 은 불리지 않고 PermanentError, 바깥은 영향받지 않는다",
 		async () => {

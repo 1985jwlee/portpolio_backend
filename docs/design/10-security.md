@@ -281,6 +281,18 @@ sequenceDiagram
 | `pf_backup_ro` | `backup`(cron)과 pull-deploy 의 마이그레이션 직전 덤프 | `database_url_backup` | `pg_read_all_data` 멤버(전 표 `SELECT`). 쓰기·DDL 없음. 제외 목록(`infra/backup/tables.json`)은 덤프 인자로 거르고 권한으로는 막지 않는다 |
 | `pf_admin` | `postgres` 컨테이너 초기화(`POSTGRES_USER`)만 | `postgres_admin_password`(postgres 컨테이너만 마운트) | 슈퍼유저. 최초 기동 시 init SQL 이 위 역할을 만들고 이후 앱·스크립트는 쓰지 않는다. 사고 조사용 읽기 접속(13 §S8-1 의 `pf_readonly`)은 `pf_backup_ro` 와 같은 권한의 별도 역할로 두고 어느 서비스에도 마운트하지 않는다 |
 
+- **방명록 S3 가 더한 표의 실제 권한**(`roles.json`):
+
+| 표 | `pf_api_rw` | `pf_worker_rw` |
+|---|---|---|
+| `events.outbox_event` | SELECT, INSERT | SELECT, UPDATE |
+| `events.trace_step` | INSERT | INSERT |
+| `guestbook.entry` | INSERT | 없음 |
+| `guestbook.request_key` | SELECT, INSERT, UPDATE | 없음 |
+| `guestbook.write_lock` | SELECT | SELECT, INSERT, UPDATE |
+| `guestbook.inbox_message` | 없음 | SELECT, INSERT, UPDATE |
+| `guestbook_read.entry_view` | SELECT | SELECT, INSERT |
+
 - **마이그레이션 실행 주체는 `pf_migrator` 뿐이다.** 앱 런타임 역할은 표를 소유하지 않아 `ALTER`/`DROP`/`RENAME` 이 불가능하다. 읽기 모델 재구성의 이름 교체(`RENAME`, F12 §9)는 소유권이 필요해서 상주 `worker` 가 아니라 **`worker rebuild` 일회성 실행(migrator 접속 문자열)** 이 한다.
 - **GRANT 의 정본은 `packages/db/roles.json`**(표 → 역할별 권한)이다. `db:migrate` 가 마이그레이션 끝에 이 파일로 `GRANT`/`REVOKE` 를 멱등 적용하고(`ALTER DEFAULT PRIVILEGES` 로 새 표는 기본 무권한), CI 가 **모든 Drizzle 표가 이 파일에 분류돼 있는지** 검사한다(`infra/backup/tables.json` 과 같은 방식 — `bun run check:roles`, 잡 id `roles`). `PUBLIC` 의 스키마·표 권한은 `REVOKE` 한다(확장이 관리하는 스키마는 `roles.json` 에 없으면 건드리지 않는다).
 - **시퀀스·함수는 `roles.json` 의 선택 키 `sequences`·`functions` 에 적은 것만 부여한다**(모양은 `tables` 와 같은 `"<스키마>.<이름>": { 역할: 권한[] }`, 시퀀스 권한 `USAGE`·`SELECT`·`UPDATE`, 함수 권한 `EXECUTE` — 함수는 인자 목록 없이 이름으로 가리킨다). 적용은 스키마마다 표·시퀀스·루틴 권한을 모두 회수한 뒤 부여한다. 함수 `EXECUTE` 는 Postgres 가 `PUBLIC` 에 기본으로 주므로 **스키마 지정 없는 전역** `ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC` 으로 끈다(스키마 단위 기본 권한은 전역 기본값에 더해질 뿐이라 `PUBLIC` 의 것을 회수하지 못한다).
@@ -325,6 +337,7 @@ sequenceDiagram
 | 계층 | 키 | 막는 것 | 주소 저장 |
 |---|---|---|---|
 | nginx `limit_req`/`limit_conn` | 접속 주소(메모리 전용 zone) | 단일 출처 폭주, 세션 발급 남용(`/api/me`), 로그인 남용(`/api/auth/`), 소켓 재접속 폭주 | **안 함**(메모리, ADR-023) |
+| 앱 `RateLimitGuard`(사이트 전체 규칙 `write.entry.site`) | 모든 세션 합산(분당 30건·시간당 200건) | 새 세션을 계속 만들어 도배. 한 사람이 몫을 다 쓰면 다른 방문자도 429 를 받는다. api 를 다시 띄우면 상태가 처음부터 시작한다 | 해당 없음 |
 | 앱 `RateLimitGuard` | 행위자 키(세션/사용자) | 계정(세션)당 도배, 반응 연타, 신고 남용, 관리자 계정 탈취 시 폭주 | 해당 없음 |
 | WS | 연결·메시지 | 메시지 폭주(`4429`), 탭 폭증(`4409`), 전체 상한 | 해당 없음 |
 

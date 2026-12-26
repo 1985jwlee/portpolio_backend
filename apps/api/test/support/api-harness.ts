@@ -14,6 +14,16 @@ export class ApiHarness extends DbHarness {
 	/** 센티널로 쓰는 로그 줄 모음 — 시험이 출력에 무엇이 실렸는지 본다. */
 	readonly logLines: string[] = [];
 	#root: ApiRoot | undefined;
+	readonly #prepare: ((harness: ApiHarness) => Promise<void>) | undefined;
+
+	/** `prepare` 는 시험 DB 를 만든 뒤 앱이 처음 연결하기 전에 돈다 — 연결 역할처럼 새 연결에만 먹는 설정을 건다. */
+	constructor(
+		adminUrl: string,
+		prepare?: (harness: ApiHarness) => Promise<void>,
+	) {
+		super(adminUrl);
+		this.#prepare = prepare;
+	}
 
 	/** setup() 뒤에만 있다. */
 	get root(): ApiRoot {
@@ -25,6 +35,7 @@ export class ApiHarness extends DbHarness {
 
 	override async setup(): Promise<void> {
 		await super.setup();
+		await this.#prepare?.(this);
 		const config: ApiConfig = {
 			APP_ENV: "test",
 			LOG_LEVEL: "debug",

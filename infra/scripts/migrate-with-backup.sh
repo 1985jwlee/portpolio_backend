@@ -49,7 +49,7 @@ trap 'rm -f "$target.part"' EXIT
 
 # pipefail 이 없으면 덤프가 실패해도 age 가 정상처럼 보이는 파일을 남기고 0 으로 끝난다.
 # request_key 는 24시간 뒤 버리는 멱등 키라 구조만 담는다(F17 §12.1).
-"${compose[@]}" exec -T postgres pg_dump -U postgres -d pf -Fc --exclude-table-data=identity.request_key < /dev/null \
+"${compose[@]}" exec -T postgres pg_dump -U postgres -d pf -Fc --exclude-table-data=identity.request_key --exclude-table-data=guestbook.request_key < /dev/null \
 	| age -r "$recipient" > "$target.part" || fail "백업에 실패했다"
 mv "$target.part" "$target"
 (cd "$backup_root/pre-migrate" && sha256sum "${target##*/}" > "${target##*/}.sha256")

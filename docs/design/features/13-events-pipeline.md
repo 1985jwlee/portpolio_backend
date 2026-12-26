@@ -5,6 +5,8 @@
 근거 ADR: [005](../../adr/ADR-005-outbox-idempotent-consumer.md)(outbox) · [006](../../adr/ADR-006-event-delivery-layer.md)(전달 계층) · [020](../../adr/ADR-020-inbox.md)(inbox) · [021](../../adr/ADR-021-concurrency-control.md)(선점·임대·펜싱) · [023](../../adr/ADR-023-operational-policies.md)(수치) · [024](../../adr/ADR-024-redis-seam.md)(포트 이음새).
 
 > 값 표기: **ADR-023** 은 확정 수치, **제안** 은 이 문서가 처음 정한 초기값(설정으로 두고 측정 후 조정)이다.
+>
+> **구현 현황(S3).** outbox 디스패처(advisory 락 단일 활성, 1초 폴링)·inbox 수신과 처리·임대 회수·재시도와 `dead` 까지 구현했다. `LISTEN`/`NOTIFY` 와 디바운스는 없다. 시작하지 못하고 반납한 행은 시도 횟수를 되돌린다. 시각은 SQL `now()` 가 아니라 `tx.now` 를 바인딩한다. 전달 코드는 `modules/events` 한 벌이다. `dead` 재투입(`dead-requeue`)은 아직 없다.
 
 ## 0. 읽는 법
 

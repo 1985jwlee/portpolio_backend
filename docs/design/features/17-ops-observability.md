@@ -591,6 +591,7 @@ flowchart TD
 
 - **api 의 readyz 는 worker 에 의존하지 않는다.** worker 가 죽어도 글은 저장되므로 api 는 트래픽을 받아야 한다(architecture §10 장애 모드).
 - `LagCheck` 는 알림용 정보일 뿐 readiness 를 끄지 않는다(적체 때문에 api 를 빼면 쓰기가 막혀 악순환).
+- **worker 구현 현황(S3)**: `/healthz` 의 확인은 `db`(치명), `jobs`(치명), `backlog`(치명), `dead`(비치명)다. `jobs` 는 작업이 `max(3 × 주기, LEASE_SECONDS)` 넘게 성공적으로 끝나지 않으면 실패다(던지고 끝난 실행은 세지 않는다). `backlog` 는 가장 오래된 미처리 메시지가 `max(180, 재시도 대기 상한의 합 + MAX_ATTEMPTS × HANDLER_TIMEOUT_SECONDS + 53)` 초(기본 260초)를 넘으면 실패다. 재시도 대기 상한은 `min(RETRY_CAP_SECONDS, RETRY_BASE_SECONDS × RETRY_FACTOR^(n−1))` 이고 `n = 1 … MAX_ATTEMPTS − 1` 이다. `dead` 는 되살리는 명령이 아직 없어 503 으로 두지 않는다(`apps/worker/src/compose/root.ts`, `pipeline-health.ts`).
 
 ### 5.2 구성·클래스
 
@@ -691,7 +692,7 @@ flowchart TD
 | `route` | 선택 | 매칭된 라우트 템플릿(예: `/api/entries/:id`). 매칭 실패는 `unmatched` 하나다. **실제 경로는 싣지 않는다**(ADR-027) |
 | `status` | 선택 | HTTP 상태 |
 | `duration_ms` | 선택 | 처리 시간 |
-| `err.code` | 선택 | `AppError.code` |
+| `err.code` | 선택 | `AppError.code`. 예외: 임대 회수로 `dead` 가 된 `event dead` 로그는 `lease_expired` 를 싣고(`reap-leases.ts`), 쓰기 잠금 상태를 읽지 못한 오류가 `AppError` 가 아니면 `unknown` 을 싣는다 |
 | `err.kind` | 선택 | `domain` `infra` `unexpected` |
 | `err.stack` | 선택 | **`unexpected` 에서만**, 운영 로그에서 길이 제한 |
 | `conn_id` | 선택 | WS 연결 id(세션과 무관한 임의 값) |
@@ -1389,6 +1390,7 @@ flowchart TD
 | `realtime` 스키마(inbox·change_log) | 휘발 |
 | **`request_key`**(멱등 키 표) — 구조만 덤프 | 24시간 휘발. `request_hash` 가 요청 지문이라 저엔트로피 입력(마스킹 원문·짧은 상담 문장)의 역산 표적이 되고, 복원해도 쓸모가 없다(HMAC 비밀 키는 덤프에 없다 — database-schema §4-2 `request_key`). 센티널 시험에 '덤프 안에 센티널 문자열의 SHA-256 이 존재하지 않음'을 둔다 |
 
+- **지금의 마이그레이션 직전 백업(`infra/scripts/migrate-with-backup.sh`)** 은 `identity.request_key` 와 `guestbook.request_key` 의 내용만 뺀다. 아래 `tables.json`·`backup.sh` 는 S8-4 설계다.
 - 제외 목록의 정본은 `infra/backup/tables.json` 이다. 모든 Drizzle 스키마 테이블이 `include` 또는 `exclude(이유)` 로 **분류돼 있지 않으면 CI 가 실패한다**(`config check` 잡의 검사, 09 §2). 새 테이블을 추가한 PR 은 분류를 함께 적어야 하므로 백업 누락이 조용히 생기지 않는다.
 - `backup.sh` 는 이 파일에서 `pg_dump` 인자(`--exclude-table-data=…`, `--exclude-schema=realtime`)를 만든다.
 
@@ -1725,7 +1727,7 @@ flowchart TD
 
 1. **감지**: 대시보드(api 패널의 429·요청률), 신고 큐 급증.
 2. **1차 대응(이미 자동)**: nginx `limit_req`, 앱 세션 속도 제한.
-3. **잠금**: 관리자 화면 또는 API `POST /api/admin/write-lock {locked:true, reason}`. 관리자 로그인이 불가하면 호스트에서 `docker compose exec worker bun apps/worker/src/cli/main.ts admin write-lock on --reason "<사유>"`(DB 단일 행 갱신, F16 §11 정본). `bun run worker` 는 `.env.dev` 를 읽는 개발용 래퍼라 운영 컨테이너에서는 쓰지 않는다. `write-lock` 명령은 아직 등록되지 않았다(S6-4).
+3. **잠금**: 관리자 화면 또는 API `POST /api/admin/write-lock {locked:true, reason}`. 관리자 로그인이 불가하면 호스트에서 `docker compose exec worker bun apps/worker/src/cli/main.ts admin write-lock on --reason "<사유>"`(DB 단일 행 갱신, F16 §11 정본). `bun run worker` 는 `.env.dev` 를 읽는 개발용 래퍼라 운영 컨테이너에서는 쓰지 않는다. `write-lock` 명령은 S3 에서 등록했다(`--reason` 은 선택, 200자 이하). 관리자 화면·API 는 아직 없다(S6-4).
 4. **확인**: 쓰기 요청이 `write_locked` 로 응답, `pf_write_locked_total` 증가, 읽기 정상.
 5. **정리**: 신고 큐에서 스팸 글 숨김(GB-07). 일괄 숨김이 필요하면 관리 CLI(후속).
 6. **해제**: 같은 경로로 `locked:false`. 쓰기 정상화 확인.

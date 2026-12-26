@@ -14,6 +14,8 @@ export { DbPoolComponent } from "./lifecycle/db-pool-component.ts";
 export { EXIT_CODES } from "./lifecycle/exit-codes.ts";
 export type { HttpServerOptions } from "./lifecycle/http-server-component.ts";
 export { HttpServerComponent } from "./lifecycle/http-server-component.ts";
+export type { JobLoopOptions } from "./lifecycle/job-loop-component.ts";
+export { JobLoopComponent } from "./lifecycle/job-loop-component.ts";
 export { runRoot } from "./lifecycle/run-root.ts";
 export type { ShutdownOptions } from "./lifecycle/shutdown-coordinator.ts";
 export { ShutdownCoordinator } from "./lifecycle/shutdown-coordinator.ts";

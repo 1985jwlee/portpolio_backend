@@ -1,5 +1,5 @@
 // 시험용 UnitOfWork — in-memory 저장소와 짝을 이룬다. 실제 PostgresUnitOfWork 의 오류 계약 둘만 흉내 낸다:
-// fn 이 돌려준 Err 는 그대로 돌려주고, fn 이 던진 것은 PermanentError({ cause }) 로 감싼다(unit-of-work.ts 의 catch).
+// fn 이 돌려준 Err 는 그대로 돌려주고, fn 이 던진 TransientError 는 그대로, 그 밖의 것은 PermanentError({ cause }) 로 감싼다(unit-of-work.ts 의 catch).
 // 중첩 금지·롤백·연결 오류 분류·재시도는 흉내 내지 않는다 — in-memory 에는 tx 가 없고 시험이 그 성질을 쓰지 않는다.
 import type { TxContext, UnitOfWork } from "@pf/db";
 import {
@@ -8,7 +8,7 @@ import {
 	type Instant,
 	PermanentError,
 	Result,
-	type TransientError,
+	TransientError,
 } from "@pf/kernel";
 
 /** 어떤 속성에 닿아도 던지는 db 대역 — in-memory 저장소는 tx 를 쓰지 않으므로, 쓰면 즉시 드러난다. */
@@ -49,6 +49,9 @@ export class FakeUnitOfWork implements UnitOfWork {
 		try {
 			return await fn(fakeTx(this.#clock.now()));
 		} catch (error) {
+			if (error instanceof TransientError) {
+				return Result.err(error);
+			}
 			return Result.err(
 				new PermanentError({
 					message: "트랜잭션 중 예기치 않은 오류가 났다",

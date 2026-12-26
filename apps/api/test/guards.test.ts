@@ -314,6 +314,24 @@ describe("RateLimitGuard", () => {
 		expect((await guardA.check(first)).ok).toBe(false);
 		expect(new Set(limiter.keys).size).toBe(3);
 	});
+
+	test("R6 site 규칙은 행위자가 달라도 한 버킷이고 거절할 때만 onBlocked 를 부른다", async () => {
+		const { limiter, rig } = makeEnv();
+		const site: RateLimitRule = {
+			name: "s",
+			scope: "site",
+			windows: [{ capacity: 1, refillPerSecond: 0.001 }],
+		};
+		let blocked = 0;
+		const guard = new RateLimitGuard(limiter, site, () => {
+			blocked += 1;
+		});
+		await checkOk(guard, await withActor(rig));
+		expect(blocked).toBe(0);
+		expect((await guard.check(await withActor(rig))).ok).toBe(false);
+		expect(blocked).toBe(1);
+		expect(limiter.keys).toEqual(["s:site", "s:site"]);
+	});
 });
 
 describe("GuardChain", () => {

@@ -7,9 +7,19 @@ async function typeContract(api: ApiClient) {
 	const profile = (await api.me.profile.put({ displayName: "a" })).data;
 	const fields: [string | undefined, boolean | undefined, string | undefined] =
 		[me?.displayName, me?.writeLocked, profile?.me.displayName];
+	const page = (await api.entries.get({ query: { limit: 10 } })).data;
+	const written = (await api.entries.post({ body: "a", displayName: "bb" }))
+		.data;
+	const entries: [
+		string | null | undefined,
+		string | undefined,
+		string | undefined,
+	] = [page?.nextCursor, written?.entry.id, me?.writeLockReason];
+	// @ts-expect-error 값이 `Response` 가 아니므로 `headers` 가 없다.
+	written?.headers;
 	// @ts-expect-error 값이 `Response` 가 아니므로 `headers` 가 없다.
 	me?.headers;
-	return fields;
+	return [fields, entries];
 }
 
 test("api 의 응답 타입이 클라이언트까지 온다", () => {

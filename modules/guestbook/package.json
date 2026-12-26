@@ -1,0 +1,22 @@
+{
+	"name": "@pf/guestbook",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./adapter/postgres/entry-repository": "./src/adapter/postgres/entry-repository.ts",
+		"./adapter/postgres/idempotency-store": "./src/adapter/postgres/idempotency-store.ts",
+		"./adapter/postgres/write-lock-repository": "./src/adapter/postgres/write-lock-repository.ts",
+		"./adapter/postgres/entry-view-repository": "./src/adapter/postgres/entry-view-repository.ts"
+	},
+	"dependencies": {
+		"@pf/db": "workspace:*",
+		"@pf/events-contract": "workspace:*",
+		"@pf/kernel": "workspace:*",
+		"@pf/protocol": "workspace:*",
+		"drizzle-orm": "0.45.4"
+	},
+	"devDependencies": {
+		"@pf/testkit": "workspace:*"
+	}
+}

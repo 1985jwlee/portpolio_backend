@@ -22,6 +22,14 @@ export function envelopeOf(n: number): EventEnvelope {
 		id: `00000000-0000-7000-8000-${String(n).padStart(12, "0")}`,
 		occurredAt: new Date("2026-01-01T00:00:00.000Z"),
 		payload: { n },
+		seq: n,
+		aggregate: {
+			type: "test",
+			id: `00000000-0000-7000-8000-${String(n).padStart(12, "0")}`,
+			version: 1,
+		},
+		traceId: "00000000-0000-7000-8000-000000000000",
+		ownerKey: null,
 	};
 }
 

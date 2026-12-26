@@ -12,6 +12,8 @@
 		"@pf/config": "workspace:*",
 		"@pf/db": "workspace:*",
 		"@pf/events": "workspace:*",
+		"@pf/events-contract": "workspace:*",
+		"@pf/guestbook": "workspace:*",
 		"@pf/identity": "workspace:*",
 		"@pf/infra": "workspace:*",
 		"@pf/kernel": "workspace:*",
