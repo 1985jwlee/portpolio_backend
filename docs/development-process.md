@@ -39,3 +39,5 @@ flowchart TD
 | 사람이 결정한 것과 AI 권장을 수용한 것 | [결정 목록](design/phases/00-platform-evolution.md) §16 |
 | 결정의 근거와 기각한 대안 | [ADR 색인](adr/README.md) |
 | 수치의 증거 규칙(스크립트·원시 결과 없는 수치는 참고값) | [ADR-050](adr/ADR-050-evidence-rule.md) |
+
+AI 에이전트와 스킬 자체는 별도 비공개 저장소에서 관리한다. 이 저장소에서 확인할 수 있는 것은 그 결과물인 설계 문서, 결정 기록, 시험, 커밋이다.
