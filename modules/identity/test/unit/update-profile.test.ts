@@ -79,6 +79,7 @@ describe("UpdateProfile.executeIn", () => {
 		["a".repeat(21), "length"],
 		[" 앞공백", "edge_space"],
 		["a\nb", "control"],
+		["ab\u202Ecd", "invisible"],
 	] as const)(
 		"규칙에 안 맞는 이름 %p 는 invalid_display_name(%s)이고 원문을 싣지 않는다",
 		async (raw, rule) => {

@@ -28,7 +28,7 @@ import { SessionPolicy } from "../../src/service/session-policy";
 import { captureAppError } from "../../src/usecase/capture-app-error";
 import { IssueAnonymousSession } from "../../src/usecase/command/issue-anonymous-session";
 import { TouchSession } from "../../src/usecase/command/touch-session";
-import { DAY_MS, HOUR_MS, sessionOf, T0 } from "../support/builders";
+import { DAY_MS, HOUR_MS, sessionOf, T0, userOf } from "../support/builders";
 import { sessionStoreContract } from "../support/session-store-contract";
 import { adminUrl, dumpSchema, ensureManagedRoles } from "./support";
 
@@ -198,6 +198,25 @@ describe("세션 발급·갱신", () => {
 	);
 
 	// S2-2 만료된 쿠키 → 새 익명 세션은 apps/api/test/integration/me.test.ts I3 과 가드 스위트가 가드한다.
+});
+
+describe("저장된 이름 읽기", () => {
+	test(
+		"보이지 않는 문자 규칙에 걸리는 저장된 이름도 세션 조회가 그대로 돌려준다",
+		async () => {
+			await resetTables();
+			const user = userOf();
+			await admin`insert into identity.user_account (id, github_id, login, display_name, created_at, last_login_at) values (${user.id.value}, ${user.githubId.value}, ${user.login}, ${"ab\u202Ecd"}, ${user.createdAt}, ${user.lastLoginAt})`;
+			const seeded = sessionOf({ userId: user.id });
+			const added = await addInTx(seeded);
+			if (!added.ok) {
+				throw added.error;
+			}
+			const found = await repository.findWithUserByTokenHash(seeded.tokenHash);
+			expect(found?.user?.displayName.value).toBe("ab\u202Ecd");
+		},
+		TEST_TIMEOUT_MS,
+	);
 });
 
 describe("동시 갱신", () => {

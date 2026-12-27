@@ -1148,7 +1148,7 @@ sequenceDiagram
         I-->>B: 저장된 응답 재생
     else 신규
         I->>U: executeIn(tx, actor, { displayName })
-        U->>U: DisplayName.create (NFC · 2~20자 · 제어문자 거부)
+        U->>U: DisplayName.create (NFC · 2~20자 · 제어·보이지 않는 문자 거부)
         alt 형식 오류
             U-->>B: 400 InvalidDisplayName
         else 정상
@@ -1166,7 +1166,7 @@ flowchart TD
     B -- "아니오" --> X1["401 login_required"]
     B -- "예" --> C{"Idempotency-Key 재생?"}
     C -- "예" --> R["저장된 응답"]
-    C -- "아니오" --> D{"displayName 유효?<br/>NFC · 2~20자 · 제어문자 없음 · 연속 공백 없음"}
+    C -- "아니오" --> D{"displayName 유효?<br/>NFC · 2~20자 · 제어·보이지 않는 문자 없음 · 앞뒤·연속 공백 없음"}
     D -- "아니오" --> X2["400 invalid_display_name"]
     D -- "예" --> E["UPDATE display_name"]
     E --> F["200 MeView"]
@@ -1181,7 +1181,7 @@ flowchart TD
 | 이름 규칙 위반 | `InvalidDisplayNameError` | 400 | `invalid_display_name` |
 | 속도 제한 | `RateLimitedError` | 429 | `rate_limited` |
 
-`invalid_display_name` 응답의 `details.rule` 은 어긴 규칙 하나다(`control`·`edge_space`·`repeated_space`·`length`). 속도 제한은 행위자별 `write.profile`(6건/분, 연속 3건)이고 세션 가드 뒤, 스키마 검사 앞에서 센다. 검증에 실패한 요청과 같은 키 재전송도 한도를 쓴다.
+`invalid_display_name` 응답의 `details.rule` 은 어긴 규칙 하나다(`control`·`invisible`·`edge_space`·`repeated_space`·`length`). 저장된 이름은 `DisplayName.fromStored` 로 되살린다. `invisible` 규칙이 생기기 전에 저장한 이름도 계속 읽힌다. 속도 제한은 행위자별 `write.profile`(6건/분, 연속 3건)이고 세션 가드 뒤, 스키마 검사 앞에서 센다. 검증에 실패한 요청과 같은 키 재전송도 한도를 쓴다.
 
 지표: `identity_profile_update_total{result}`. 시험: 단위 L2(이름 규칙 경계 1/2/20/21자, NFC 결합 문자, 제어문자), 통합 L3(같은 키 재요청이 같은 응답, 이미 쓴 글 이름 불변), 계약(요청·응답 스키마).
 

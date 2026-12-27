@@ -95,3 +95,72 @@ describe("DisplayName.create — 문자 규칙", () => {
 		expect(r.error.message).not.toContain("비밀");
 	});
 });
+
+describe("DisplayName.create — 방향 제어·보이지 않는 문자", () => {
+	// 코드포인트는 `\u` 표기로 적어 눈에 보이게 한다.
+	test.each([
+		["한글", "홍길동"],
+		["옛한글 자모", "\u1112\u119E\u11AB글"],
+		["한자", "漢字"],
+		["히브리 글자", "\u05D0\u05D1"],
+		["아랍 글자", "\u0645\u062D"],
+		["가족 이모지", "a\u{1F468}\u200D\u{1F469}\u200D\u{1F467}"],
+		["무지개 깃발", "a\u{1F3F3}\uFE0F\u200D\u{1F308}"],
+		["해적 깃발", "a\u{1F3F4}\u200D\u2620\uFE0F"],
+		["피부색", "a\u{1F44D}\u{1F3FD}"],
+		["국기", "a\u{1F1F0}\u{1F1F7}"],
+		[
+			"지역 깃발(태그 문자)",
+			"a\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
+		],
+		["하트", "a\u2764\uFE0F"],
+		["키캡", "a1\uFE0F\u20E3"],
+		["아랍 글자 사이 ZWNJ", "\u0645\u06CC\u200C\u062E"],
+		["인도계 비라마 뒤 ZWJ", "\u0915\u094D\u200D\u0937"],
+		["한자 이체자 선택자", "\u845B\u{E0100}城"],
+	])("%s 은 받는다", (_name, input) => {
+		expect(DisplayName.create(input).ok).toBe(true);
+	});
+
+	test.each([
+		["U+202A", "ab\u202Acd"],
+		["U+202E", "ab\u202Ecd"],
+		["U+2066", "ab\u2066cd"],
+		["U+2069", "ab\u2069cd"],
+		["U+200E", "ab\u200Ecd"],
+		["U+200F", "ab\u200Fcd"],
+		["U+061C", "ab\u061Ccd"],
+		["폭 없는 공백", "ab\u200Bcd"],
+		["단어 결합자", "ab\u2060cd"],
+		["BOM", "\uFEFFabcd"],
+		["소프트 하이픈", "ab\u00ADcd"],
+		["라틴 사이 ZWNJ", "ab\u200Ccd"],
+		["한글 사이 ZWJ", "가\u200D나"],
+		["묶이지 않는 이모지 사이 ZWJ", "\u{1F600}\u200D\u{1F600}"],
+		["한글 채움 U+3164", "ab\u3164"],
+		["한글 채움 U+115F", "ab\u115F"],
+		["한글 채움 U+1160", "ab\u1160"],
+		["한글 채움 U+FFA0", "ab\uFFA0"],
+		["점자 공백", "ab\u2800"],
+		["줄 구분자", "ab\u2028cd"],
+		["문단 구분자", "ab\u2029cd"],
+		["깨진 서로게이트", "ab\uD800"],
+		["한자 아닌 글자의 이체자 선택자", "ab\u{E0100}"],
+	])("%s → invisible", (_name, input) => {
+		expect(ruleOf(input)).toBe("invisible");
+	});
+});
+
+describe("DisplayName.fromStored", () => {
+	test("방향 제어 문자가 든 저장된 이름을 그대로 받는다", () => {
+		const stored = DisplayName.fromStored("ab\u202Ecd");
+		expect(stored.ok && stored.value.value).toBe("ab\u202Ecd");
+	});
+
+	test.each([
+		["길이", "a"],
+		["제어 문자", "ab\ncd"],
+	])("%s 위반은 여전히 거절한다", (_name, input) => {
+		expect(DisplayName.fromStored(input).ok).toBe(false);
+	});
+});

@@ -24,6 +24,7 @@ export class OAuthStateExpiredError extends ValidationError {
 export type DisplayNameRule =
 	| "type"
 	| "control"
+	| "invisible"
 	| "edge_space"
 	| "repeated_space"
 	| "length";

@@ -1191,6 +1191,7 @@ describe("PUT /api/me/profile 이름 규칙 오류", () => {
 	// 공개 목록에 규칙이 늘면 이 표가 컴파일되지 않는다.
 	const invalidNames: Record<(typeof DISPLAY_NAME_RULES)[number], string> = {
 		control: "a\u0001b",
+		invisible: "ab\u202Ecd",
 		edge_space: " 앞공백",
 		repeated_space: "두  칸",
 		length: "a",
