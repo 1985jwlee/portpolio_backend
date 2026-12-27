@@ -5,7 +5,7 @@
 
 ## 1. 개요
 
-portpolio_backend — 포트폴리오 백엔드 저장소. 상세는 `README.md`.
+portpolio_backend — 포트폴리오 백엔드 저장소. 소개는 `README.md`, 단계별 진행 상태와 로드맵은 `docs/roadmap.md`, 사람과 AI 의 역할은 `docs/development-process.md`, 문서 색인은 `docs/README.md`.
 도메인 지식은 `docs/domains/` 에 두고 여기에는 포인터만 둔다(문서를 만들면 아래 표에 한 줄 추가).
 
 | 디렉토리 | 무엇을 하나 | 도메인 문서 |
