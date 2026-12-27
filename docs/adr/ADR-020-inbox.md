@@ -1,7 +1,7 @@
 # ADR-020: Inbox(받은 메시지를 먼저 저장하고, 선점해서 한 번만 처리한다)
 - 상태: Accepted
 - 날짜: 2026-11-03
-- 구현: 2026-12-22 기준 아직 구현하지 않았다. `inbox_message` 표, `ReceiveMessage`, 처리 워커(`MessageRunner`)는 S3-4에서 만든다. 전달 쪽 접점인 `PostgresEventTransport`(S1-8)는 있고, 그 통합 시험은 시험 전용 inbox 표를 쓴다(DV-020, TD-9).
+- 구현: 2026-12-28 기준 구현했고 운영에 배포했다. 첫 inbox 는 `guestbook.inbox_message` 이고, 수신은 `ReceiveMessage`, 처리는 `RunInbox`(`modules/events/src/usecase/event/`)가 worker 에서 한다. `dead` 를 되살리는 명령은 아직 없다([TD-23](../domains/tech-debt.md) 23-2).
 - 근거: 사용자 지시("outbox 및 inbox 필수") / ADR-005 개정 / 명세 FR-031 / 테이블은 [database-schema.md](../domains/database-schema.md)
 
 ## 맥락
@@ -121,3 +121,4 @@ ADR-005, ADR-006(ADR-031로 대체), ADR-018, ADR-019, ADR-021, ADR-023, ADR-031
 
 ## 개정 이력
 - 2026-12-22: 구현 현황을 적었다. 테이블에 database-schema.md §4-5의 봉투 메타 컬럼을 더하고 키를 PK (`consumer`, `message_id`)로 맞췄다. 수신 트랜잭션(T3)과 발행완료 트랜잭션(T4)이 다르다는 것을 적었다(F13 §3.1).
+- 2026-12-28: 구현 현황을 고쳤다. S3 에서 inbox 표와 수신·처리를 만들어 운영에 배포했다.

@@ -8,9 +8,9 @@
 ## 읽는 법
 
 - `상태`는 결정의 상태다(Proposed, Accepted, Superseded). 구현 여부와는 따로 본다.
-- `구현`은 2026-12-22 기준으로 그 결정이 코드나 운영에 얼마나 들어갔는지다. 자세한 내용은 각 ADR 머리의 `- 구현:` 줄에 있다.
+- `구현`은 2026-12-22 기준(ADR-005·020·021은 2026-12-28 기준)으로 그 결정이 코드나 운영에 얼마나 들어갔는지다. 자세한 내용은 각 ADR 머리의 `- 구현:` 줄에 있다.
 - 결정이 바뀐 경위와 날짜는 각 ADR 끝의 `개정 이력`에 모았다.
-- 2026-12-22 현재 진행 상황: S0 스파이크, S1 기반 골격, S2 identity(S2-1~S2-5)가 끝났고, 로그인·로그아웃만 되는 최소 사이트를 2026-12-19부터 공개 주소에서 운영한다. 방명록(S3) 이후와 Phase 1~6은 설계만 있다.
+- 2026-12-28 현재 진행 상황: S0 스파이크, S1 기반 골격, S2 identity, 방명록(S3 서버와 S5-3 화면)이 끝나 공개 주소에서 운영한다. 실시간(S4) 이후의 나머지와 Phase 1~6은 설계만 있다. 단계별 상태는 [로드맵](../roadmap.md)에 있다.
 
 ## 인덱스 (최신이 위)
 
@@ -50,8 +50,8 @@
 | 2026-11-04 | [ADR-024](ADR-024-redis-seam.md) | M1에서는 Redis를 빼고 포트 뒤에 도입 이음새만 둔다. 도입 기준과 장애 시 동작 | Accepted | 이음새만(S1-8) |
 | 2026-11-04 | [ADR-023](ADR-023-operational-policies.md) | 운영 정책 선제 확정. 임대·백오프, 길이 상한, IP 미저장, 보관, 그림자 재구성, 2단계 폴백, 알림, 백업 | Accepted | 일부 |
 | 2026-11-04 | [ADR-022](ADR-022-tech-stack-definition.md) | 전체 기술 스택 확정과 구현 초기 관문 G2~G14(G1은 Funnel로 바꾸며 폐기) | Accepted | 일부(S1·S2·최소 사이트) |
-| 2026-11-03 | [ADR-021](ADR-021-concurrency-control.md) | 동시성. 처리 전 `processing` 선점(CAS), 임대, 토큰, 낙관적 버전 | Accepted | 일부(S1·S2) |
-| 2026-11-03 | [ADR-020](ADR-020-inbox.md) | Inbox. 받은 메시지를 먼저 저장하고 선점해서 한 번만 처리한다 | Accepted | 미구현(S3) |
+| 2026-11-03 | [ADR-021](ADR-021-concurrency-control.md) | 동시성. 처리 전 `processing` 선점(CAS), 임대, 토큰, 낙관적 버전 | Accepted | 일부(S1~S3) |
+| 2026-11-03 | [ADR-020](ADR-020-inbox.md) | Inbox. 받은 메시지를 먼저 저장하고 선점해서 한 번만 처리한다 | Accepted | 운영 적용 |
 | 2026-11-03 | [ADR-019](ADR-019-layered-architecture.md) | 모듈 내부 구조는 domain, service, usecase(usecase → service → domain) | Accepted | 대부분 구현(`usecase/event/`는 S3-4) |
 | 2026-11-03 | [ADR-018](ADR-018-cqrs.md) | CQRS. 명령/조회 모델 분리, 읽기 모델은 프로젝션 테이블 | Accepted | 일부(검사만, 읽기 모델은 S3) |
 | 2026-11-03 | [ADR-017](ADR-017-database-conventions.md) | DB 규약. 모듈별 쓰기/읽기 스키마, 스키마 간 FK 없음, inbox·선점 컬럼·version | Accepted | 일부(S1·S2) |
@@ -66,7 +66,7 @@
 | 2026-11-03 | [ADR-008](ADR-008-visitor-identity-and-abuse.md) | 익명 세션과 GitHub 로그인, 사후 신고·숨김, 7일 보관 | Accepted | 일부(S2 신원) |
 | 2026-11-03 | [ADR-007](ADR-007-observability.md) | 관측은 Prometheus와 Grafana 읽기 전용 임베드 | Accepted | 미구현(S7) |
 | 2026-11-03 | [ADR-006](ADR-006-event-delivery-layer.md) | 이벤트 전달 계층을 Postgres 폴링에서 Redis Streams 또는 Kafka로 | Superseded by ADR-031 | 대체됨 |
-| 2026-11-03 | [ADR-005](ADR-005-outbox-idempotent-consumer.md) | Outbox. 쓰기와 이벤트는 한 트랜잭션, 수신 쪽은 inbox | Accepted | 미구현(S3) |
+| 2026-11-03 | [ADR-005](ADR-005-outbox-idempotent-consumer.md) | Outbox. 쓰기와 이벤트는 한 트랜잭션, 수신 쪽은 inbox | Accepted | 운영 적용 |
 | 2026-11-03 | [ADR-004](ADR-004-tech-stack.md) | Bun+Elysia, Next.js+R3F, WebSocket 단일, 공유 타입 | Accepted | 일부 |
 | 2026-11-03 | [ADR-003](ADR-003-free-hosting.md) | 완전 무료 호스팅. 집 PC 단일 호스트(Oracle 미추진), Tailscale Funnel 노출(도메인 미구입), 정적 폴백과 수동 전환 대체 페이지 | Accepted | 일부(Funnel 운영, 폴백 없음) |
 | 2026-11-03 | [ADR-002](ADR-002-runtime-compose-live-k3d-verified.md) | 라이브는 Compose, K8s는 로컬 k3d 검증본, Gateway API | Accepted | 일부(Compose 라이브) |

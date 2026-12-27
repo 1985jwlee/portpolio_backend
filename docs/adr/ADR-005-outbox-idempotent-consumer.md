@@ -1,7 +1,7 @@
 # ADR-005: Transactional Outbox(쓰기와 이벤트는 한 트랜잭션, 수신 쪽은 Inbox)
 - 상태: Accepted
 - 날짜: 2026-11-03
-- 구현: 2026-12-22 기준 아직 구현하지 않았다. `events.outbox_event` 표와 디스패처는 S3-2·S3-3에서 만든다. 디스패처가 쓸 전달 포트 `EventTransport`와 `PostgresEventTransport`(`packages/infra`)는 S1-8에서 먼저 만들었다.
+- 구현: 2026-12-28 기준 구현했고 운영에 배포했다. 글 저장과 `events.outbox_event` 기록은 한 트랜잭션이고(`modules/guestbook/src/usecase/command/post-entry.ts`), 디스패처(`modules/events/src/usecase/event/dispatch-outbox.ts`)가 worker 에서 돈다. 지금 이벤트는 `entry.posted` 하나다. 단계를 보여 주는 시각화 화면은 아직 없다.
 - 근거: 원 계획안 모순 #11, Phase 3 / 명세 FR-020·021·030~032·040, AC-001~003 / 사용자 지시("outbox 및 inbox 필수")
 
 ## 맥락
@@ -107,3 +107,4 @@ ADR-006(전달 계층, ADR-031로 대체됨), ADR-008(보관), ADR-010(재고), 
 ## 개정 이력
 - 2026-11-03: inbox를 ADR-020으로 떼어 내 확정하고, 선점 규약을 ADR-021로 모았다.
 - 2026-12-22: 구현 현황을 적었다. S1-8의 `PostgresEventTransport`가 받는 트랜잭션은 수신 트랜잭션(F13 §3.1 T3)이고 `published` 표시(T4)와는 다르다고 적었다(DV-020). 순서 보장에 F13 §3.3의 선두 규칙과 쓰는 쪽 잠금 의무를 더했다.
+- 2026-12-28: 구현 현황을 고쳤다. S3 에서 outbox 표와 디스패처를 만들어 운영에 배포했다.
