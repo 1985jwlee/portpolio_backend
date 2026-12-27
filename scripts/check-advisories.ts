@@ -51,6 +51,11 @@ export const TARGETS: Readonly<
 	next: { repo: "vercel/next.js", packages: ["next", "next.js", ""] },
 	react: { repo: "facebook/react", packages: ["react"] },
 	"react-dom": { repo: "facebook/react", packages: ["react-dom"] },
+	"next-intl": { repo: "amannn/next-intl", packages: ["next-intl"] },
+	"@tanstack/react-query": {
+		repo: "TanStack/query",
+		packages: ["@tanstack/react-query"],
+	},
 	"drizzle-orm": {
 		repo: "drizzle-team/drizzle-orm",
 		packages: ["drizzle-orm"],
@@ -226,7 +231,7 @@ function judgeRange(
 	range: string,
 	patched: readonly Version[],
 	ownFixes: readonly Version[],
-	lineFixes: readonly Version[],
+	_lineFixes: readonly Version[],
 	version: Version,
 ): Verdict {
 	const intervals = parseRange(range);
@@ -388,7 +393,7 @@ async function request(
 		accept: "application/vnd.github+json",
 		"user-agent": "check-advisories",
 	};
-	if (token !== undefined) headers["authorization"] = `Bearer ${token}`;
+	if (token !== undefined) headers.authorization = `Bearer ${token}`;
 
 	let response: Response;
 	let body: string;
@@ -525,7 +530,7 @@ if (import.meta.main) {
 		process.exitCode = await runCheck({
 			dependencies: await directDependencies(root),
 			fetchFn: fetch,
-			token: process.env["GITHUB_TOKEN"] || undefined,
+			token: process.env.GITHUB_TOKEN || undefined,
 			today: new Date().toISOString().slice(0, 10),
 			allowUnreachable: process.argv.includes("--allow-unreachable"),
 			exceptions: IGNORED,

@@ -61,9 +61,9 @@
 | 프레임워크 | **Next.js (App Router)** | 16.5.3 | 확정 | `output: 'standalone'`, 모노레포라 `outputFileTracingRoot` 설정 |
 | UI 라이브러리 | React | 19.3.1 | 확정 | |
 | 실행 | Bun | — | **관문부 G3** | 위 §2 경고 |
-| 스타일 | **Tailwind CSS 4** + **shadcn/ui** | 4.3.4 / CLI 4.23 | 확정 | CSS 우선 설정(`@theme`) |
-| 서버 상태 | **TanStack Query** | 5.105 | 확정 | 서버 컴포넌트에서 prefetch → dehydrate/hydrate. Server Action 을 `queryFn` 으로 쓰지 않음 |
-| i18n | **next-intl** | 4.14 | 확정 — **최소판(2026-12-18)은 미사용**(한국어 단일, TD-17 17-4·DV-072) | 경로 기반 ko/en, `[locale]` 하위, Next 16 의 `proxy.ts` |
+| 스타일 | **Tailwind CSS 4** + **shadcn/ui** | 4.3.4 / CLI 4.23 | 확정 — **현재 미사용**(2026-12-28, DV-088) | 지금 `apps/web` 은 토큰(`styles/tokens.css`) + 일반 CSS 다. 아래는 채택 설계: CSS 우선 설정(`@theme`) |
+| 서버 상태 | **TanStack Query** | 5.108.11 | 확정 — 사용 중 | 서버 컴포넌트에서 prefetch → dehydrate/hydrate. Server Action 을 `queryFn` 으로 쓰지 않음 |
+| i18n | **next-intl** | 4.17.5 | 확정 — 사용 중(2026-12-28. 최소판에서는 미사용이었다, DV-072) | 경로 기반 ko/en, `[locale]` 하위, Next 16 의 `proxy.ts`. 접근성 자동 검사는 시험용 `axe-core` 4.14.1(루트 `package.json`) |
 | WebSocket 클라이언트 | 브라우저 내장 `WebSocket` + **직접 재접속**(지수 백오프 + 무작위 지연, 순번 복구) | — | 확정 | ADR-014. 내장은 자동 재접속이 없다 |
 | 3D (Phase 1-B) | three.js / React Three Fiber | — | 후속 | 클라이언트 전용(SSR 제외) |
 | 자체 호스팅 주의 | 다중 인스턴스 시 `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`·`deploymentId`, 스트리밍은 프록시 버퍼링 끄기 | — | 확정 | 단일 인스턴스면 후자가 핵심 |

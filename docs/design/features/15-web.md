@@ -60,6 +60,8 @@ flowchart TB
 
 ### 1.2 소스 레이아웃 (01 §1 의 `apps/web` 구체화)
 
+> **현행(2026-12-28).** 있는 화면은 `[locale]` 의 홈·`guestbook`·`privacy`, `not-found`·`error` 와 전역 `global-error.tsx` 다. 개인정보 본문은 `src/content/privacy/{ko,en}.tsx`, 스타일은 `styles/{tokens,app}.css`, i18n 은 `src/i18n/`, 작성·이름·신분 판단은 `src/lib/` 다. 서버 렌더는 api 에 쿠키를 넘기지 않는다(아래 §1.1 그림의 "쿠키 전달"은 이전 설계). 아래 트리의 나머지는 아직 없는 설계다.
+
 ```
 apps/web/
 ├─ src/
@@ -447,6 +449,8 @@ M1 에서는 **서버로 수집하지 않는다.** 이유: 수집 엔드포인�
 
 ## 5. 기능별 상세 (WB-01 ~ WB-21)
 
+> **현행(2026-12-28).** WB-01: `/` 는 `NEXT_LOCALE` 쿠키, `Accept-Language` 순이며 기본은 `en` 이다. WB-15: 로그인 링크는 지금 화면으로 돌아오고, 로그아웃은 성공하면 새로고침하며, 이름 변경은 대화상자다. WB-16: `/privacy`(ko·en, "법무 검토 전 초안" 표기)와 닫을 수 있는 쿠키 고지. WB-18: 테마는 `theme` 쿠키, 언어는 경로 전환. WB-19: `ApiClient` 대신 Eden + TanStack Query(ADR-055). 오류 화면은 `[locale]/error.tsx` 와 `global-error.tsx` 둘이다.
+
 각 절의 **시험** 열은 [08](../08-test-strategy.md) 의 계층(단위 L2 / 컴포넌트·계약 L2~L3 / E2E L3)을 가리킨다. 컴포넌트 시험 도구와 E2E 도구는 08 이 미결로 두었으므로 여기서도 **미확인**으로 둔다(구현 시작 시 G3 결과와 함께 선정).
 
 ### WB-01 앱 셸·레이아웃·로케일 라우팅 (S5-1)
@@ -574,6 +578,8 @@ sequenceDiagram
 
 ### WB-05 방명록 목록 (S5-3)
 
+> **현행(2026-12-28 구현).** 실시간(WS 신규 글 버퍼·칩)과 무한 스크롤 sentinel 은 없고 "더 보기" 버튼으로 다음 페이지를 읽는다. 서버 컴포넌트가 첫 20개를 쿠키 없이 읽어 넘기고(2초 제한, 실패하면 브라우저가 읽는다), 브라우저는 마운트 때 다시 읽는다. 창 복귀 때 재조회는 펼친 페이지가 5 이하일 때만 한다(`use-entries.ts`, `entry-list.tsx`).
+
 | 항목 | 내용 |
 |---|---|
 | 경로 | `/[locale]/guestbook`, 동적(SSR 첫 페이지, §4.1) |
@@ -630,13 +636,21 @@ sequenceDiagram
 
 ### WB-06 글 작성 폼 (S5-3)
 
+> **현행(2026-12-28 구현).** 아래 설계와 다른 점이며, 다르면 이쪽이 맞다. `react-hook-form`·`useDraft`(초안 보관)·낙관 임시 카드는 없다. 폼은 `compose-form.tsx` + `usePostEntry`, 판단은 `lib/guestbook.ts`·`lib/post-memory.ts` 다.
+>
+> - **결과를 모르는 키**(연결 끊김·5xx·409 반복)는 다시 보내기 전에 내 정보를 새로 확인하고, 처음 보낸 신분일 때만 보낸다. 다르면 보내지 않고 목록 확인을 권한다. 확인에 실패해도 결과 모름이다.
+> - 결과를 모르게 되면 목록을 다시 읽는다. 뒤의 거절(`503 write_locked` 등)은 "결과 모름" 기억을 지우지 않는다. 그때의 401·429 는 답으로 보지 않고 재전송 없이 결과 모름으로 둔다. 401 결과에는 "다시 보내기"를 보이지 않는다.
+> - 처음 전송의 401 은 내 정보를 다시 읽고 1회 재시도한다. 로그인해서 보낸 글은 같은 사용자일 때만 재시도하고, 아니면 "로그인이 끝났습니다"로 멈춘다. 손님 글로 공개되는 것을 막는다.
+> - **429 대기** 중에는 남기기·다시 보내기·"새로 쓰기"를 모두 잠근다. 표시 이름 대화상자는 닫았다 열어도 남은 창만큼 대기가 유지된다(`profile-dialog.tsx`).
+> - 알려진 한계는 [TD-24](../../domains/tech-debt.md) 24-1~24-4·24-6.
+
 | 항목 | 내용 |
 |---|---|
 | 컴포넌트 | `ComposeForm`(react-hook-form), `NameField`, `BodyField`, `CharCounter`, `SubmitButton`, `AnonymousNotice` |
 | 훅 | `usePostEntry()`, `useDraft()`(sessionStorage) |
 | 상태 | 폼 값, `phase`: `idle`→`sending`→`idle`/`failed`, `retryAfterUntil`, `idempotencyKey` |
 | 쓰기 잠금 | `Me.writeLocked` 가 true 이면 `SubmitButton` 을 비활성화하고 "점검 중" 안내를 보인다. 서버가 `503 write_locked`(+`Retry-After: 60`)를 돌려주면 같은 안내로 전환(07 §7.5) |
-| 검증 | 클라이언트도 서버와 **같은 TypeBox 스키마**(`@pf/protocol`)로 검증: 글 1~500자(코드포인트, NFC), 최대 10줄, 이름 2~20자·제어문자 거부 |
+| 검증 | 클라이언트도 서버와 **같은 TypeBox 스키마**(`@pf/protocol`)로 검증: 글 1~500자(코드포인트, NFC), 최대 10줄, 이름 2~20자·제어문자 거부(이름 규칙은 서버가 판정한다. 방향 제어·보이지 않는 문자도 거절, `rule=invisible`) |
 
 ```
  이름 [손님-a3f9      ]  2~20자

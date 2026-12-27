@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { ApiRequestError } from "../src/lib/api-failure.ts";
 import {
-	loadMe,
-	loginErrorMessage,
+	fetchMe,
+	loginErrorKey,
 	loginHref,
 	parseMe,
 	signOut,
@@ -15,31 +16,42 @@ describe("parseMe", () => {
 				kind: "anonymous",
 				displayName: "손님-1",
 				isAdmin: false,
-				userId: "x",
+				writeLocked: false,
+				extra: "x",
 			}),
 		).toEqual({
 			kind: "anonymous",
 			displayName: "손님-1",
 			isAdmin: false,
+			writeLocked: false,
 		});
 		expect(
-			parseMe({ kind: "user", displayName: "kim", isAdmin: true }),
+			parseMe({
+				kind: "user",
+				userId: "u1",
+				displayName: "kim",
+				isAdmin: true,
+				writeLocked: true,
+				writeLockReason: "점검",
+			}),
 		).toEqual({
 			kind: "user",
+			userId: "u1",
 			displayName: "kim",
 			isAdmin: true,
+			writeLocked: true,
+			writeLockReason: "점검",
 		});
 	});
 
-	test("계약 밖 모양은 undefined", () => {
-		expect(parseMe(null)).toBeUndefined();
-		expect(
-			parseMe({ kind: "robot", displayName: "a", isAdmin: false }),
-		).toBeUndefined();
-		expect(parseMe({ kind: "user", isAdmin: false })).toBeUndefined();
-		expect(
-			parseMe({ kind: "user", displayName: "a", isAdmin: "yes" }),
-		).toBeUndefined();
+	test.each([
+		[null],
+		[{ kind: "robot", displayName: "a", isAdmin: false, writeLocked: false }],
+		[{ kind: "user", isAdmin: false, writeLocked: false }],
+		[{ kind: "user", displayName: "a", isAdmin: "yes", writeLocked: false }],
+		[{ kind: "user", displayName: "a", isAdmin: false }],
+	])("계약 밖 모양 %j 은 undefined", (body) => {
+		expect(parseMe(body)).toBeUndefined();
 	});
 });
 
@@ -51,11 +63,11 @@ describe("loginHref", () => {
 	});
 });
 
-describe("loginErrorMessage", () => {
+describe("loginErrorKey", () => {
 	test("null 은 문구 없음, user_denied 는 취소 안내, 그 밖은 일반 실패", () => {
-		expect(loginErrorMessage(null)).toBeUndefined();
-		expect(loginErrorMessage("user_denied")).toContain("취소");
-		expect(loginErrorMessage("whatever")).toContain("실패");
+		expect(loginErrorKey(null)).toBeUndefined();
+		expect(loginErrorKey("user_denied")).toBe("loginCancelled");
+		expect(loginErrorKey("whatever")).toBe("loginFailed");
 	});
 });
 
@@ -72,39 +84,57 @@ async function withUpstream<T>(
 	}
 }
 
-const ME = { kind: "user", displayName: "kim", isAdmin: false };
+const ME = {
+	kind: "user",
+	displayName: "kim",
+	isAdmin: false,
+	writeLocked: false,
+};
 
-describe("loadMe", () => {
-	test("계약 모양의 200 은 ready", async () => {
-		expect(await withUpstream(() => Response.json(ME), loadMe)).toEqual({
-			status: "ready",
-			me: { kind: "user", displayName: "kim", isAdmin: false },
+async function failureStatus(api: ReturnType<typeof serverApi>) {
+	const error = await fetchMe(api).then(
+		() => undefined,
+		(thrown: unknown) => thrown,
+	);
+	expect(error).toBeInstanceOf(ApiRequestError);
+	return (error as ApiRequestError).failure.status;
+}
+
+describe("fetchMe", () => {
+	test("계약 모양의 200 은 내 정보를 돌려준다", async () => {
+		expect(await withUpstream(() => Response.json(ME), fetchMe)).toEqual({
+			kind: "user",
+			displayName: "kim",
+			isAdmin: false,
+			writeLocked: false,
 		});
 	});
 
 	test.each([
-		["503", () => Response.json({ error: {} }, { status: 503 })],
-		[
-			"깨진 JSON",
-			() =>
-				new Response("{", { headers: { "content-type": "application/json" } }),
-		],
-		["모양 다른 200", () => Response.json({ kind: "user" })],
-	])("%s 은 error", async (_name, respond) => {
-		expect(await withUpstream(respond, loadMe)).toEqual({ status: "error" });
+		["503", 503, () => Response.json({ error: {} }, { status: 503 })],
+		["모양 다른 200", 200, () => Response.json({ kind: "user" })],
+	])("%s 은 ApiRequestError", async (_name, status, respond) => {
+		expect(await withUpstream(respond, failureStatus)).toBe(status);
 	});
 
-	test("연결 실패는 error", async () => {
-		// 1번 포트에는 듣는 쪽이 없다. 클라이언트는 thenable 이라 `await` 로 건네받지 않는다.
-		const api = serverApi("http://127.0.0.1:1");
-		expect(await loadMe(api)).toEqual({ status: "error" });
+	test("깨진 JSON 도 ApiRequestError", async () => {
+		const broken = () =>
+			new Response("{", { headers: { "content-type": "application/json" } });
+		await withUpstream(broken, failureStatus);
 	});
 
-	test("클라이언트가 던져도 error 로 접는다", async () => {
+	test("연결 실패는 응답 없음으로 분류한다", async () => {
+		// 1번 포트에는 듣는 쪽이 없다.
+		expect(
+			await failureStatus(serverApi("http://127.0.0.1:1")),
+		).toBeUndefined();
+	});
+
+	test("클라이언트가 던져도 응답 없음으로 접는다", async () => {
 		const throwing = {
 			me: { get: () => Promise.reject(new SyntaxError("bad json")) },
 		} as unknown as ReturnType<typeof serverApi>;
-		expect(await loadMe(throwing)).toEqual({ status: "error" });
+		expect(await failureStatus(throwing)).toBeUndefined();
 	});
 });
 

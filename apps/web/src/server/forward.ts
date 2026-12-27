@@ -31,7 +31,7 @@ const ROUTE_TEMPLATE = "/api/[...path]";
 // nginx `$request_id` 모양. api 의 `resolveRequestId` 와 같은 규칙이다 — web 은 modules 를 임포트할 수 없다(B8-web).
 const REQUEST_ID_PATTERN = /^[0-9a-f]{32}$/;
 
-function logRequestId(header: string | null): string {
+export function logRequestId(header: string | null): string {
 	return header !== null && REQUEST_ID_PATTERN.test(header)
 		? header
 		: crypto.randomUUID();

@@ -1,0 +1,122 @@
+{
+	"meta": {
+		"title": "portpolio",
+		"description": "포트폴리오 사이트"
+	},
+	"nav": {
+		"label": "주 메뉴",
+		"skip": "본문으로 건너뛰기",
+		"home": "홈",
+		"guestbook": "방명록",
+		"privacy": "개인정보 안내",
+		"repository": "GitHub 저장소"
+	},
+	"prefs": {
+		"language": "언어",
+		"theme": "테마",
+		"themeSystem": "시스템",
+		"themeLight": "라이트",
+		"themeDark": "다크"
+	},
+	"home": {
+		"intro": "포트폴리오 사이트입니다.",
+		"toGuestbook": "방명록 남기러 가기"
+	},
+	"auth": {
+		"checking": "확인하는 중…",
+		"unknown": "로그인 상태를 확인하지 못했습니다.",
+		"admin": "(관리자)",
+		"login": "GitHub로 로그인",
+		"logout": "로그아웃",
+		"logoutFailed": "로그아웃에 실패했습니다. 잠시 뒤 다시 시도해 주세요.",
+		"loginCancelled": "GitHub 로그인을 취소했습니다.",
+		"loginFailed": "로그인에 실패했습니다. 잠시 뒤 다시 시도해 주세요."
+	},
+	"profile": {
+		"open": "이름 변경",
+		"title": "표시 이름 변경",
+		"label": "표시 이름",
+		"help": "2~20자. 이미 남긴 글의 이름은 바뀌지 않습니다.",
+		"save": "저장",
+		"saving": "저장하는 중…",
+		"cancel": "닫기",
+		"loggedOut": "로그인이 끝났습니다. 다시 로그인해 주세요.",
+		"unknown": "저장됐는지 확인하지 못했습니다. 다시 저장해 주세요.",
+		"rate": "요청이 많습니다. 잠시 뒤 다시 저장해 주세요.",
+		"wait": "{seconds}초 뒤에 저장",
+		"failed": "저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요."
+	},
+	"guestbook": {
+		"title": "방명록",
+		"formLabel": "글 남기기",
+		"nameLabel": "이름 (선택)",
+		"nameHelp": "비워 두면 손님 이름이 붙습니다.",
+		"signedInAs": "작성자",
+		"bodyLabel": "내용",
+		"counter": "{count}/{max}",
+		"nearLimit": "글자 수 제한에 가깝습니다.",
+		"notice": "남긴 글은 직접 수정하거나 삭제할 수 없습니다. 삭제 요청 방법은 개인정보 안내에 있습니다.",
+		"submit": "남기기",
+		"sending": "보내는 중…",
+		"wait": "{seconds}초 뒤에 남길 수 있습니다",
+		"posted": "글을 남겼습니다",
+		"resend": "같은 글 다시 보내기",
+		"resendWait": "{seconds}초 뒤에 다시 보내기",
+		"restart": "새로 쓰기",
+		"unsure": "저장됐는지 확인하지 못했습니다",
+		"unsureHelp": "같은 글을 다시 보내면 한 번만 저장됩니다.",
+		"unsureSession": "세션이 바뀌어 다시 보낼 수 없습니다. 목록에서 저장됐는지 확인해 주세요.",
+		"restartWarning": "앞서 보낸 글이 저장됐을 수 있습니다. 목록에서 먼저 확인해 주세요.",
+		"traceId": "문의 번호: {id}",
+		"listLabel": "남긴 글",
+		"loading": "글을 불러오는 중…",
+		"empty": "아직 글이 없습니다. 첫 글을 남겨 보세요.",
+		"loadFailed": "글을 불러오지 못했습니다.",
+		"refreshFailed": "새 글을 확인하지 못했습니다.",
+		"reload": "다시 불러오기",
+		"moreFailed": "이전 글을 불러오지 못했습니다.",
+		"retry": "다시 시도",
+		"more": "이전 글 더 보기",
+		"loadingMore": "불러오는 중…",
+		"anonymous": "손님",
+		"user": "GitHub 로그인",
+		"mine": "내 글",
+		"justNow": "방금"
+	},
+	"nameRules": {
+		"control": "이름에 줄바꿈이나 제어 문자를 쓸 수 없습니다.",
+		"invisible": "이름에 보이지 않는 문자나 글자 방향을 바꾸는 문자를 쓸 수 없습니다.",
+		"edge_space": "이름의 앞뒤에는 공백을 둘 수 없습니다.",
+		"repeated_space": "이름에 공백을 연달아 쓸 수 없습니다.",
+		"length": "이름은 2~20자여야 합니다.",
+		"unknown": "쓸 수 없는 이름입니다."
+	},
+	"errors": {
+		"bodyEmpty": "내용을 입력해 주세요.",
+		"bodyTooLong": "내용은 500자까지 쓸 수 있습니다.",
+		"bodyTooManyLines": "내용은 10줄까지 쓸 수 있습니다.",
+		"bodyInvalid": "내용에 쓸 수 없는 문자가 있거나 형식이 맞지 않습니다.",
+		"rate": "글을 너무 자주 남겼습니다. 잠시 뒤 다시 시도해 주세요.",
+		"locked": "점검 중이라 글을 남길 수 없습니다.",
+		"lockedReason": "점검 중이라 글을 남길 수 없습니다. 사유: {reason}",
+		"session": "세션을 확인하지 못했습니다. 새로고침한 뒤 다시 시도해 주세요.",
+		"signedOut": "로그인이 끝났습니다. 다시 남기면 손님 글이 됩니다.",
+		"generic": "글을 남기지 못했습니다. 잠시 뒤 다시 시도해 주세요."
+	},
+	"cookieNotice": {
+		"label": "쿠키 안내",
+		"text": "이 사이트는 로그인 상태, 언어, 테마를 기억하는 쿠키를 씁니다. 광고·추적 쿠키는 쓰지 않습니다.",
+		"more": "자세히 보기",
+		"confirm": "확인"
+	},
+	"notFound": {
+		"title": "페이지를 찾을 수 없습니다",
+		"home": "홈으로"
+	},
+	"errorPage": {
+		"title": "문제가 생겼습니다",
+		"body": "화면을 그리지 못했습니다.",
+		"retry": "다시 시도",
+		"home": "홈으로"
+	}
+}

@@ -91,6 +91,23 @@ export function checkSecurityHeaders(headers: Headers): CheckResult {
 	);
 }
 
+/** `/` 는 같은 출처의 `/ko` 나 `/en` 으로 307 이어야 한다. */
+export function checkRootRedirect(
+	status: number,
+	location: string | null,
+	base: URL,
+): CheckResult {
+	const problems: string[] = [];
+	if (status !== 307) problems.push(`/ 상태 ${status}`);
+	const target = location === null ? undefined : new URL(location, base);
+	if (
+		target?.origin !== base.origin ||
+		!["/ko", "/en"].includes(target.pathname)
+	)
+		problems.push(`Location ${location ?? "없음"}`);
+	return result("root-redirect", problems, `/ 307 → ${target?.pathname}`);
+}
+
 const TIMEOUT_MS = 10_000;
 const NONCE_SAMPLES = 10;
 
@@ -121,7 +138,7 @@ async function checkRoot(base: URL): Promise<ReadonlyArray<CheckResult>> {
 	let firstHeaders: Headers | undefined;
 	let cacheProblem = false;
 	for (let i = 0; i < NONCE_SAMPLES; i += 1) {
-		const response = await get(new URL("/", base));
+		const response = await get(new URL("/ko", base));
 		firstHeaders ??= response.headers;
 		if (
 			response.headers.get("x-nextjs-cache") !== null ||
@@ -194,6 +211,14 @@ export async function main(argv: ReadonlyArray<string>): Promise<number> {
 	]);
 	const results = [
 		...rootResults,
+		await guarded("root-redirect", async () => {
+			const response = await get(new URL("/", url));
+			return checkRootRedirect(
+				response.status,
+				response.headers.get("location"),
+				url,
+			);
+		}),
 		await guarded("api-me", () => checkMe(url, cookieName)),
 		await guarded("internal-blocked", () => checkInternalBlocked(url)),
 	];

@@ -8,9 +8,9 @@
 
 | 파일 | 장면 | 가로챈 `/api/me` | 가림 |
 |---|---|---|---|
-| `home-anonymous.png` | 비로그인 홈(`/`) | `{kind: "anonymous", displayName: "손님-0000", isAdmin: false}` | 없음 |
+| `home-anonymous.png` | 비로그인 홈(`/` → `/ko`) | `{kind: "anonymous", displayName: "손님-0000", isAdmin: false}` | 없음 |
 | `home-signed-in.png` | 로그인 후 홈 | `{kind: "user", displayName: "홍길동", isAdmin: false}` | 이름 칸(`.auth-menu > span:first-child`) |
-| `login-error.png` | 로그인 취소 뒤 안내(`/?loginError=user_denied`) | 비로그인과 같음 | 없음 |
+| `login-error.png` | 로그인 취소 뒤 안내(`/?loginError=user_denied` → `/ko`) | 비로그인과 같음 | 없음 |
 | `manifest.json` | 촬영 기록 | — | — |
 
 이름 "홍길동" 은 가짜이고 이름 칸은 촬영 때 가린다. 고정값의 출처는 `scripts/screenshots.ts` 의 `ME_ANONYMOUS`·`ME_SIGNED_IN` 이다. 모양은 `apps/web/src/lib/me.ts` 의 `parseMe` 가 받는 계약과 맞춰 둔 것이고, 스크립트가 그 파일을 import 하지는 않는다.
@@ -45,7 +45,7 @@ bun run screenshots --base http://localhost:8080   # 이미 떠 있는 같은 �
 | `capturedAtUtc`·`edgeVersion`·`bunVersion` | 촬영 시각과 도구 버전. `capturedAtUtc` 때문에 다시 찍으면 `manifest.json` 은 항상 바뀐다 |
 | `note` | 고정 응답이라는 사실을 적은 문구 |
 
-현재 기록은 `head` `6c90be8`, `dirty` `true` 다. 즉 공개 전에 커밋된 코드가 아니라 작업 중인 코드의 화면이다. 커밋한 뒤 같은 코드로 한 번 더 찍으면 `dirty: false` 기록을 남길 수 있다.
+현재 기록은 `head` `3866b2a`, `dirty` `true` 다(2026-12-27 UTC 촬영, 방명록 화면 작업 중). 즉 공개 전에 커밋된 코드가 아니라 작업 중인 코드의 화면이다. 커밋한 뒤 같은 코드로 한 번 더 찍으면 `dirty: false` 기록을 남길 수 있다.
 
 ## 알려진 주의
 

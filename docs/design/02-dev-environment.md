@@ -61,7 +61,7 @@ flowchart TD
 | 같은 출처 개발 proxy | `bun run dev:proxy`(`scripts/dev-proxy.ts`, `localhost:8080`) — nginx 가 아니라 `pf.conf` 의 경로 규칙만 흉내 낸다(DV-065). 상류는 api 3001·web 3000 |
 | 웹 | standalone 은 `HOSTNAME=127.0.0.1` 로 띄운다 |
 | 검증 | `bun run verify:local [--images] [--hold] [--check-fresh] [--base-commit <sha>]` — 단계·인자·한계는 [런북 7-1절](19-live-deploy-runbook.md) |
-- 호스트 포트 `55432`·`3030` 은 충돌 회피용 **기본 제안값**이다(로컬에 이미 PostgreSQL/다른 3000 서비스가 있을 수 있다). 바꾸면 `.env` 의 `DATABASE_URL_*` 4개도 같이 바꾼다.
+- 호스트 포트 `55432`·`3030` 은 충돌 회피용 **기본 제안값**이다(로컬에 이미 PostgreSQL/다른 3000 서비스가 있을 수 있다). 바꾸면 `.env` 의 `DATABASE_URL_*` 4개도 같이 바꾼다. `DATABASE_URL_*` 의 비밀번호는 `PF_DEV_DB_PASSWORD` 와 같아야 한다(`infra/compose/init/01-roles.sh` 가 역할 비밀번호를 그 값으로 만든다).
 - 이미지 태그는 메이저(+마이너) 고정이고 확정 버전은 구현 시작 시 재조회한다(tech-stack.md §12).
 - 네트워크는 compose 기본 브리지 하나. **`postgres`·`prometheus`·`grafana` 는 라이브에서 호스트 포트를 열지 않는다**(proxy 를 거치거나 내부 전용).
 

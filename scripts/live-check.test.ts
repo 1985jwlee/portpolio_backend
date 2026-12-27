@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
 	checkNonce,
+	checkRootRedirect,
 	checkSecurityHeaders,
 	checkSessionCookie,
 } from "./live-check.ts";
@@ -31,6 +32,21 @@ describe("checkNonce", () => {
 	});
 	test("CSP 가 없으면 실패", () => {
 		expect(checkNonce([{ csp: null, html: "" }]).ok).toBe(false);
+	});
+});
+
+describe("checkRootRedirect", () => {
+	const base = new URL("https://example.test");
+	test.each(["/ko", "https://example.test/en"])("307 %s 는 통과", (to) => {
+		expect(checkRootRedirect(307, to, base).ok).toBe(true);
+	});
+	test.each([
+		[200, null],
+		[302, "/ko"],
+		[307, "http://localhost:3000/ko"],
+		[307, "/none"],
+	] as const)("%i %s 는 실패", (status, to) => {
+		expect(checkRootRedirect(status, to, base).ok).toBe(false);
 	});
 });
 

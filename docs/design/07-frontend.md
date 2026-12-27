@@ -5,7 +5,9 @@
 
 ## 1. 화면과 라우팅
 
-모든 경로는 로케일 접두 `/ko`, `/en` 을 갖는다(`next-intl`, `localePrefix: 'always'`). 접두 없는 `/` 는 `Accept-Language` → 쿠키 `NEXT_LOCALE` 순으로 판정해 리다이렉트한다.
+모든 경로는 로케일 접두 `/ko`, `/en` 을 갖는다(`next-intl`, `localePrefix: 'always'`). 접두 없는 `/` 는 쿠키 `NEXT_LOCALE` → `Accept-Language` 순으로 판정해 리다이렉트한다(기본 `en`).
+
+> **현행(2026-12-28).** 구현된 화면은 홈·`guestbook`·`privacy`·404·오류이며 나머지 행은 설계다. 개인정보 본문은 MDX 가 아니라 `src/content/privacy/*.tsx` 다. 디자인은 Tailwind·shadcn 없이 토큰 + 일반 CSS(§4 는 채택 설계, [DV-088](../deviation-log.md)). 상태는 TanStack Query(`['me']`·`['entries']`)만 쓰고 WS 병합·낙관 임시 카드(§7)는 아직 없다. 접근성 자동 검사는 Playwright Test 가 아니라 `scripts/verify-local/browser.ts` 의 axe 장면이다([08](08-test-strategy.md) AC-036). 초기 JS 는 174.1KB(gzip)로 §9 목표를 넘는다(DV-089).
 
 | 경로 | 화면 | 렌더링 | 데이터 | 정적 폴백(FR-070) |
 |---|---|---|---|---|

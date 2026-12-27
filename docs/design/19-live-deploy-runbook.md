@@ -95,7 +95,10 @@ docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/co
 2. `PF_IMAGE_TAG` 교체 → `pfc pull` → `bash infra/scripts/migrate-with-backup.sh`. 출력에 `적용 events, guestbook, identity` 가 보여야 한다.
 3. `pfc up -d` → `pfc restart proxy`(nginx 설정 반영). **2번을 건너뛰면 안 된다.** 표가 없으면 로그인은 되지만 `/api/me` 가 "잠김"으로 답하고 글쓰기와 목록은 500 이며 worker 는 `unhealthy` 가 된다.
 4. `pfc ps` 에서 worker 가 healthy 인지 본다.
-5. 브라우저에서 사이트를 한 번 연 뒤 글 하나를 API 로 쓰고 `GET /api/entries` 에 나오는지 본다(방명록 화면은 아직 없다).
+5. 브라우저에서 `/ko/guestbook` 을 열어 화면으로 글 하나를 쓰고 목록에 나오는지 본다. 페이지 HTML 에 그 글이 들어 있는지(서버 렌더)와 `pfc logs web` 에 `guestbook prefetch failed` 가 없는지 확인한다. 공개 주소의 `/` 는 `/ko`·`/en` 으로의 307 이어야 한다.
+   - 사람이 볼 것(L4): 실제 로그인 뒤 원래 화면으로 돌아오기, 표시 이름 변경, 두 언어, 콘솔 CSP 위반 0, 스크린리더·400% 확대·터치.
+   - `bun run live:check` 는 `/` 307 과 `/ko` 를 보지만 **방명록은 보지 않는다.** 화면 배포 전의 사이트에 새 `live:check` 를 돌리면 실패한다.
+   - 공개한 날짜를 배포 기록에 적는다. 보관 정리 30일 기한을 이날부터 센다([TD-23](../domains/tech-debt.md) 23-1).
 6. DB 크기(`pg_database_size`)와 서버 디스크 여유(`df`)를 배포 기록에 적는다. 정기 확인이 이 값과 비교한다.
 
 직전 백업은 `identity.request_key` 와 `guestbook.request_key` 의 내용을 뺀다(구조만 담는다).
@@ -188,7 +191,7 @@ bun run verify:local [--only a,b] [--skip a] [--images] [--hold] [--check-fresh]
 - **단계**: preflight → isolation → l1(typecheck·lint·arch) → l2(루트 `bun test`) → db → stack → live → browser → (images, `--images` 를 줄 때만) → teardown. 보고서는 `.local-verify/report.md`(사람용)·`report.json` 이다.
 - **무엇을 띄우나**: WSL docker 의 일회용 Postgres(compose 프로젝트 `pf-localverify`, 호스트 **55434**)와 api·worker·web, 같은 출처 개발 proxy(`scripts/dev-proxy.ts`, `localhost:8080`). **사람의 dev DB(55432)는 건드리지 않는다.** 웹은 `HOSTNAME=127.0.0.1` 로 뜬다. 끝나면 프로세스·포트·compose 프로젝트·볼륨을 모두 지운다.
 - **`--base-commit <sha>`**: 격리 검사(로그인 경로 보호 파일이 기준 대비 바뀌지 않았는지)는 **이 인자를 줄 때만** 돈다. 주지 않으면 isolation 은 `건너뜀` 이고 `--only isolation` 만 쳐도 종료 코드 0 이다 — 격리를 확인하려면 기준을 꼭 준다. 허용 블록(`auth-menu.tsx` 의 64-70줄)이 `6c90be8` 기준 줄 번호라 다른 기준에서는 맞지 않을 수 있다(TD-18 18-8).
-- **`--images`**: WSL docker 로 server·web 이미지를 빌드해 `build.yml` 의 스모크 기준(설정 없이 세 진입점 종료 코드 78, web `/healthz` 200, CSP nonce, `docker stop -t 15` 의 시간·종료 코드)을 되풀이한다. Trivy·푸시는 하지 않는다. CI 의 web 스모크가 보는 `--security-opt no-new-privileges` 로 띄운 상태의 `/` 200 은 로컬 쪽에 일부 빠져 있다(TD-18 18-12).
+- **`--images`**: WSL docker 로 server·web 이미지를 빌드해 `build.yml` 의 스모크 기준(설정 없이 세 진입점 종료 코드 78, web `/healthz` 200, `/ko` 의 CSP nonce, `docker stop -t 15` 의 시간·종료 코드)을 되풀이한다. Trivy·푸시는 하지 않는다. CI 의 web 스모크가 보는 `/` 307 과 `/ko` 200 은 로컬 쪽에 없다(TD-18 18-12).
 - **`--hold`**: 스택을 띄운 채 멈춘다. 사람이 ① 개발 OAuth App 의 콜백이 `http://localhost:8080/api/auth/github/callback` 인지 확인하고 ② 브라우저에서 로그인해 `/api/me` 의 `kind`·`isAdmin` 을 보고 ③ 로그아웃 뒤 `anonymous` 로 돌아오는지 본다. Enter 를 누르면 정리로 간다. 결과는 `report.md` 의 "사람 확인" 칸에 적는다(숫자 ID·Client ID·쿠키 값은 적지 않는다). 일회용 DB 라 로그인 흔적이 사람의 dev DB 에 남지 않는다.
 - **`--check-fresh`**: 보고서가 지금 작업 트리의 결과인지만 본다(HEAD 와 작업 트리 지문 비교). 보고서를 인용하기 전에 한다. 보고서 머리의 "미커밋 변경 위의 결과" 경고를 지나치지 않는다.
 - **인용할 때 주의**: 실행마다 `.local-verify/logs/` 를 비우므로 이전 실행의 로그 경로는 사라진다. browser 단계는 `docs/portfolio/screenshots/` 를 덮어쓴다(TD-18 18-10). docker 가 없는 호스트에서는 db 이후 단계가 `불가` 인 채 **종료 코드 0** 일 수 있다 — `exit=0` 만 보지 말고 단계별 행을 본다(TD-18 18-11).
@@ -298,7 +301,7 @@ L4-2·L4-10 의 운영 직접 `live:check` 를 위 로컬 확인으로 바꿨다
 
 ## 9. 알려진 한계
 
-이 런북으로 올린 사이트의 화면은 로그인·로그아웃 메뉴만 있는 최소판이다. 방명록은 API 만 있고 화면은 없다. 실시간·관측·매일 백업, 정적 대체 페이지, 자동 배포는 없다(백업은 마이그레이션 직전에만 뜬다)([TD-17](../domains/tech-debt.md)). `audit`·Trivy 가 웹 의존(`next`·`react`)의 취약점 공지로 막히면 `next` 패치 업데이트 PR 을 먼저 머지한다(TD-17 17-9).
+이 런북으로 올리는 사이트의 화면은 로그인·로그아웃, 방명록(조회·작성), 표시 이름 변경, `/privacy` 까지다(ko·en). 실시간·관측·매일 백업, 정적 대체 페이지, 자동 배포는 없다(백업은 마이그레이션 직전에만 뜬다)([TD-17](../domains/tech-debt.md)). `audit`·Trivy 가 웹 의존(`next`·`react`)의 취약점 공지로 막히면 `next` 패치 업데이트 PR 을 먼저 머지한다(TD-17 17-9).
 
 **사람 몫이고 아직 하지 않은 것 (2026-12-19 기준 — 운영 로그인·로그아웃은 8-5절, 나머지는 대기):**
 

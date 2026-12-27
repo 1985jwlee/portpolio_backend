@@ -108,7 +108,7 @@ flowchart TD
 | `image`(매트릭스 `server`·`web`) | 빌드(`load: true`, 푸시 안 함) → 스모크 → 앱 이미지 Trivy 스캔 → (main 만) GHCR 로그인·푸시 | `needs: [config-check, nginx-scan]`, `if: !cancelled() && config-check 성공` |
 
 - **`nginx-scan` 을 분리한 이유**: nginx CVE 하나가 앱 이미지의 빌드·스모크·스캔을 건너뛰게 하지 않도록 한다. 대신 푸시는 `PUSH_ALLOWED`(`ref` 가 main 이고 이벤트가 push·workflow_dispatch 이고 `nginx-scan` 이 성공했을 때만 참)가 참일 때만 열린다. `nginx-scan` 이 실패·취소되면 `image` 는 돌되 푸시만 막힌다. 진리표는 코드 읽기로 판단한 것이고 CI 첫 실행이 판정한다.
-- **스모크**: server 는 설정 없이 세 진입점(`apps/api/src/main.ts`·`apps/worker/src/main.ts`·`scripts/db-migrate.ts`)이 종료 코드 **78**(의존 누락이면 1)이어야 한다. 실패하면 출력 끝 30줄을 찍는다. web 은 컨테이너를 읽기 전용·`cap-drop ALL`·`no-new-privileges` 로 띄워 `/healthz` 200(30초 안), `/` 응답 CSP 의 nonce, `/` 200, `docker stop -t 15` 가 15초 미만·종료 코드 0 또는 143 을 본다.
+- **스모크**: server 는 설정 없이 세 진입점(`apps/api/src/main.ts`·`apps/worker/src/main.ts`·`scripts/db-migrate.ts`)이 종료 코드 **78**(의존 누락이면 1)이어야 한다. 실패하면 출력 끝 30줄을 찍는다. web 은 컨테이너를 읽기 전용·`cap-drop ALL`·`no-new-privileges` 로 띄워 `/healthz` 200(30초 안), `/` 가 `/ko`·`/en` 으로의 307, `/ko` 응답 CSP 의 nonce, `/ko` 200, `docker stop -t 15` 가 15초 미만·종료 코드 0 또는 143 을 본다.
 - **태그·푸시**: 푸시는 검사한 로컬 이미지를 **다시 빌드하지 않고** `sha-<커밋 앞 7자>` 와 `main` 태그만 달아 올린다(`ghcr.io/1985jwlee/pf-server`·`pf-web`). 스모크·스캔 스텝이 실패하면 푸시하지 않는다(상태 함수 없는 `if` 에 암묵적으로 `success()` 가 붙는다). 매트릭스가 갈래별로 따로 푸시하므로 한쪽만 존재하는 SHA 가 생길 수 있다(TD-17 17-6 ②).
 - **Trivy**: CLI 릴리스 바이너리를 체크섬 검증 후 설치한다(서드파티 액션 없음, `TRIVY_VERSION`·`TRIVY_SHA256` 워크플로 env). 설치 스텝이 `nginx-scan` 과 `image` 에 복사돼 있다(TD-18 18-5).
 - **필수 검사**: 이 잡들은 아직 브랜치 보호 필수 검사에 올라 있지 않다. 잡 id 를 올릴지는 저장소 설정(사람)이다(TD-17 17-6 ③, 런북 4절).
