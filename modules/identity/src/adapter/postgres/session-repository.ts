@@ -93,7 +93,8 @@ function toSession(row: SessionRow): Session {
 
 export function toUser(row: UserRow): UserAccount {
 	const githubId = GithubId.from(row.githubId);
-	const displayName = DisplayName.create(row.displayName);
+	// 저장된 이름은 새 규칙으로 다시 거르지 않는다.
+	const displayName = DisplayName.fromStored(row.displayName);
 	if (!githubId.ok || !displayName.ok) {
 		throw corruptRow("사용자");
 	}

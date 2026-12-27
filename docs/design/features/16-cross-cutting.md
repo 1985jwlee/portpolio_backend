@@ -771,7 +771,7 @@ flowchart TD
 | 멱등 | `RequestInProgressError` | 409 | `request_in_progress` | `Retry-After: 1` | — | warn |
 | 멱등 | `IdempotencyKeyReuseError` | 422 | `idempotency_key_reuse` | — | — | warn |
 | 도메인 | `RateLimitedError` | 429 | `rate_limited` | `Retry-After`, `RateLimit-*` | `retryAfterSeconds` | warn |
-| 도메인 | `InvalidDisplayNameError` | 400 | `invalid_display_name` | — | `rule`(`control`·`edge_space`·`repeated_space`·`length`, 하나) | info |
+| 도메인 | `InvalidDisplayNameError` | 400 | `invalid_display_name` | — | `rule`(`control`·`invisible`·`edge_space`·`repeated_space`·`length`, 하나) | info |
 | 도메인 | `WriteLockedError` | 503 | `write_locked` | `Retry-After: 60` | — | warn |
 | 인프라 | `GithubUpstreamError` (GitHub 토큰 교환·프로필 실패) | 502 | `github_unavailable` | — | — | warn |
 | 도메인 | `GithubUpstreamError` (GitHub 가 코드를 거절) | 502 | `github_rejected` | — | — | warn |

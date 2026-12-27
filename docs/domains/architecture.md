@@ -271,7 +271,8 @@ flowchart LR
 - 이미지 태그는 서버 `.env` 의 `PF_IMAGE_TAG`(`sha-<main 커밋 앞 7자>`, 비면 compose 가 멈춘다)다. 배포는 사람이 pull 한다([런북](../design/19-live-deploy-runbook.md)).
 - 앱 컨테이너는 `cap_drop: [ALL]`·`no-new-privileges`·읽기 전용이고 로그는 `json-file` 20MB × 10개로 서비스마다 회전한다. 상한은 호스트 보호용이며 rootless 데몬이 cgroup v2 + systemd 일 때만 적용된다(R-9). CPU 상한은 걸지 않았다.
 - 네트워크는 compose 기본 사용자 정의 bridge 이고, nginx 는 내장 DNS(`127.0.0.11`)로 상류 이름을 주기적으로 다시 푼다(`pf.conf` 의 `resolve`, R-2).
-- 이 구성에서 방문자가 쓸 수 있는 것은 로그인·로그아웃뿐이다. `/ws`·Grafana·`prometheus` 는 없다.
+- 방문자는 로그인·로그아웃, 방명록 조회·작성, 표시 이름 변경, 개인정보 안내(`/privacy`)를 쓴다(2026-12-28 코드 기준, 운영 배포 전). `/ws`·Grafana·`prometheus` 는 없다.
+- web 서버는 방명록 첫 목록을 api 에서 직접 읽는다(쿠키 없이, 2초 제한). 실패하면 `guestbook prefetch failed` 를 기록하고 브라우저 조회가 이어받는다(`apps/web/src/app/[locale]/guestbook/page.tsx`).
 
 ## 10. 장애 모드
 

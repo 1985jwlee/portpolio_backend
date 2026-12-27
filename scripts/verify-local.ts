@@ -547,8 +547,8 @@ async function stepStack(ctx: Ctx): Promise<StepResult> {
 			name: "web /healthz",
 			...r,
 		})),
-		waitForOk(`http://127.0.0.1:${PORTS.proxy}/`, 30_000).then((r) => ({
-			name: "proxy /",
+		waitForOk(`http://127.0.0.1:${PORTS.proxy}/ko`, 30_000).then((r) => ({
+			name: "proxy /ko",
 			...r,
 		})),
 	]);
@@ -708,7 +708,7 @@ async function stepBrowser(ctx: Ctx): Promise<StepResult> {
 		status: failed ? "실패" : "통과",
 		summary: failed
 			? "메뉴 상태 단언 또는 촬영 실패"
-			: "메뉴 네 상태 단언 + 스크린샷 3종",
+			: "메뉴·방명록·접근성·키보드 장면 + 스크린샷 3종",
 		commands: [strip(shots)],
 		lines: rows.map((r) => `${r.id}: ${r.ok ? "통과" : "실패"} — ${r.detail}`),
 	};

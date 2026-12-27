@@ -107,6 +107,8 @@
 | DV-085 | 2026-12-26 | S3 | `features/13` 시도 횟수 | 시작하지 못한 행도 시도로 센다 | 구현 계획 | 반납할 때 횟수를 되돌린다 | A | 설계 공백 | `modules/events/test/integration/lease.test.ts` |
 | DV-086 | 2026-12-26 | S3 | `design/03 §1.1` | 새 세션을 만들면 세션별 제한이 새로 시작된다 | 체크포인트 A 사용자 결정(Q4) | 사이트 전체 상한 `write.entry.site`(분당 30·시간당 200)를 둔다 | H (결정) | 설계 공백 | `apps/api/test/guestbook-routes.test.ts`(G17) |
 | DV-087 | 2026-12-26 | S3 | `features/11 §3.4` 본문 규칙 | 짝 깨진 서로게이트를 다루지 않았다 | 구현 계획 | 본문·이름·잠금 사유에서 거절한다 | A | 설계 공백 | `modules/guestbook/test/unit/entry-body.test.ts` |
+| DV-088 | 2026-12-28 | S5-1·S5-3 | `tech-stack` 스타일, `design/07 §1·§4`, `features/15` WB-05·06, `design/12 §4` | 설계의 Tailwind·shadcn·MDX·react-hook-form 을 쓰지 않았고, 방명록 서버 렌더는 쿠키를 넘기지 않으며, `/privacy` 의 보관·IP 문구가 12 §4 와 다르다(자동 삭제 없음, 오류 기록에 주소가 남을 수 있음) | 계획·구현 | 토큰 + 일반 CSS, 컴포넌트 상태, 개인정보 문구는 코드가 하는 일을 적었다. 설계 문서에 현행 주석 | G | 설계 공백 | `scripts/verify-local/browser.ts`(장면·axe) |
+| DV-089 | 2026-12-28 | S5-3 | `design/07 §9` | 초기 JS 목표 170KB(gzip) 를 4.1KB 넘는다(174.1KB, `nomodule` 제외, 이번 런 실측 — 근거는 gitignore 된 `.pipeline-dev/` 산출물) | 구현 | 그대로 두고 TD-24 24-7 로 남김 | G | 설계 공백 | 없음 |
  발견·수정한 설계 결함 (참고)
 구현 전에 코드 없이 문서만으로 독립 검토를 세 차례 돌렸고, 각 지적은 직접 근거를 확인한 뒤 반영했다. 이 표는 구현 시작 **이전**의 이력이라 위 편차 로그와 구분한다.
 

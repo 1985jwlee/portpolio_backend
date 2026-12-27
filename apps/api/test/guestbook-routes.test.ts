@@ -152,6 +152,19 @@ describe("POST /api/entries — 체인과 이름 결정", () => {
 		expect(saved).toHaveLength(0);
 	});
 
+	test("익명의 이름에 보이지 않는 문자가 있으면 rule 이 invisible 인 400 이다", async () => {
+		const { post, cookie, saved } = rig();
+		const response = await post({
+			cookie: await cookie(),
+			body: { body: "안녕", displayName: "ab\u202Ecd" },
+		});
+		expect(response.status).toBe(400);
+		const error = await errorOf(response);
+		expect(error.code).toBe("invalid_display_name");
+		expect(error.details?.rule).toBe("invisible");
+		expect(saved).toHaveLength(0);
+	});
+
 	test("익명은 요청한 이름을, 없으면 /api/me 의 이름을 쓰고 201 이다", async () => {
 		const { post, cookie, saved } = rig();
 		const sid = await cookie();

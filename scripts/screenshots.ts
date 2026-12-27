@@ -20,11 +20,13 @@ export const ME_ANONYMOUS = {
 	kind: "anonymous",
 	displayName: "손님-0000",
 	isAdmin: false,
+	writeLocked: false,
 } as const;
 export const ME_SIGNED_IN = {
 	kind: "user",
 	displayName: "홍길동",
 	isAdmin: false,
+	writeLocked: false,
 } as const;
 
 export const VIEWPORT = { width: 1280, height: 800 } as const;

@@ -1,0 +1,122 @@
+{
+	"meta": {
+		"title": "portpolio",
+		"description": "Portfolio site"
+	},
+	"nav": {
+		"label": "Main menu",
+		"skip": "Skip to content",
+		"home": "Home",
+		"guestbook": "Guestbook",
+		"privacy": "Privacy notice",
+		"repository": "GitHub repository"
+	},
+	"prefs": {
+		"language": "Language",
+		"theme": "Theme",
+		"themeSystem": "System",
+		"themeLight": "Light",
+		"themeDark": "Dark"
+	},
+	"home": {
+		"intro": "This is a portfolio site.",
+		"toGuestbook": "Sign the guestbook"
+	},
+	"auth": {
+		"checking": "Checking…",
+		"unknown": "Could not check your sign-in status.",
+		"admin": "(admin)",
+		"login": "Sign in with GitHub",
+		"logout": "Sign out",
+		"logoutFailed": "Sign-out failed. Please try again shortly.",
+		"loginCancelled": "You cancelled the GitHub sign-in.",
+		"loginFailed": "Sign-in failed. Please try again shortly."
+	},
+	"profile": {
+		"open": "Change name",
+		"title": "Change display name",
+		"label": "Display name",
+		"help": "2 to 20 characters. Names on entries you already posted do not change.",
+		"save": "Save",
+		"saving": "Saving…",
+		"cancel": "Close",
+		"loggedOut": "Your sign-in has ended. Please sign in again.",
+		"unknown": "We could not confirm that it was saved. Please save again.",
+		"rate": "Too many requests. Please save again shortly.",
+		"wait": "Save in {seconds} s",
+		"failed": "Could not save. Please try again shortly."
+	},
+	"guestbook": {
+		"title": "Guestbook",
+		"formLabel": "Write an entry",
+		"nameLabel": "Name (optional)",
+		"nameHelp": "Leave it empty to post under a guest name.",
+		"signedInAs": "Posting as",
+		"bodyLabel": "Message",
+		"counter": "{count}/{max}",
+		"nearLimit": "You are close to the character limit.",
+		"notice": "You cannot edit or delete an entry yourself. The privacy notice explains how to request removal.",
+		"submit": "Post",
+		"sending": "Sending…",
+		"wait": "You can post in {seconds} s",
+		"posted": "Your entry was posted",
+		"resend": "Send the same entry again",
+		"resendWait": "Send again in {seconds} s",
+		"restart": "Write a new one",
+		"unsure": "We could not confirm that it was saved",
+		"unsureHelp": "Sending the same entry again saves it only once.",
+		"unsureSession": "Your session changed, so it cannot be sent again. Check the list to see whether it was saved.",
+		"restartWarning": "Your previous entry may have been saved. Please check the list first.",
+		"traceId": "Reference: {id}",
+		"listLabel": "Entries",
+		"loading": "Loading entries…",
+		"empty": "No entries yet. Be the first to write one.",
+		"loadFailed": "Could not load entries.",
+		"refreshFailed": "Could not check for new entries.",
+		"reload": "Reload",
+		"moreFailed": "Could not load older entries.",
+		"retry": "Try again",
+		"more": "Show older entries",
+		"loadingMore": "Loading…",
+		"anonymous": "Guest",
+		"user": "GitHub user",
+		"mine": "Yours",
+		"justNow": "just now"
+	},
+	"nameRules": {
+		"control": "A name cannot contain line breaks or control characters.",
+		"invisible": "A name cannot contain invisible or text-direction characters.",
+		"edge_space": "A name cannot start or end with a space.",
+		"repeated_space": "A name cannot contain consecutive spaces.",
+		"length": "A name must be 2 to 20 characters.",
+		"unknown": "This name cannot be used."
+	},
+	"errors": {
+		"bodyEmpty": "Please enter a message.",
+		"bodyTooLong": "A message can be up to 500 characters.",
+		"bodyTooManyLines": "A message can be up to 10 lines.",
+		"bodyInvalid": "The message contains characters that are not allowed or has an invalid format.",
+		"rate": "You are posting too often. Please try again shortly.",
+		"locked": "Posting is paused for maintenance.",
+		"lockedReason": "Posting is paused for maintenance. Reason: {reason}",
+		"session": "Could not verify your session. Please refresh and try again.",
+		"signedOut": "Your sign-in has ended. If you post again, it will appear as a guest entry.",
+		"generic": "Could not post your entry. Please try again shortly."
+	},
+	"cookieNotice": {
+		"label": "Cookie notice",
+		"text": "This site uses cookies to remember your sign-in, language and theme. It does not use advertising or tracking cookies.",
+		"more": "Learn more",
+		"confirm": "OK"
+	},
+	"notFound": {
+		"title": "Page not found",
+		"home": "Go home"
+	},
+	"errorPage": {
+		"title": "Something went wrong",
+		"body": "The page could not be displayed.",
+		"retry": "Try again",
+		"home": "Go home"
+	}
+}

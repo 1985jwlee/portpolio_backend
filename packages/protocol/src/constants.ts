@@ -8,6 +8,7 @@ export const DISPLAY_NAME_MAX_CHARS = 20;
 /** `invalid_display_name` 의 `details.rule` 값 — 서버의 규칙 이름과 웹 문구를 잇는 목록이다. */
 export const DISPLAY_NAME_RULES = [
 	"control",
+	"invisible",
 	"edge_space",
 	"repeated_space",
 	"length",

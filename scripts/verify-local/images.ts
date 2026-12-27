@@ -37,7 +37,7 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 [ "$ready" = yes ] && ok web-healthz "/healthz 200" || ng web-healthz "/healthz 30초 안에 200 아님"
-curl -s -D - -o /dev/null --max-time 10 http://127.0.0.1:3010/ | grep -iE '^content-security-policy:.*nonce-' >/dev/null && ok web-csp-nonce "CSP 에 nonce" || ng web-csp-nonce "CSP nonce 없음"
+curl -s -D - -o /dev/null --max-time 10 http://127.0.0.1:3010/ko | grep -iE '^content-security-policy:.*nonce-' >/dev/null && ok web-csp-nonce "CSP 에 nonce" || ng web-csp-nonce "CSP nonce 없음"
 start=$(date +%s)
 docker stop -t 15 ${WEB_CONTAINER} >/dev/null 2>&1
 elapsed=$(( $(date +%s) - start ))

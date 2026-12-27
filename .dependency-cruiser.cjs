@@ -200,11 +200,15 @@ module.exports = {
 		{
 			name: "B8-web-server",
 			// app/ 전체를 열지 않는다 — 거기에는 "use client" 파일도 둘 수 있다.
-			comment: "apps/web/src/server 는 server 자신과 app/api 만 임포트한다",
+			comment: "apps/web/src/server 는 server 자신·app/api·방명록 페이지만 임포트한다",
 			severity: "error",
 			from: {
 				path: "^apps/web/src/",
-				pathNot: "^apps/web/src/(server|app/api)/",
+				pathNot: [
+					"^apps/web/src/(server|app/api)/",
+					// 첫 목록을 서버가 그린다 — `app/` 전체가 아니라 이 파일 하나만 연다.
+					"^apps/web/src/app/\\[locale\\]/guestbook/page\\.tsx$",
+				],
 			},
 			to: { path: "^apps/web/src/server/" },
 		},

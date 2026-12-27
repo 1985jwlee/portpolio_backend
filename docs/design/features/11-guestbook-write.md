@@ -459,7 +459,7 @@ classDiagram
 | 값 객체 | 규칙 | 위반 시 |
 |---|---|---|
 | `EntryBody` | NFC 정규화 → 앞뒤 공백 제거 → 1~**500** 코드포인트, 최대 **10줄**(개행 `\n` 기준 9개), 제어 문자(탭·개행 제외) 거부 | `ValidationError` `validation_failed` (`fields:[{path:'body', rule}]`) |
-| `DisplayName` | NFC → 앞뒤 공백 제거 → 2~**20** 코드포인트, 제어 문자·연속 공백 2개 이상 거부 | 위와 동일 |
+| `DisplayName` | NFC → 2~**20** 코드포인트, 제어 문자, 방향 제어·보이지 않는 문자, 앞뒤 공백(자동으로 자르지 않는다), 연속 공백 2개 이상 거부 | 위와 동일 |
 | `Emoji` | 고정 6종 `👍 ❤️ 🎉 😂 🤔 👀` 화이트리스트(`protocol` 상수). 변형 선택자 포함 정규형으로 비교 | `ValidationError` |
 | `ReasonCode` | `spam` · `abuse` · `personal_info` · `off_topic` · `other` (03 §4.1 과 같은 `protocol` 상수) | `ValidationError` |
 | `note`(신고 메모) | 0~200 코드포인트 | `ValidationError` |
