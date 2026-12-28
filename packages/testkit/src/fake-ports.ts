@@ -13,7 +13,7 @@ import type {
 	Receive,
 	Subscription,
 } from "@pf/kernel";
-import { ValidationError } from "@pf/kernel";
+import { TransientError, ValidationError } from "@pf/kernel";
 
 // 부동소수 오차 허용치(토큰 단위) — 운영 구현과 같은 경계 판정을 하게 한다.
 const EPSILON = 1e-9;
@@ -128,6 +128,8 @@ export class FakeKeyValueCache<V> implements KeyValueCache<V> {
 		string,
 		{ value: V; setAtMs: number; ttlMs: number }
 	>();
+	readonly #inFlight = new Map<string, Promise<V>>();
+	#joined = 0;
 
 	constructor(clock: Clock, capacity: number) {
 		this.#clock = clock;
@@ -162,8 +164,50 @@ export class FakeKeyValueCache<V> implements KeyValueCache<V> {
 		}
 	}
 
+	getOrLoad(
+		key: string,
+		load: (signal: AbortSignal) => Promise<V>,
+		{ timeoutMs }: { readonly timeoutMs: number },
+	): Promise<V> {
+		// 조회부터 등록까지 `await` 가 없어야 한다 — 틈이 생기면 원본을 두 번 부른다.
+		const running = this.#inFlight.get(key);
+		if (running !== undefined) {
+			this.#joined += 1;
+			return running;
+		}
+		const signal = AbortSignal.timeout(timeoutMs);
+		const timedOut = new Promise<never>((_resolve, reject) => {
+			signal.addEventListener("abort", () => {
+				reject(
+					new TransientError({
+						message: "원본 읽기가 시간 제한을 넘었다",
+						details: { timeoutMs },
+						cause: signal.reason,
+					}),
+				);
+			});
+		});
+		// `Promise.try` — 원본이 동기로 던져도 정리가 등록보다 먼저 돌지 않는다.
+		const flight: Promise<V> = Promise.race([
+			Promise.try(() => load(signal)),
+			timedOut,
+		]).finally(() => {
+			// 무효화 뒤에 새로 등록된 읽기는 지우지 않는다.
+			if (this.#inFlight.get(key) === flight) {
+				this.#inFlight.delete(key);
+			}
+		});
+		this.#inFlight.set(key, flight);
+		return flight;
+	}
+
+	joinedCount(): number {
+		return this.#joined;
+	}
+
 	invalidate(key: string): void {
 		this.#entries.delete(key);
+		this.#inFlight.delete(key);
 	}
 }
 
