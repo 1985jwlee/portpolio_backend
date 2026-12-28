@@ -18,6 +18,8 @@ export default function proxy(request: NextRequest): NextResponse {
 }
 
 // docs/design/01-repository-structure.md 의 matcher — api·내부 경로·정적 자원은 제외한다.
+// 점이 든 주소도 처리해야 번역된 404 와 CSP 를 받는다. 루트에 파일을 더하면 제외 목록에 넣는다.
+// Next 가 빌드 때 읽어 리터럴이어야 한다.
 export const config = {
-	matcher: ["/((?!api|healthz|readyz|metrics|_next|_vercel|.*\\..*).*)"],
+	matcher: ["/((?!api|healthz|readyz|metrics|_next|_vercel|favicon\\.ico).*)"],
 };

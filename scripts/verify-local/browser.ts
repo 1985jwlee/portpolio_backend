@@ -362,6 +362,17 @@ async function restartWhileLimited(page: Page, base: string): Promise<void> {
 		await staysDisabled(page, page.getByRole("button", { name: "새로 쓰기" })),
 		"429 대기 중에 새로 쓰기가 켜져 있다",
 	);
+	// 속성만 보면 onClick 의 가드를 지워도 통과한다. 키로 눌러 실제 동작을 본다.
+	// click() 은 aria-disabled 가 풀릴 때까지 기다리므로 쓰지 않는다.
+	const waiting = page.getByRole("button", { name: /초 뒤에 다시 보내기/ });
+	await page.getByRole("button", { name: "새로 쓰기" }).focus();
+	await page.keyboard.press("Enter");
+	await page.waitForTimeout(200);
+	expect((await waiting.count()) === 1, "429 대기 중에 새로 쓰기가 눌렸다");
+	await waiting.focus();
+	await page.keyboard.press("Enter");
+	await page.waitForTimeout(200);
+	expect(posts === 2, `429 대기 중에 다시 보냈다: ${posts}번`);
 }
 
 async function failedRefetch(page: Page, base: string): Promise<void> {
@@ -631,6 +642,170 @@ async function keyboardDialog(page: Page, base: string): Promise<void> {
 	);
 }
 
+/** 서버가 거절한 칸을 고치면 그 칸의 표시가 풀리고, 초점은 버튼에 남는다. */
+async function fixAfterRejection(page: Page, base: string): Promise<void> {
+	const until = (selector: string) =>
+		page.waitForSelector(selector, { state: "attached", timeout: 10_000 });
+	await answerPosts(
+		page,
+		400,
+		errorBody("invalid_display_name", { rule: "invisible" }),
+	);
+	await openPage(page, `${base}/ko/guestbook`);
+	await page.locator("#entry-name").fill("a");
+	await fillAndPost(page, "거절될 글");
+	await shown(page, "보이지 않는 문자");
+	expect(await focused(page, SUBMIT), "거절 뒤 초점이 제출 버튼에 없다");
+	await until('#entry-name[aria-invalid="true"]');
+	await page.locator("#entry-name").fill("테스트이름");
+	await until('#entry-name[aria-invalid="false"]');
+	await until("#entry-name-error:empty");
+
+	await page.unrouteAll();
+	await answerPosts(page, 400, errorBody("validation_failed"));
+	await page.locator(SUBMIT).click();
+	await until('#entry-body[aria-invalid="true"]');
+	await page.locator("#entry-body").fill("고친 글");
+	await until('#entry-body[aria-invalid="false"]');
+	await until("#entry-body-error:empty");
+
+	await page.locator("#entry-body").fill("가".repeat(510));
+	await shown(page, "글자 수 제한을 넘었습니다.");
+	await until("#entry-body-count.err");
+	await until('#entry-body[aria-invalid="true"]');
+	await page.locator("#entry-body").fill("가".repeat(500));
+	await until('#entry-body[aria-invalid="false"]');
+	await until("#entry-body-count:not(.err)");
+}
+
+/** 버튼이 교체되거나 잠겨도 초점이 폼 안에 남는다. */
+async function focusKept(page: Page, base: string): Promise<void> {
+	const held: Route[] = [];
+	let posts = 0;
+	await page.route(ENTRIES_URL, (route) => {
+		if (route.request().method() !== "POST") return route.fallback();
+		posts += 1;
+		if (posts === 1) return route.abort();
+		held.push(route);
+		return undefined;
+	});
+	await openPage(page, `${base}/ko/guestbook`);
+	await fillAndPost(page, "끊기는 글");
+	const resend = page.getByRole("button", { name: "같은 글 다시 보내기" });
+	await resend.waitFor({ timeout: 10_000 });
+	const isFocused = (button: Locator) =>
+		button.evaluate((node) => node === node.ownerDocument.activeElement);
+	await page.waitForTimeout(200);
+	expect(await isFocused(resend), "결과 불명 뒤 초점이 다시 보내기에 없다");
+	await resend.click();
+	await waitUntil(page, () => held.length === 1, "다시 보내지 않았다");
+	await page.waitForTimeout(200);
+	expect(await focused(page, SUBMIT), "다시 보내는 중 초점이 제출 버튼에 없다");
+	await held[0]?.abort();
+
+	await page.unrouteAll();
+	await interceptMe(page, ME_SIGNED_IN);
+	await page.route("**/api/me/profile", (route) =>
+		route.fulfill({
+			status: 400,
+			contentType: "application/json",
+			body: errorBody("invalid_display_name", { rule: "invisible" }),
+		}),
+	);
+	await openPage(page, `${base}/ko`);
+	await page.getByRole("button", { name: "이름 변경" }).click();
+	await page.getByRole("button", { name: "저장" }).click();
+	await shown(page, "보이지 않는 문자");
+	expect(
+		await focused(page, 'dialog[open] button[type="submit"]'),
+		"프로필 저장 거절 뒤 초점이 저장 버튼에 없다",
+	);
+}
+
+/** 언어·테마 버튼과 본문의 왼쪽 위 좌표. */
+async function headerPositions(page: Page): Promise<string> {
+	const boxes: string[] = [];
+	for (const selector of [
+		".header-tools > :nth-child(1)",
+		".header-tools > :nth-child(2)",
+		"#main",
+	]) {
+		const box = await page.locator(selector).boundingBox();
+		boxes.push(`${selector}=${box?.x},${box?.y}`);
+	}
+	return boxes.join(" ");
+}
+
+async function noShiftOnSignIn(page: Page, base: string): Promise<void> {
+	for (const width of [500, 700, 1280]) {
+		for (const me of [ME_ANONYMOUS, ME_SIGNED_IN]) {
+			const gate = Promise.withResolvers<void>();
+			await page.unrouteAll();
+			await page.route("**/api/me", async (route) => {
+				await gate.promise;
+				await route.fulfill({
+					contentType: "application/json",
+					body: JSON.stringify(me),
+				});
+			});
+			await page.setViewportSize({ width, height: VIEWPORT.height });
+			await page.goto(`${base}/ko/guestbook`);
+			await shown(page, "확인하는 중");
+			const before = await headerPositions(page);
+			gate.resolve();
+			await page.locator(".auth-menu .user-name").waitFor({ timeout: 10_000 });
+			const after = await headerPositions(page);
+			expect(
+				before === after,
+				`${width}px ${me.kind} 위치가 밀렸다: ${before} → ${after}`,
+			);
+		}
+	}
+}
+
+const TITLES = [
+	["/ko", "portfolio"],
+	["/ko/guestbook", "방명록 · portfolio"],
+	["/en/guestbook", "Guestbook · portfolio"],
+	["/ko/privacy", "개인정보 안내 · portfolio"],
+	["/en/privacy", "Privacy notice · portfolio"],
+	["/ko/no-such-page", "페이지를 찾을 수 없습니다 · portfolio"],
+	["/en/no-such-page", "Page not found · portfolio"],
+] as const;
+
+async function addressesAndTitles(page: Page, base: string): Promise<void> {
+	await openPage(page, `${base}/ko/v1.0`);
+	await shown(page, "페이지를 찾을 수 없습니다");
+	for (const href of ["/ko/v1.0", "/en/v1.0"]) {
+		expect(
+			(await page.locator(`.site-header a[href="${href}"]`).count()) === 1,
+			`/ko/v1.0 의 언어 전환 링크에 ${href} 가 없다`,
+		);
+	}
+	await openPage(page, `${base}/no-such-file.txt`);
+	await shown(page, "페이지를 찾을 수 없습니다");
+	expect(
+		new URL(page.url()).pathname === "/ko/no-such-file.txt",
+		`넘겨진 주소가 다르다: ${page.url()}`,
+	);
+	expect(
+		(await page.locator('#main a[href="/ko"]').count()) === 1,
+		"404 에 홈 링크가 없다",
+	);
+	expect(
+		(await page.title()) === "페이지를 찾을 수 없습니다 · portfolio",
+		`/no-such-file.txt 제목: ${await page.title()}`,
+	);
+	for (const [path, title] of TITLES) {
+		await openPage(page, `${base}${path}`);
+		const found = await page.title();
+		expect(found === title, `${path} 제목: ${found}`);
+	}
+	await openPage(page, `${base}/en`);
+	const name = await page.locator(".auth-menu .user-name").textContent();
+	expect(/^Guest-[0-9a-f]{4}$/.test(name ?? ""), `영어 손님 이름: ${name}`);
+}
+
 async function scene(
 	browser: Browser,
 	id: string,
@@ -676,6 +851,10 @@ async function guestbookScenes(
 		["시계 어긋남", skewedClock],
 		["키보드 작성·언어", keyboardOnly],
 		["키보드 대화상자", keyboardDialog],
+		["거절 뒤 고치기", fixAfterRejection],
+		["결과 불명의 초점", focusKept],
+		["로그인 확인 전후 위치", noShiftOnSignIn],
+		["주소·제목·영어 이름", addressesAndTitles],
 	] as const;
 	const rows: BrowserRow[] = [];
 	for (const [id, run] of scenes) {

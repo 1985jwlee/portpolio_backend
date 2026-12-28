@@ -3,6 +3,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EntryCard } from "../src/components/guestbook/entry-card.tsx";
 import type { Entry } from "../src/lib/guestbook.ts";
+import en from "../src/messages/en.json";
 import ko from "../src/messages/ko.json";
 
 const AT = "2026-12-27T00:00:00.000Z";
@@ -39,5 +40,44 @@ describe("EntryCard", () => {
 
 	test("미래 시각은 방금", () => {
 		expect(render(Date.parse(AT) - 600_000)).toContain(ko.guestbook.justNow);
+	});
+});
+
+describe("손님 이름 (#59)", () => {
+	const renderName = (
+		locale: "ko" | "en",
+		authorKind: "user" | "anonymous",
+		displayName: string,
+	) =>
+		renderToStaticMarkup(
+			<NextIntlClientProvider
+				locale={locale}
+				messages={locale === "ko" ? ko : en}
+				timeZone="Asia/Seoul"
+			>
+				<EntryCard
+					now={Date.parse(AT)}
+					entry={
+						{
+							id: "1",
+							displayName,
+							body: "x",
+							authorKind,
+							isMine: false,
+							createdAt: AT,
+						} as unknown as Entry
+					}
+				/>
+			</NextIntlClientProvider>,
+		);
+
+	test.each([
+		["en", "anonymous", "손님-3fa9", "Guest-3fa9"],
+		["en", "user", "손님-3fa9", "손님-3fa9"],
+		["en", "anonymous", "직접 쓴 이름", "직접 쓴 이름"],
+		["en", "anonymous", "손님-3fa9a", "손님-3fa9a"],
+		["ko", "anonymous", "손님-3fa9", "손님-3fa9"],
+	] as const)("%s %s %s → %s", (locale, kind, name, shown) => {
+		expect(renderName(locale, kind, name)).toContain(`<bdi>${shown}</bdi>`);
 	});
 });

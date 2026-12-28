@@ -1,6 +1,6 @@
 {
 	"meta": {
-		"title": "portpolio",
+		"title": "portfolio",
 		"description": "포트폴리오 사이트"
 	},
 	"nav": {
@@ -23,6 +23,7 @@
 		"toGuestbook": "방명록 남기러 가기"
 	},
 	"auth": {
+		"guestName": "손님-{suffix}",
 		"checking": "확인하는 중…",
 		"unknown": "로그인 상태를 확인하지 못했습니다.",
 		"admin": "(관리자)",
@@ -55,6 +56,7 @@
 		"bodyLabel": "내용",
 		"counter": "{count}/{max}",
 		"nearLimit": "글자 수 제한에 가깝습니다.",
+		"overLimit": "글자 수 제한을 넘었습니다.",
 		"notice": "남긴 글은 직접 수정하거나 삭제할 수 없습니다. 삭제 요청 방법은 개인정보 안내에 있습니다.",
 		"submit": "남기기",
 		"sending": "보내는 중…",

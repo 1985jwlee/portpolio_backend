@@ -11,7 +11,7 @@ export function SiteHeader({ theme }: { theme: Theme | undefined }) {
 		<header className="site-header">
 			<div className="wrap">
 				<Link href="/" className="brand">
-					portpolio
+					portfolio
 				</Link>
 				<nav className="nav" aria-label={t("label")}>
 					<Link href="/">{t("home")}</Link>

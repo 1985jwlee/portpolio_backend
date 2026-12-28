@@ -1,6 +1,6 @@
 {
 	"meta": {
-		"title": "portpolio",
+		"title": "portfolio",
 		"description": "Portfolio site"
 	},
 	"nav": {
@@ -23,6 +23,7 @@
 		"toGuestbook": "Sign the guestbook"
 	},
 	"auth": {
+		"guestName": "Guest-{suffix}",
 		"checking": "Checking…",
 		"unknown": "Could not check your sign-in status.",
 		"admin": "(admin)",
@@ -55,6 +56,7 @@
 		"bodyLabel": "Message",
 		"counter": "{count}/{max}",
 		"nearLimit": "You are close to the character limit.",
+		"overLimit": "You are over the character limit.",
 		"notice": "You cannot edit or delete an entry yourself. The privacy notice explains how to request removal.",
 		"submit": "Post",
 		"sending": "Sending…",

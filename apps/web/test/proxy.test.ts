@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
-import proxy from "../src/proxy.ts";
+import proxy, { config } from "../src/proxy.ts";
 
 const call = (path: string, headers: Record<string, string> = {}) =>
 	proxy(new NextRequest(`http://localhost${path}`, { headers }));
@@ -45,4 +46,29 @@ describe("proxy", () => {
 			response.headers.get("x-middleware-request-content-security-policy"),
 		).toBe(csp(response));
 	});
+});
+
+describe("matcher", () => {
+	const matches = (url: string) =>
+		unstable_doesMiddlewareMatch({ config, url });
+
+	// 점이 든 주소도 언어 처리를 거쳐야 번역된 404 와 CSP 를 받는다(#53).
+	test.each([
+		"/",
+		"/ko",
+		"/none",
+		"/ko/v1.0",
+		"/en/a.b/c",
+		"/no-such-file.txt",
+		"/korea.txt",
+	])("%s 는 걸린다", (url) => {
+		expect(matches(url)).toBe(true);
+	});
+
+	test.each(["/api/me", "/healthz", "/_next/static/a.js", "/favicon.ico"])(
+		"%s 는 걸리지 않는다",
+		(url) => {
+			expect(matches(url)).toBe(false);
+		},
+	);
 });

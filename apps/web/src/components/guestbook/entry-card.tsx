@@ -8,7 +8,10 @@ export function EntryCard({ entry, now }: { entry: Entry; now: number }) {
 	return (
 		<article className="card entry">
 			<header className="entry-meta">
-				<UserName name={entry.displayName} />
+				<UserName
+					name={entry.displayName}
+					guest={entry.authorKind === "anonymous"}
+				/>
 				<span className="badge">{t(entry.authorKind)}</span>
 				{entry.isMine ? <span className="badge">{t("mine")}</span> : null}
 				<time className="help" dateTime={entry.createdAt}>

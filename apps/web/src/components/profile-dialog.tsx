@@ -94,7 +94,12 @@ export function ProfileDialog({
 							id="profile-name"
 							className="input"
 							value={name}
-							onChange={(event) => setName(event.target.value)}
+							onChange={(event) => {
+								setName(event.target.value);
+								if (failure?.code === "invalid_display_name") {
+									setFailure(undefined);
+								}
+							}}
 							aria-invalid={failure?.code === "invalid_display_name"}
 							aria-describedby="profile-help profile-error"
 						/>
@@ -109,7 +114,7 @@ export function ProfileDialog({
 						<button
 							type="submit"
 							className="btn btn-primary"
-							disabled={saving || wait > 0}
+							aria-disabled={saving || wait > 0}
 						>
 							{saveLabel()}
 						</button>
