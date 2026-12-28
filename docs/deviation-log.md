@@ -109,6 +109,8 @@
 | DV-087 | 2026-12-26 | S3 | `features/11 §3.4` 본문 규칙 | 짝 깨진 서로게이트를 다루지 않았다 | 구현 계획 | 본문·이름·잠금 사유에서 거절한다 | A | 설계 공백 | `modules/guestbook/test/unit/entry-body.test.ts` |
 | DV-088 | 2026-12-28 | S5-1·S5-3 | `tech-stack` 스타일, `design/07 §1·§4`, `features/15` WB-05·06, `design/12 §4` | 설계의 Tailwind·shadcn·MDX·react-hook-form 을 쓰지 않았고, 방명록 서버 렌더는 쿠키를 넘기지 않으며, `/privacy` 의 보관·IP 문구가 12 §4 와 다르다(자동 삭제 없음, 오류 기록에 주소가 남을 수 있음) | 계획·구현 | 토큰 + 일반 CSS, 컴포넌트 상태, 개인정보 문구는 코드가 하는 일을 적었다. 설계 문서에 현행 주석 | G | 설계 공백 | `scripts/verify-local/browser.ts`(장면·axe) |
 | DV-089 | 2026-12-28 | S5-3 | `design/07 §9` | 초기 JS 목표 170KB(gzip) 를 4.1KB 넘는다(174.1KB, `nomodule` 제외, 이번 런 실측 — 근거는 gitignore 된 `.pipeline-dev/` 산출물) | 구현 | 그대로 두고 TD-24 24-7 로 남김 | G | 설계 공백 | 없음 |
+| DV-090 | 2026-12-29 | S4-8 | `design/18 §3.2`·`§10` 지표 | 합류 횟수를 `pf_cache_requests_total{result="joined"}` 로 설계했으나 지표를 내보낼 자리가 아직 없다 | 구현 계획 | 메모리 어댑터와 testkit 대역의 `joinedCount()` 메서드로만 두고 `/metrics` 연결은 S7-7 로 남김([TD-25](domains/tech-debt.md) 25-5) | G | 범위 조정 | `packages/infra/test/contract/key-value-cache.contract.ts` |
+| DV-091 | 2026-12-29 | S4-8 | `design/11 S4-8 행` · `design/18 §3.2` | 한 행에 병합·논리 만료·세대 가드·지표·head 공유·`UpgradeAdmission` 이 묶여 있는데 지금은 사용처가 없다 | 0단계 사용자 결정(Q1) | 병합·시간 제한·합류 횟수만 구현하고 나머지는 남김. 11·18·ADR-049 에 현행 주석 | H (결정) | 범위 조정 | `packages/infra/test/contract/key-value-cache.contract.ts` |
  발견·수정한 설계 결함 (참고)
 구현 전에 코드 없이 문서만으로 독립 검토를 세 차례 돌렸고, 각 지적은 직접 근거를 확인한 뒤 반영했다. 이 표는 구현 시작 **이전**의 이력이라 위 편차 로그와 구분한다.
 

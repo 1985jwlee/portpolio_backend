@@ -1,7 +1,7 @@
 # ADR-049: 핫 캐시와 몰림 대응(병합 먼저, 보존은 열화 모드에서만, 단계적 열화 사다리, 기다리는 곳마다 상한)
 - 상태: Accepted
 - 날짜: 2026-11-06
-- 구현: 2026-12-22 기준 아직 구현하지 않았다. 결정 1~11은 design/18에 설계로만 있고, M1 몫(single-flight, 타임아웃 예산 정렬, `503 overloaded`)은 S4-8·S6-11·S6-12에서, 방문자 상한과 대기실은 S6-13에서 만든다. 지금 있는 것은 병합 캐시가 올라탈 `KeyValueCache` 포트와 메모리 어댑터(S1-8)뿐이다.
+- 구현: 2026-12-29 기준 일부다. `KeyValueCache.getOrLoad` 의 병합(보존 0초)·시간 제한·합류 횟수만 있고 아직 사용처가 없다(S4-8 일부). 나머지는 design/18에 설계로만 있다. M1 몫 중 첫 페이지 연결은 S6-11, 타임아웃 예산 정렬·`503 overloaded` 는 S6-12, 방문자 상한과 대기실은 S6-13에서 만든다.
 - 근거: AC-013(동시 50, API p95 ≤ 300ms, LCP ≤ 2.5s) · G14 ⑦ 합격선(제안값) · ADR-024(Redis 이음새·장애 거동) · ADR-038(재고 두 게이트) · ADR-021(동시성) · ADR-018(CQRS) · ADR-033(호스트 6코어 1.9GHz) · U19(입장 토큰 + 속도 제한만) · 개발 PC 측정(2026-11-06, 호스트 재측정 필요) · HC-5 정수 시뮬레이션(2026-11-06, design/18 §4.4.6)
 - 관련 문서: [design/18](../design/18-hot-cache-and-surge-control.md) (정본), [design/08 §9.1](../design/08-test-strategy.md), [F11 §3.6](../design/features/11-guestbook-write.md), [F12](../design/features/12-guestbook-read.md), [database-schema §4-2·§10](../domains/database-schema.md), [F14](../design/features/14-realtime.md), [F17](../design/features/17-ops-observability.md), [P2 §4](../design/phases/02-commerce.md)
 

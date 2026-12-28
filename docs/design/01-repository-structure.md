@@ -474,7 +474,7 @@ flowchart TD
 
 **지금 구현(2026-12-25)은 위 키 중 `API_INTERNAL_URL` 만 읽는다.** `apps/web/src/server/config.ts` 가 `@pf/config` 로 읽고(기본 `http://api:3001`, URL 이 아니면 던진다), BFF 전달자와 서버용 Eden 클라이언트가 쓴다. 처음 부를 때 읽는다(`next build` 가 라우트 모듈을 실행하기 때문). 운영의 `/api/*` 는 아직 nginx 가 api 로 바로 보낸다([TD-20](../domains/tech-debt.md) 20-3). `WEB_PORT`·`SEO_INDEXING` 은 읽지 않고 포트는 컨테이너의 `PORT`·`HOSTNAME` 이 정한다. 나머지는 SSR·색인 기능이 들어올 때의 설계다.
 
-**web `proxy.ts` matcher**: `/healthz`, `/readyz`, `/metrics`, `/api` 와 정적 자원은 반드시 제외한다. 예: `'/((?!api|healthz|readyz|metrics|_next|_vercel|.*\\..*).*)'`. 제외하지 않으면 로케일 협상이 이 경로를 `/en/healthz` 로 307 리다이렉트하고 따라간 결과가 404 가 된다(G3 실측: `/healthz`·`/api/time` 모두 재현).
+**web `proxy.ts` matcher**: `/healthz`, `/readyz`, `/metrics`, `/api` 와 정적 자원은 반드시 제외한다. 지금 값은 `'/((?!api|healthz|readyz|metrics|_next|_vercel|favicon\\.ico).*)'` 한 패턴이다(2026-12-29). 점이 든 주소도 처리해야 번역된 404 와 CSP 를 받으므로, 점 든 경로를 통째로 빼지 않고 `favicon.ico` 만 뺀다. 루트에 파일을 더하면 제외 목록에 넣는다([14](14-seo-and-error-pages.md) §1). 제외하지 않으면 로케일 협상이 이 경로를 `/en/healthz` 로 307 리다이렉트하고 따라간 결과가 404 가 된다(G3 실측: `/healthz`·`/api/time` 모두 재현).
 
 **도구 버전(로컬 실측, 2026-11-04)**: gitleaks 8.30.1, age 1.3.2, Playwright 1.64.1(`@playwright/test`), testcontainers 12.2.1, k3d v5.9.0(k3s v1.35.5), Envoy Gateway v1.9.3, Gateway API v1.7.0 — 구현 시작 시 재조회한다([tech-stack §11.1](../domains/tech-stack.md)).
 

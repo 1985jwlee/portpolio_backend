@@ -79,7 +79,7 @@ docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/co
     ```
   - 백업은 지우지 않고 쌓는다. 매일 백업·회전·외부 보관은 아직 없다(S8-4).
 - **`0001_display_name_length_check`(적용됨, 2026-12-24)**: 이것이 위에서 말한 두 번째 마이그레이션이다([TD-19](../domains/tech-debt.md) 19-1). 첫 백업의 복원을 확인한 뒤 운영에 적용했다(8-6절). 그래서 업데이트에서 마이그레이션 단계를 건너뛰던 예외는 끝났고, 업데이트마다 위 절차대로 `migrate-with-backup.sh` 를 돌린다. 되돌릴 이미지 `sha-08c2695` 도 이름을 20자로 막으므로 되돌려도 40자 제약에 걸리지 않는다. `0001` 은 `check:migration-additive` 가 생기기 전에 `main` 에 들어와 CI 가 판정하지 않았고, 앞의 근거는 두 이미지의 코드를 비교해 본 것이다.
-- **되돌리기(U9)**: `.env` 의 `PF_IMAGE_TAG` 를 직전 값으로 → 반입 파일도 직전 `<SHA>` 로 → `pfc up -d`(설정이 바뀌었으면 `pfc restart proxy`). 마이그레이션은 되돌리지 않는다.
+- **되돌리기(U9)**: `.env` 의 `PF_IMAGE_TAG` 를 직전 값으로 → 반입 파일도 직전 `<SHA>` 로 → `pfc up -d`(설정이 바뀌었으면 `pfc restart proxy`). 마이그레이션은 되돌리지 않는다. 사이트 표기를 `portfolio` 로 바꾸기 전의 web 이미지로 되돌리면 새 `live:check` 의 `ssr` 항목이 실패한다. 이 실패는 되돌리기가 실패했다는 뜻이 아니다.
 - **2026-12-25 변경의 배포 순서(PR 둘)**: ① Bun·`elysia`·`next` 업그레이드([TD-21](../domains/tech-debt.md))를 먼저 병합·배포한다. ② 그다음 BFF 전달자·Eden([TD-20](../domains/tech-debt.md) 20-1·20-2)을 올린다. ②에서는 nginx 설정을 바꾸지 않는다(`/api/*` 는 계속 api 직행). 상류 전환(20-3)은 BFF 가 든 web 이미지가 떠 있는 것을 확인한 뒤의 별도 일이다. **①보다 앞 태그로 되돌리면 고친 취약점이 다시 돌아온다** — 되돌렸으면 기록하고 곧 다시 올린다. 병합 뒤에는 병합 커밋의 `ci` 에서 `audit` 잡(`bun audit` 와 `check:advisories`) 결과를 확인한다.
 - **G3 실패 시**: ADR-022 — `Dockerfile.web` 실행 단계를 Node 22 로 바꾸는 PR 을 내고 새 이미지로 업데이트한다.
 - **Funnel 끄기**: `tailscale funnel --https=443 off`. 사이트 전체가 닫히고 대체 페이지는 아직 없다(TD-17 17-3).
@@ -97,13 +97,13 @@ docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/co
 4. `pfc ps` 에서 worker 가 healthy 인지 본다.
 5. 브라우저에서 `/ko/guestbook` 을 열어 화면으로 글 하나를 쓰고 목록에 나오는지 본다. 페이지 HTML 에 그 글이 들어 있는지(서버 렌더)와 `pfc logs web` 에 `guestbook prefetch failed` 가 없는지 확인한다. 공개 주소의 `/` 는 `/ko`·`/en` 으로의 307 이어야 한다.
    - 사람이 볼 것(L4): 실제 로그인 뒤 원래 화면으로 돌아오기, 표시 이름 변경, 두 언어, 콘솔 CSP 위반 0, 스크린리더·400% 확대·터치.
-   - `bun run live:check` 는 `/` 307 과 `/ko` 를 보지만 **방명록은 보지 않는다.** 화면 배포 전의 사이트에 새 `live:check` 를 돌리면 실패한다.
+   - `bun run live:check` 는 `/` 307 과 `/ko` 를 보지만 **방명록은 보지 않는다.** 화면 배포 전의 사이트에 새 `live:check` 를 돌리면 실패한다. `ssr` 은 HTML 의 `portfolio` 를 찾으므로, 그 표기 변경(2026-12-29)을 배포하기 전의 운영에 돌려도 실패한다.
    - 공개한 날짜를 배포 기록에 적는다. 보관 정리 30일 기한을 이날부터 센다([TD-23](../domains/tech-debt.md) 23-1).
 6. DB 크기(`pg_database_size`)와 서버 디스크 여유(`df`)를 배포 기록에 적는다. 정기 확인이 이 값과 비교한다.
 
 직전 백업은 `identity.request_key` 와 `guestbook.request_key` 의 내용을 뺀다(구조만 담는다).
 
-**되돌리기**: 글쓰기만 막으려면 쓰기 잠금을 켠다. 코드를 되돌리려면 직전 이미지 태그로 `pfc up -d` 한다. 새 표는 남고 옛 코드는 읽지 않는다. **직전 이미지로 `migrate` 를 다시 돌리지 않는다.** 옛 `roles.json` 이 새 표의 권한을 거둬 간다.
+**되돌리기**: 글쓰기만 막으려면 쓰기 잠금을 켠다. 코드를 되돌리려면 직전 이미지 태그로 `pfc up -d` 한다. 새 표는 남고 옛 코드는 읽지 않는다. **직전 이미지로 `migrate` 를 다시 돌리지 않는다.** 옛 `roles.json` 이 새 표의 권한을 거둬 간다. 옛 web 이미지에서 `live:check` 의 `ssr` 실패는 5절의 U9 설명을 본다.
 
 ### 5-0-2. 쓰기 잠금
 
@@ -191,7 +191,7 @@ bun run verify:local [--only a,b] [--skip a] [--images] [--hold] [--check-fresh]
 - **단계**: preflight → isolation → l1(typecheck·lint·arch) → l2(루트 `bun test`) → db → stack → live → browser → (images, `--images` 를 줄 때만) → teardown. 보고서는 `.local-verify/report.md`(사람용)·`report.json` 이다.
 - **무엇을 띄우나**: WSL docker 의 일회용 Postgres(compose 프로젝트 `pf-localverify`, 호스트 **55434**)와 api·worker·web, 같은 출처 개발 proxy(`scripts/dev-proxy.ts`, `localhost:8080`). **사람의 dev DB(55432)는 건드리지 않는다.** 웹은 `HOSTNAME=127.0.0.1` 로 뜬다. 끝나면 프로세스·포트·compose 프로젝트·볼륨을 모두 지운다.
 - **`--base-commit <sha>`**: 격리 검사(로그인 경로 보호 파일이 기준 대비 바뀌지 않았는지)는 **이 인자를 줄 때만** 돈다. 주지 않으면 isolation 은 `건너뜀` 이고 `--only isolation` 만 쳐도 종료 코드 0 이다 — 격리를 확인하려면 기준을 꼭 준다. 허용 블록(`auth-menu.tsx` 의 64-70줄)이 `6c90be8` 기준 줄 번호라 다른 기준에서는 맞지 않을 수 있다(TD-18 18-8).
-- **`--images`**: WSL docker 로 server·web 이미지를 빌드해 `build.yml` 의 스모크 기준(설정 없이 세 진입점 종료 코드 78, web `/healthz` 200, `/ko` 의 CSP nonce, `docker stop -t 15` 의 시간·종료 코드)을 되풀이한다. Trivy·푸시는 하지 않는다. CI 의 web 스모크가 보는 `/` 307 과 `/ko` 200 은 로컬 쪽에 없다(TD-18 18-12).
+- **`--images`**: WSL docker 로 server·web 이미지를 빌드해 `build.yml` 의 스모크 기준(설정 없이 세 진입점 종료 코드 78, web `/healthz` 200, `/ko` 의 CSP nonce, `docker stop -t 15` 의 시간·종료 코드)을 되풀이한다. Trivy·푸시는 하지 않는다. CI 의 web 스모크가 보는 `/` 307, `/ko` 200, 페이지 제목, `/en/v1.0` 의 CSP nonce 는 로컬 쪽에 없다(TD-18 18-12).
 - **`--hold`**: 스택을 띄운 채 멈춘다. 사람이 ① 개발 OAuth App 의 콜백이 `http://localhost:8080/api/auth/github/callback` 인지 확인하고 ② 브라우저에서 로그인해 `/api/me` 의 `kind`·`isAdmin` 을 보고 ③ 로그아웃 뒤 `anonymous` 로 돌아오는지 본다. Enter 를 누르면 정리로 간다. 결과는 `report.md` 의 "사람 확인" 칸에 적는다(숫자 ID·Client ID·쿠키 값은 적지 않는다). 일회용 DB 라 로그인 흔적이 사람의 dev DB 에 남지 않는다.
 - **`--check-fresh`**: 보고서가 지금 작업 트리의 결과인지만 본다(HEAD 와 작업 트리 지문 비교). 보고서를 인용하기 전에 한다. 보고서 머리의 "미커밋 변경 위의 결과" 경고를 지나치지 않는다.
 - **인용할 때 주의**: 실행마다 `.local-verify/logs/` 를 비우므로 이전 실행의 로그 경로는 사라진다. browser 단계는 `docs/portfolio/screenshots/` 를 덮어쓴다(TD-18 18-10). docker 가 없는 호스트에서는 db 이후 단계가 `불가` 인 채 **종료 코드 0** 일 수 있다 — `exit=0` 만 보지 말고 단계별 행을 본다(TD-18 18-11).

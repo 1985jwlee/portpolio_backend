@@ -21,7 +21,7 @@ M1은 Redis를 쓰지 않는다(ADR-022). 그런데 그 자리를 무엇이 대�
 |---|---|---|---|
 | `RateLimiter` | 키(세션·행위자)별 토큰 버킷/윈도우 판정 | 프로세스 메모리 | `INCR`+TTL 또는 스크립트 |
 | `PresenceCounter` | 접속자 수 집계(근사) | gateway 메모리 | 집합/카운터 + TTL |
-| `KeyValueCache` | 짧은 TTL 캐시(세션 검증 결과 등) | 프로세스 메모리 | `GET`/`SET EX` |
+| `KeyValueCache` | 짧은 TTL 캐시(세션 검증 결과 등), 같은 키 동시 읽기 병합(`getOrLoad`, 2026-12-29) | 프로세스 메모리 | `GET`/`SET EX` |
 | `EventTransport` | outbox 이벤트를 구독 모듈로 전달 | Postgres 폴링 + `NOTIFY` | Redis Streams(소비자 그룹), ADR-031 |
 | `StockReservation` (Phase 3) | 재고 원자 선점. 연산은 `reserve`·`release`·`confirm`·`restock`·`peek`(phases/00 §5.4). 영역 문서에서 `StockStore`라고 부르던 것과 같은 포트다 | 없음 | Lua 스크립트(ADR-010), 단일 Redis 인스턴스(P0 D6) |
 

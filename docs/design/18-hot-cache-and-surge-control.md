@@ -136,6 +136,8 @@ flowchart TB
 
 `KeyValueCache` 포트(ADR-024)의 M1 메모리 어댑터를 **병합·논리 만료·세대 가드**가 있는 구현으로 둔다. 포트 시그니처는 바꾸지 않고 `getOrLoad` 를 추가한다(제안).
 
+> **현행(2026-12-29, S4-8 일부).** 구현한 것은 병합과 시간 제한이다. 시그니처는 `getOrLoad(key, load(signal), { timeoutMs })` 이고 `softTtlMs`·`hardTtlMs`·`jitter`·`retain` 은 없다. `set` 으로 넣은 값을 보지 않고 결과도 저장하지 않는다(보존 0초). 시간이 넘으면 모두 `TransientError` 를 받고, `invalidate` 는 진행 중인 키도 잊어 뒤의 호출이 새로 읽는다. 진행 중 키에는 상한이 없다(`timeoutMs` 뒤에 지워진다). 합류 횟수는 메모리 어댑터의 `joinedCount()` 이고 `/metrics` 에는 아직 없다. 아래 표의 논리 만료·지터·stale-if-error·세대 가드는 아직 설계다. 첫 사용처(S6-11) 전에 DB 읽기가 `signal` 이나 시간 제한을 받아야 한다.
+
 | 항목 | 규칙(제안) |
 |---|---|
 | 연산 | `getOrLoad(key, loader, { softTtlMs, hardTtlMs, jitter, timeoutMs, retain })`. `retain=false` 면 **병합만**(완료 즉시 버림, 보존 0초) |
@@ -866,7 +868,7 @@ P2 §4.8 의 "입장 토큰"은 **`reserve` 앞의 토큰 버킷(Redis `INCR` �
 
 | 단계 | 구현 범위 | 조건 |
 |---|---|---|
-| M1 (구현함) | single-flight(병합), 타임아웃 예산 정렬, `503 overloaded` 응답 | 즉시 — 이 셋만 M1 구현 범위 |
+| M1 (구현함 — 2026-12-29 기준 병합만. 타임아웃 예산 정렬·`503 overloaded` 는 아직) | single-flight(병합), 타임아웃 예산 정렬, `503 overloaded` 응답 | 즉시 — 이 셋만 M1 구현 범위 |
 | 이후 (구현 보류) | 그림자 모드 자동 진입, 우선순위 클래스 C0~C5 집행, 클래스 세마포어·풀 대기 상한, 회로 차단, 사다리 1~3 자동 집행 | S9-6 측정 이후 **측정으로 필요가 확인될 때** 개별로 구현 |
 
 위 표는 구현 범위만 바꾼다. 위 단계 배치 표의 M1 행과 S6-12 의 완료 기준 중 ‘이후’ 항목은 필요가 확인되기 전까지 구현하지 않는다(설계 정본으로는 남는다).
