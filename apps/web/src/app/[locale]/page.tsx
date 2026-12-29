@@ -5,7 +5,7 @@ export default function Page() {
 	const t = useTranslations("home");
 	return (
 		<div className="stack">
-			<h1>portpolio</h1>
+			<h1>portfolio</h1>
 			<p>{t("intro")}</p>
 			<p>
 				<Link href="/guestbook">{t("toGuestbook")}</Link>

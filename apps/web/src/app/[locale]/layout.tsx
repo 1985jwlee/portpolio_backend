@@ -18,7 +18,11 @@ export async function generateMetadata({ params }: { params: Params }) {
 	const { locale } = await params;
 	if (!hasLocale(routing.locales, locale)) return {};
 	const t = await getTranslations({ locale, namespace: "meta" });
-	return { title: t("title"), description: t("description") };
+	const site = t("title");
+	return {
+		title: { default: site, template: `%s · ${site}` },
+		description: t("description"),
+	};
 }
 
 function SkipLink() {

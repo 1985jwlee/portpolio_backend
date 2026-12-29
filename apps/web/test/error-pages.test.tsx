@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
+import { generateMetadata as restMetadata } from "../src/app/[locale]/[...rest]/page.tsx";
 import ErrorPage from "../src/app/[locale]/error.tsx";
 import GlobalError from "../src/app/global-error.tsx";
 import en from "../src/messages/en.json";
@@ -36,5 +37,18 @@ describe("오류 화면", () => {
 		const html = renderToStaticMarkup(<GlobalError />);
 		expect(html).toContain("문제가 생겼습니다");
 		expect(html).toContain("Something went wrong");
+	});
+});
+
+describe("없는 주소의 제목", () => {
+	// 이 export 가 없으면 스크립트가 돈 뒤 404 제목이 사이트 이름으로 바뀐다(#56).
+	test("[...rest] 의 generateMetadata 도 404 를 던진다", () => {
+		let thrown: unknown;
+		try {
+			restMetadata();
+		} catch (error) {
+			thrown = error;
+		}
+		expect(thrown).toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
 	});
 });

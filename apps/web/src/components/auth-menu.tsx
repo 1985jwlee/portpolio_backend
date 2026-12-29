@@ -51,7 +51,7 @@ export function AuthMenu() {
 	const { me } = state;
 	return (
 		<div className="auth-menu">
-			<UserName name={me.displayName} />
+			<UserName name={me.displayName} guest={me.kind === "anonymous"} />
 			{me.isAdmin ? <span>{t("admin")}</span> : null}
 			<ProfileDialog
 				currentName={me.displayName}

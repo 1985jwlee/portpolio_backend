@@ -45,9 +45,9 @@ bun run screenshots --base http://localhost:8080   # 이미 떠 있는 같은 �
 | `capturedAtUtc`·`edgeVersion`·`bunVersion` | 촬영 시각과 도구 버전. `capturedAtUtc` 때문에 다시 찍으면 `manifest.json` 은 항상 바뀐다 |
 | `note` | 고정 응답이라는 사실을 적은 문구 |
 
-현재 기록은 `head` `3866b2a`, `dirty` `true` 다(2026-12-27 UTC 촬영, 방명록 화면 작업 중). 즉 공개 전에 커밋된 코드가 아니라 작업 중인 코드의 화면이다. 커밋한 뒤 같은 코드로 한 번 더 찍으면 `dirty: false` 기록을 남길 수 있다.
+지금 기록의 값은 `manifest.json` 을 본다. `dirty` 가 `true` 면 커밋된 코드가 아니라 작업 중인 코드의 화면이다. 커밋한 뒤 같은 코드로 한 번 더 찍으면 `dirty: false` 기록을 남길 수 있다.
 
 ## 알려진 주의
 
-- `bun run verify:local` 의 browser 단계도 같은 스크립트를 `--base http://localhost:8080` 으로 불러서 **이 폴더의 PNG 와 `manifest.json` 을 덮어쓴다.** 돌릴 때마다 추적 파일이 바뀌고, 장면 중간에 실패하면 PNG 일부만 새것이고 `manifest.json` 은 옛것일 수 있다. 기록은 [TD-18](../../domains/tech-debt.md) 18-9 이다.
+- `bun run verify:local` 의 browser 단계도 같은 스크립트를 `--base http://localhost:8080` 으로 불러서 **이 폴더의 PNG 와 `manifest.json` 을 덮어쓴다.** 돌릴 때마다 추적 파일이 바뀌고, 장면 중간에 실패하면 PNG 일부만 새것이고 `manifest.json` 은 옛것일 수 있다. 기록은 [TD-18](../../domains/tech-debt.md) 18-10 이다.
 - 이 화면들은 L3(로컬 대역) 증거이고 L4(운영) 증거가 아니다.

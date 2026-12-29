@@ -43,6 +43,7 @@ User-agent: *
 Disallow: /
 ```
 
+- **proxy matcher 제외(`robots.ts`·`sitemap.ts`·아이콘을 만들 때)**: 지금 `apps/web/src/proxy.ts` 의 matcher 는 `favicon.ico` 말고는 점 든 루트 주소도 처리한다. `/robots.txt`·`/sitemap.xml`·`/icon.svg`·`/apple-icon.png` 을 만들면 제외 목록에 함께 넣는다. 빼먹으면 로케일 협상이 `/ko/…`·`/en/…` 으로 넘긴다. 확인은 라우트 함수를 부르지 말고 HTTP 요청으로 한다(§1.2·§3.1 에도 같다).
 - 데모 화면(`guestbook` 등)은 **Disallow 하지 않는다.** 막으면 크롤러가 `noindex` 를 읽지 못해 URL만 색인되는 경우가 있다.
 
 ### 1.2 sitemap (`app/sitemap.ts`)
@@ -52,6 +53,8 @@ Disallow: /
 - 절대 URL 은 `PUBLIC_ORIGIN` 으로 만든다. 빌드 시 `PUBLIC_ORIGIN` 이 없으면 **빌드를 실패**시킨다(상대 URL sitemap 방지).
 
 ## 2. 페이지 메타데이터
+
+> **현행(2026-12-29).** 아래 표에서 구현한 것은 `title` 뿐이다. 템플릿은 `%s · portfolio`, 홈은 `portfolio` 이고 방명록·개인정보·404 화면이 페이지별 제목을 낸다. 나머지 항목과 `lib/seo/` 빌더는 아직 없다.
 
 `generateMetadata` 를 `lib/seo/metadata.ts` 한 곳의 빌더로 감싼다. 페이지는 키만 넘기고 문구는 `messages`/MDX frontmatter 에서 온다.
 
@@ -65,7 +68,7 @@ Disallow: /
 | `openGraph` | `type: website`, `siteName`, `locale`(`ko_KR`/`en_US`), `alternateLocale`, `url`, `title`, `description`, `images` |
 | `twitter` | `card: summary_large_image`, `title`, `description`, `images`. `creator` 는 `site.seo.twitterHandle`(null 이면 생략) |
 | `robots` | §1 표에 따라 페이지별 |
-| `<html lang>` | 로케일(`ko` / `en`). 루트 `not-found`/`global-error` 는 2개 언어 병기이므로 `lang="ko"` + 본문에 `lang="en"` 구간 표기 |
+| `<html lang>` | 로케일(`ko` / `en`). `global-error` 는 2개 언어 병기이므로 `lang="ko"` + 본문에 `lang="en"` 구간 표기(루트 `not-found` 는 두지 않는다, §5.1) |
 | 값이 `null` | 해당 필드 생략(빈 문자열을 넣지 않는다) |
 
 문구 자체(사이트 이름, 소개 문장)는 **사용자 제공**이다([12](12-content.md) 체크리스트). 이 문서는 구조만 정한다.
@@ -124,7 +127,7 @@ Disallow: /
 | 상황 | 화면 | HTTP | 주요 헤더 | 색인 |
 |---|---|---|---|---|
 | 없는 경로(로케일 안) | `[locale]/not-found.tsx` | 404 | `Cache-Control: no-store` | noindex |
-| 없는 경로(로케일 모름·루트) | 루트 `not-found.tsx`(**ko/en 병기**) | 404 | 위와 동일 | noindex |
+| 없는 경로(로케일 모름·루트) | **`/ko`·`/en` 으로 307** 뒤 위의 `[locale]/not-found.tsx` | 307 → 404 | 위와 동일 | noindex |
 | 관리자 아닌데 `/admin` | `ForbiddenView` | **403** | `no-store` | noindex |
 | 서버 렌더 중 예외 | `[locale]/error.tsx`(오류 경계) | 500 | `X-Trace-Id` | noindex |
 | 루트 레이아웃 실패 | `global-error.tsx`(**자기 `<html>`**, 의존성 없는 ko/en 병기) | 500 | 위와 동일 | noindex |
@@ -134,6 +137,8 @@ Disallow: /
 | 호스트·Funnel 다운 | 앱 주소는 **응답 없음**(연결 오류 — 자동 절체 없음, 수용). 별도 주소의 정적 대체 페이지가 수동 전환 안내를 담는다([16](16-outage-fallback-page.md)) | 앱 주소: 없음 / 대체 페이지: **200** | 대체 페이지: `<meta name="robots" content="noindex">`(Worker 절체의 503 + `Retry-After` 는 도메인 확보 시 후속) | noindex |
 | 오프라인(브라우저) | 인라인 `OfflineNotice`(서비스 워커 없음, 오프라인 페이지 없음) | — | — | — |
 
+- **언어를 모르는 주소(2026-12-29 결정)**: 처음 설계는 루트 `not-found.tsx` 에 ko/en 을 병기했지만, `proxy.ts` 가 `/no-such-file.txt` 같은 주소를 언어 구간으로 넘기는 방식으로 바꿨다. 루트 404 는 만들지 않았고 `global-not-found` 도 쓰지 않는다. `[locale]` 안에서 그려야 nonce 가 붙고 번역된 문구가 나오기 때문이다.
+- **404 제목은 두 곳에서 낸다**: `[locale]/not-found.tsx` 의 `generateMetadata` 와 `[locale]/[...rest]/page.tsx` 의 `generateMetadata`(여기서도 `notFound()` 를 던진다). 뒤의 것이 없으면 스크립트가 돈 뒤 제목이 사이트 이름으로 바뀐다.
 - 오류 화면에는 **상태 코드를 그대로** 쓴다(404 를 200 으로 돌려주는 "soft 404" 금지).
 - 403 은 `/admin` 의 서버 판정(06 §5) 결과다. 존재를 숨기고 싶으면 404 로 바꿀 수 있으나 07 의 결정(403 화면)을 따른다.
 
@@ -178,7 +183,6 @@ apps/web/src/app/
 ├─ sitemap.ts                 # §1.2
 ├─ icon.svg  favicon.ico  apple-icon.png
 ├─ global-error.tsx           # 루트 레이아웃 실패. 자기 <html>, 의존성 없음
-├─ not-found.tsx              # 로케일 모를 때 (ko/en 병기)
 └─ [locale]/
    ├─ layout.tsx              # <html lang>, 메타 기본값(generateMetadata), JSON-LD(홈/about)
    ├─ page.tsx  about/  architecture/  privacy/      # 색인 대상
@@ -333,7 +337,8 @@ flowchart TD
     Q -- "nginx: web 업스트림 502/503/504" --> P["정적 paused.html (503, Retry-After)"]
     Q -- "라우팅: 없는 경로" --> L{"로케일을 알 수 있는가"}
     L -- "예" --> N1["로케일별 not-found (404)"]
-    L -- "아니오" --> N2["루트 not-found ko/en 병기 (404)"]
+    L -- "아니오" --> N2["/ko·/en 으로 307"]
+    N2 --> N1
     Q -- "관리자 아님" --> F["ForbiddenView (403)"]
     Q -- "서버 렌더 예외" --> R{"루트 레이아웃인가"}
     R -- "예" --> G["global-error (500, 자기 html)"]
@@ -362,7 +367,7 @@ flowchart TD
 | 색인 대상 4개 경로 | `<title>`, `description`, canonical, hreflang, OG, `twitter:card` 존재 | L2 |
 | 데모·관리·로그인 | `noindex` 메타 | L2 |
 | JSON-LD | 유효 JSON, `null` 필드 없음, 이메일 없음, `<` 이스케이프 | L2 |
-| 없는 경로 / 로케일 모름 | 404 + 올바른 화면, `noindex` | L3 |
+| 없는 경로 / 로케일 모름 | 404(로케일 모름은 307 뒤) + 올바른 화면·제목, `noindex` | L3 |
 | 일부러 던진 서버 예외 | 500, `X-Trace-Id`, 화면에 코드, 스택 없음, 서버 로그에 `trace_id` | L3 |
 | web 중지 | nginx 가 503 `paused.html`, `Retry-After` | L3 |
 | 접근성 | 오류 화면 axe 검사 위반 0, 키보드만으로 재시도 | L3 |

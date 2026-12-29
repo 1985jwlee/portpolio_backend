@@ -203,6 +203,15 @@ jobs:
           headers="$(curl -s -D - -o /dev/null --max-time 10 http://127.0.0.1:3000/ko)"
           echo "$headers" | grep -iE '^content-security-policy:.*nonce-' > /dev/null || { echo "::error::/ko 응답 CSP 에 nonce 가 없다"; exit 1; }
           [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:3000/ko)" = 200 ] || { echo "::error::/ko 가 200 이 아니다"; exit 1; }
+          # 제목은 응답 HTML 에 있다. 404 본문도 봐야 해 curl 에 -f 를 붙이지 않는다.
+          for pair in '/ko|portfolio' '/ko/guestbook|방명록 · portfolio' '/en/privacy|Privacy notice · portfolio' \
+            '/ko/no-such|페이지를 찾을 수 없습니다 · portfolio' '/en/v1.0|Page not found · portfolio'; do
+            path="${pair%%|*}"
+            curl -s --max-time 10 "http://127.0.0.1:3000$path" | grep -F "<title>${pair#*|}</title>" > /dev/null \
+              || { echo "::error::$path 의 제목이 '${pair#*|}' 이 아니다"; exit 1; }
+          done
+          curl -s -D - -o /dev/null --max-time 10 http://127.0.0.1:3000/en/v1.0 | grep -iE '^content-security-policy:.*nonce-' > /dev/null \
+            || { echo "::error::/en/v1.0 응답 CSP 에 nonce 가 없다"; exit 1; }
           start="$(date +%s)"
           docker stop -t 15 web > /dev/null
           elapsed=$(( $(date +%s) - start ))

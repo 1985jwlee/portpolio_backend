@@ -36,6 +36,19 @@ export type PostState =
 	| { readonly status: "rejected"; readonly failure: ApiFailure }
 	| { readonly status: "posted" };
 
+const REJECTION_CODE = {
+	name: "invalid_display_name",
+	body: "validation_failed",
+} as const;
+
+/** 고친 칸의 거절만 거둔다 — 429·401·잠금 안내는 입력을 고쳐도 남아야 한다. */
+export function afterEdit(state: PostState, field: "name" | "body"): PostState {
+	return state.status === "rejected" &&
+		state.failure.code === REJECTION_CODE[field]
+		? { status: "idle", restarted: false }
+		: state;
+}
+
 const sleep = (ms: number) =>
 	new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -149,5 +162,9 @@ export function usePostEntry() {
 		void client.invalidateQueries({ queryKey: ENTRIES_QUERY_KEY });
 	};
 
-	return { state, sent, submit, restart };
+	const edited = (field: "name" | "body") => {
+		setState((current) => afterEdit(current, field));
+	};
+
+	return { state, sent, submit, restart, edited };
 }

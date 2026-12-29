@@ -265,6 +265,10 @@ classDiagram
     }
     class KeyValueCache {
         <<interface>>
+        +get(key) V
+        +set(key, value, ttlMs) void
+        +getOrLoad(key, load, options) Promise~V~
+        +invalidate(key) void
     }
     class EventTransport {
         <<interface>>

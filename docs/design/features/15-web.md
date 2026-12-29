@@ -462,7 +462,7 @@ M1 에서는 **서버로 수집하지 않는다.** 이유: 수집 엔드포인�
 | 상태 | 서버: 로케일(경로), 테마(쿠키 `theme`). 클라이언트: 없음(Provider 가 보유) |
 | 데이터 | 로케일 사전(`messages/{ko,en}.json`), 쿠키 `NEXT_LOCALE`·`theme` |
 
-로케일 협상(`proxy.ts`, next-intl `localePrefix: 'always'`). **matcher 는 `/healthz`·`/readyz`·`/metrics`·`/api`·`_next`·정적 파일을 제외해야 한다** — 제외하지 않으면 이 경로가 `/en/…` 으로 307 리다이렉트된 뒤 404 가 된다(G3 실측, 01 §8.5). 같은 `proxy.ts` 가 요청별 nonce 로 CSP 헤더를 설정하며, 이 때문에 콘텐츠 페이지도 동적 렌더다(10 §2):
+로케일 협상(`proxy.ts`, next-intl `localePrefix: 'always'`). **matcher 는 `/healthz`·`/readyz`·`/metrics`·`/api`·`_next`·정적 파일을 제외해야 한다**(현행: 점 든 주소는 처리하고 정적 파일은 `favicon.ico` 만 이름으로 뺀다, [01](../01-repository-structure.md) §8.5) — 제외하지 않으면 이 경로가 `/en/…` 으로 307 리다이렉트된 뒤 404 가 된다(G3 실측, 01 §8.5). 같은 `proxy.ts` 가 요청별 nonce 로 CSP 헤더를 설정하며, 이 때문에 콘텐츠 페이지도 동적 렌더다(10 §2):
 
 ```mermaid
 flowchart TD
@@ -1163,7 +1163,7 @@ flowchart TD
 | 상태 | `me.kind`: `anonymous` \| `user`, `me.isAdmin` — 서버가 계산한 값만 쓴다 |
 | 데이터 | `GET /api/me`, `GET /api/auth/github?returnTo=`, `POST /api/auth/logout`, `PUT /api/me/profile` |
 
-`AuthMenu` 표시: 익명 → "손님-xxxx" + [GitHub로 로그인]. 로그인 → 표시 이름 + [프로필][로그아웃](+ 관리자면 [관리자]).
+`AuthMenu` 표시: 익명 → "손님-xxxx"(영어 화면에서는 표시만 "Guest-xxxx", 저장값은 `손님-xxxx`) + [GitHub로 로그인]. 로그인 → 표시 이름 + [프로필][로그아웃](+ 관리자면 [관리자]).
 
 ```mermaid
 sequenceDiagram

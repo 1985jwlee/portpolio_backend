@@ -65,6 +65,16 @@ export function checkBody(
 	return undefined;
 }
 
+const NEAR_LIMIT = 450;
+
+/** 글자 수 안내 — 반환값은 `guestbook` 문구 키다. 넘었다는 경계는 `checkBody` 의 `too_long` 과 같다. */
+export function limitNotice(
+	count: number,
+): "nearLimit" | "overLimit" | undefined {
+	if (count > ENTRY_BODY_MAX_CHARS) return "overLimit";
+	return count > NEAR_LIMIT ? "nearLimit" : undefined;
+}
+
 function isEntry(value: unknown): value is Entry {
 	const entry = value as Partial<Entry> | null;
 	return typeof entry?.id === "string" && typeof entry.body === "string";

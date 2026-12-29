@@ -151,7 +151,7 @@ async function checkRoot(base: URL): Promise<ReadonlyArray<CheckResult>> {
 			html: await response.text(),
 		});
 	}
-	const ssr = samples.every((sample) => sample.html.includes("portpolio"));
+	const ssr = samples.every((sample) => sample.html.includes("portfolio"));
 	return [
 		checkNonce(samples),
 		{ id: "ssr", ok: ssr, detail: ssr ? "SSR 문구 포함" : "SSR 문구 없음" },

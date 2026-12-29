@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
 	checkBody,
 	type Entry,
+	limitNotice,
 	mergeEntries,
 	postEntry,
 	relativeTime,
@@ -222,5 +223,21 @@ describe("relativeTime", () => {
 		expect(relativeTime("en", at, Date.parse(at) + 7_200_000)).toBe(
 			"2 hours ago",
 		);
+	});
+});
+
+describe("limitNotice (#58)", () => {
+	test.each([
+		[450, undefined],
+		[451, "nearLimit"],
+		[500, "nearLimit"],
+		[501, "overLimit"],
+	] as const)("%i 자는 %s", (count, expected) => {
+		expect(limitNotice(count)).toBe(expected);
+	});
+
+	test("넘었다는 경계가 checkBody 의 too_long 과 같다", () => {
+		expect(checkBody("가".repeat(500))).toBeUndefined();
+		expect(checkBody("가".repeat(501))).toBe("too_long");
 	});
 });

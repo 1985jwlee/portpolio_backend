@@ -114,17 +114,36 @@ main.wrap {
 	gap: 0.75rem;
 }
 .header-tools {
-	margin-left: auto;
+	flex: 1 1 37rem;
+	min-width: 0;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 0.75rem;
 }
+/* 로그인 영역의 폭·높이가 내용에 좌우되지 않아야 확인 전후로 위치가 밀리지 않는다. */
 .auth-menu {
+	flex: 1 1 0;
+	min-width: 0;
+	min-height: 2.5rem;
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
+	justify-content: flex-end;
 	gap: 0.5rem;
+}
+/* 닫힌 대화상자 안에도 `.err` 가 있어 직계만 본다. */
+.auth-menu:has(> .err) {
+	flex-wrap: wrap;
+}
+.auth-menu > :not(dialog):not(.err) {
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+.auth-menu > span.user-name {
+	flex-shrink: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 .site-footer {
 	border-top: 1px solid var(--color-border);
@@ -216,7 +235,8 @@ main.wrap {
 .btn-ghost:hover {
 	background: var(--color-surface-sunken);
 }
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled="true"] {
 	opacity: 0.45;
 	cursor: not-allowed;
 }
@@ -333,14 +353,15 @@ td {
 	.btn,
 	.input,
 	.seg a,
-	.seg label span {
+	.seg label span,
+	.auth-menu {
 		min-height: var(--tap-min);
 	}
 }
 @media (max-width: 39.999rem) {
-	.header-tools {
-		margin-left: 0;
-		width: 100%;
+	.auth-menu {
+		flex-basis: 100%;
+		justify-content: flex-start;
 	}
 	form .btn {
 		width: 100%;

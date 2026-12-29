@@ -13,6 +13,11 @@ import { logRequestId } from "../../../server/forward.ts";
 
 const PREFETCH_TIMEOUT_MS = 2_000;
 
+export async function generateMetadata() {
+	const t = await getTranslations("guestbook");
+	return { title: t("title") };
+}
+
 export default async function GuestbookPage() {
 	const t = await getTranslations("guestbook");
 	const requestId = (await headers()).get("x-request-id");

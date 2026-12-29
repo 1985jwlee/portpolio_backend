@@ -3,7 +3,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
-import { usePostEntry } from "../src/hooks/use-post-entry.ts";
+import {
+	afterEdit,
+	type PostState,
+	usePostEntry,
+} from "../src/hooks/use-post-entry.ts";
 import { ME_QUERY_KEY } from "../src/lib/me.ts";
 
 const user = (userId: string) => ({
@@ -144,5 +148,35 @@ describe("usePostEntry", () => {
 		await first;
 		await hook.submit();
 		expect(posts).toHaveLength(3);
+	});
+});
+
+describe("afterEdit — 고친 칸의 거절만 거둔다 (#54)", () => {
+	const rejected = (status: number, code: string): PostState => ({
+		status: "rejected",
+		failure: { status, code } as Extract<
+			PostState,
+			{ status: "rejected" }
+		>["failure"],
+	});
+
+	test.each([
+		["name", "invalid_display_name"],
+		["body", "validation_failed"],
+	] as const)("%s 칸의 %s 는 idle 이 된다", (field, code) => {
+		expect(afterEdit(rejected(400, code), field)).toEqual({
+			status: "idle",
+			restarted: false,
+		});
+	});
+
+	test.each([
+		["name", 400, "validation_failed"],
+		["body", 400, "invalid_display_name"],
+		["name", 429, "rate_limited"],
+		["body", 423, "write_locked"],
+	] as const)("%s 를 고쳐도 %i %s 는 남는다", (field, status, code) => {
+		const state = rejected(status, code);
+		expect(afterEdit(state, field)).toBe(state);
 	});
 });
