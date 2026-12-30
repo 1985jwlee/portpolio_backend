@@ -13,6 +13,9 @@ type Entry<V> = {
 	readonly ttlMs: number;
 };
 
+/** `setTimeout` 이 받는 가장 긴 지연(32비트). 넘는 값은 1ms 로 바뀐다. */
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
+
 export class MemoryKeyValueCache<V> implements KeyValueCache<V> {
 	readonly #clock: Clock;
 	readonly #capacity: number;
@@ -89,7 +92,12 @@ export class MemoryKeyValueCache<V> implements KeyValueCache<V> {
 		// 직접 작성(H): 원본 읽기 시간 초과.
 		const abctrl = new AbortController();
 		const { signal } = abctrl;
-		const timer = setTimeout(() => abctrl.abort(new DOMException("원본읽기 시간 초과", "TimeoutError")), timeoutMs);
+		// AI 수정: 지연을 타이머 상한으로 자른다(넘으면 setTimeout 이 1ms 로 바꾼다). 메시지 띄어쓰기를 맞추고 Biome 형식으로 줄을 나눴다.
+		const timer = setTimeout(
+			() =>
+				abctrl.abort(new DOMException("원본 읽기 시간 초과", "TimeoutError")),
+			Math.min(timeoutMs, MAX_TIMER_DELAY_MS),
+		);
 		// 직접 작성 끝
 		const timedOut = new Promise<never>((_resolve, reject) => {
 			signal.addEventListener("abort", () => {

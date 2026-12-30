@@ -1,5 +1,5 @@
 // 보조 포트 4종의 시험 대역 — 운영 구현(`@pf/infra`)과 같은 계약 스위트를 통과하는 가장 단순한 구현이다.
-// testkit 은 infra 를 임포트할 수 없어(순환, B5) 운영 구현과 코드를 나누지 않는다. 검증·청소 같은 운영 방어는 두지 않는다.
+// testkit 은 infra 를 임포트할 수 없어(순환, B5) 운영 구현과 코드를 나누지 않는다. 청소 같은 운영 방어는 두지 않고, 입력 검증은 계약 시험이 요구하는 것만 둔다.
 // `Map.delete` 를 쓰므로 B11-write 제외 경로(`packages/testkit/src/`)에 있다(Q3).
 import type {
 	Clock,
@@ -120,6 +120,9 @@ export class FakePresenceCounter implements PresenceCounter {
 	}
 }
 
+/** `setTimeout` 이 받는 가장 긴 지연(32비트). 넘는 값은 1ms 로 바뀐다. */
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
+
 /** TTL·용량 상한(가장 오래 안 쓴 키 축출) 대역. 읽기도 최근성을 갱신한다. */
 export class FakeKeyValueCache<V> implements KeyValueCache<V> {
 	readonly #clock: Clock;
@@ -169,6 +172,14 @@ export class FakeKeyValueCache<V> implements KeyValueCache<V> {
 		load: (signal: AbortSignal) => Promise<V>,
 		{ timeoutMs }: { readonly timeoutMs: number },
 	): Promise<V> {
+		if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+			return Promise.reject(
+				new ValidationError({
+					message: "timeoutMs 는 0 보다 큰 유한한 수여야 한다",
+					details: { timeoutMs },
+				}),
+			);
+		}
 		// 조회부터 등록까지 `await` 가 없어야 한다 — 틈이 생기면 원본을 두 번 부른다.
 		const running = this.#inFlight.get(key);
 		if (running !== undefined) {
@@ -178,7 +189,12 @@ export class FakeKeyValueCache<V> implements KeyValueCache<V> {
 		// 직접 작성(H): 원본 읽기 시간 초과.
 		const abctrl = new AbortController();
 		const { signal } = abctrl;
-		const timer = setTimeout(() => abctrl.abort(new DOMException("원본읽기 시간 초과", "TimeoutError")), timeoutMs);
+		// AI 수정: 지연을 타이머 상한으로 자른다(넘으면 setTimeout 이 1ms 로 바꾼다). 메시지 띄어쓰기를 맞추고 Biome 형식으로 줄을 나눴다.
+		const timer = setTimeout(
+			() =>
+				abctrl.abort(new DOMException("원본 읽기 시간 초과", "TimeoutError")),
+			Math.min(timeoutMs, MAX_TIMER_DELAY_MS),
+		);
 		// 직접 작성 끝
 		const timedOut = new Promise<never>((_resolve, reject) => {
 			signal.addEventListener("abort", () => {

@@ -1,6 +1,10 @@
 // KeyValueCache 계약 스위트. 시험 파일이 아니다(이름에 .test 없음).
 import { afterEach, describe, expect, jest, test } from "bun:test";
-import { type KeyValueCache, TransientError } from "@pf/kernel";
+import {
+	type KeyValueCache,
+	TransientError,
+	ValidationError,
+} from "@pf/kernel";
 import { FakeClock } from "@pf/testkit";
 
 export type CoalescingCache = KeyValueCache<string> & {
@@ -249,9 +253,48 @@ export function runKeyValueCacheContract(
 			const res = await call;
 			expect(res).toBe("v");
 			jest.advanceTimersByTime(OPTIONS.timeoutMs);
-			expect(signals.length).toBeGreaterThan(0);
+			// AI 수정: 원본이 한 번만 불렸다는 것까지 고정하려고 `toBeGreaterThan(0)` 을 `toHaveLength(1)` 로 바꿨다.
+			expect(signals).toHaveLength(1);
 			expect(signals[0]?.aborted).toBeFalse();
 		});
 		// 직접 작성 끝
+
+		test("실패로 끝난 읽기의 signal 도 timeoutMs 뒤에 중단되지 않는다", async () => {
+			jest.useFakeTimers();
+			const cache = make();
+			const { pending, signals, load } = source();
+			const call = cache.getOrLoad("a", load, OPTIONS);
+			const failure = new Error("원본 실패");
+			pending[0]?.reject(failure);
+			await expect(call).rejects.toBe(failure);
+			jest.advanceTimersByTime(OPTIONS.timeoutMs);
+			expect(signals).toHaveLength(1);
+			expect(signals[0]?.aborted).toBeFalse();
+		});
+
+		test.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
+			"timeoutMs %p 은 ValidationError 이고 원본을 부르지 않는다",
+			async (timeoutMs) => {
+				const cache = make();
+				const { pending, load } = source();
+				await expect(cache.getOrLoad("a", load, { timeoutMs })).rejects.toThrow(
+					ValidationError,
+				);
+				expect(pending).toHaveLength(0);
+			},
+		);
+
+		test("타이머 상한(2^31-1ms)을 넘는 timeoutMs 는 곧바로 시간 초과가 되지 않는다", async () => {
+			jest.useFakeTimers();
+			const cache = make();
+			const { pending, signals, load } = source();
+			const call = cache.getOrLoad("a", load, { timeoutMs: 2 ** 31 });
+			// 시간 초과로 거부돼도 아래 단언까지 가도록 결과를 값으로 받는다.
+			const result = call.catch((error: unknown) => error);
+			jest.advanceTimersByTime(1000);
+			expect(signals[0]?.aborted).toBeFalse();
+			pending[0]?.resolve("v");
+			expect(await result).toBe("v");
+		});
 	});
 }

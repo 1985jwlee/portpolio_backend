@@ -14,6 +14,9 @@ export interface KeyValueCache<V> {
 	 * - 원본이 실패하면 기다리던 모두가 같은 오류를 받고, 다음 호출은 새로 읽는다.
 	 * - `timeoutMs` 가 지나면 `signal` 이 중단되고 모두 `TransientError` 를 받는다.
 	 *   원본이 `signal` 을 무시하면 옛 읽기는 뒤에서 계속 돈다.
+	 * - 성공이든 실패든 제때 끝난 읽기의 `signal` 은 나중에도 중단되지 않는다.
+	 * - `timeoutMs` 가 2^31-1 을 넘으면 2^31-1 로 다룬다.
+	 * - `timeoutMs` 가 0 이하이거나 `NaN`·`Infinity` 면 `load` 를 부르지 않고 `ValidationError` 로 거부한다.
 	 * - `invalidate` 뒤의 호출은 진행 중이던 읽기에 합류하지 않고 새로 읽는다.
 	 *   무효화 전에 온 호출은 옛 읽기의 결과를 그대로 받는다.
 	 * - 키에는 범위(`public` 또는 행위자)를 넣는다. 개인 값이 공개 키로 새지 않게 한다.
