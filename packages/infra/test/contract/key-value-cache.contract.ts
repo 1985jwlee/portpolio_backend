@@ -237,5 +237,16 @@ export function runKeyValueCacheContract(
 			pending[1]?.resolve("ok");
 			expect(await next).toBe("ok");
 		});
+
+		test("성공으로 끝난 읽기의 signal 은 timeoutMs 뒤에도 중단되지 않는다", async () => {
+			jest.useFakeTimers();
+			const cache = make();
+			const { pending, signals, load } = source();
+			const call = cache.getOrLoad("a", load, OPTIONS);
+			pending[0]?.resolve("v");
+			expect(await call).toBe("v");
+			jest.advanceTimersByTime(OPTIONS.timeoutMs);
+			expect(signals[0]?.aborted).toBe(false);
+		});
 	});
 }
