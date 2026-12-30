@@ -238,15 +238,20 @@ export function runKeyValueCacheContract(
 			expect(await next).toBe("ok");
 		});
 
+		// 직접 작성(H): 성공으로 끝난 읽기의 signal 은 timeoutMs 뒤에도 중단되지 않는다. 테스트코드 작성.
 		test("성공으로 끝난 읽기의 signal 은 timeoutMs 뒤에도 중단되지 않는다", async () => {
 			jest.useFakeTimers();
 			const cache = make();
 			const { pending, signals, load } = source();
 			const call = cache.getOrLoad("a", load, OPTIONS);
+			expect(pending.length).toBeGreaterThan(0);
 			pending[0]?.resolve("v");
-			expect(await call).toBe("v");
+			const res = await call;
+			expect(res).toBe("v");
 			jest.advanceTimersByTime(OPTIONS.timeoutMs);
-			expect(signals[0]?.aborted).toBe(false);
+			expect(signals.length).toBeGreaterThan(0);
+			expect(signals[0]?.aborted).toBeFalse();
 		});
+		// 직접 작성 끝
 	});
 }

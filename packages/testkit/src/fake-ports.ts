@@ -175,7 +175,11 @@ export class FakeKeyValueCache<V> implements KeyValueCache<V> {
 			this.#joined += 1;
 			return running;
 		}
-		const signal = AbortSignal.timeout(timeoutMs);
+		// 직접 작성(H): 원본 읽기 시간 초과.
+		const abctrl = new AbortController();
+		const { signal } = abctrl;
+		const timer = setTimeout(() => abctrl.abort(new DOMException("원본읽기 시간 초과", "TimeoutError")), timeoutMs);
+		// 직접 작성 끝
 		const timedOut = new Promise<never>((_resolve, reject) => {
 			signal.addEventListener("abort", () => {
 				reject(
@@ -187,11 +191,15 @@ export class FakeKeyValueCache<V> implements KeyValueCache<V> {
 				);
 			});
 		});
+
 		// `Promise.try` — 원본이 동기로 던져도 정리가 등록보다 먼저 돌지 않는다.
 		const flight: Promise<V> = Promise.race([
 			Promise.try(() => load(signal)),
 			timedOut,
 		]).finally(() => {
+			// 직접 작성(H): 예약한 타이머 취소
+			clearTimeout(timer);
+			// 직접 작성 끝
 			// 무효화 뒤에 새로 등록된 읽기는 지우지 않는다.
 			if (this.#inFlight.get(key) === flight) {
 				this.#inFlight.delete(key);
