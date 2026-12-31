@@ -145,7 +145,7 @@ flowchart TB
 | 논리 만료 | `softTtl` 이 지나면 **이전 값을 즉시 돌려주고** 백그라운드로 한 번만 갱신(stale-while-revalidate). `hardTtl` 이 지나면 값 사용 금지 |
 | 지터 | `softTtl × (1 ± 0.2)` 로 만료 시각을 흩뜨린다(키가 적어 효과는 작지만, 배포 직후 같은 시각에 채워진 키들의 동시 만료를 막는다) |
 | 원본 실패 | 읽기 실패는 **미스**로 취급하고 **실패를 캐시하지 않는다**. 단 `stale-if-error`: 공개·비결정적 표면(첫 페이지·흐름 요약·딜 목록 표시)은 `hardTtl` 안의 이전 값을 돌려준다(§9) |
-| 시간 제한 | 진행 중 `Promise` 에 `AbortSignal.timeout(timeoutMs)`(제안 1초). 지도자가 멈춰도 추종자가 무한히 기다리지 않는다 |
+| 시간 제한 | 진행 중 `Promise` 에 `AbortController` + `setTimeout(timeoutMs)`(제안 1초)를 걸고, 읽기가 끝나면 타이머를 거둔다(`AbortSignal.timeout` 은 취소할 수 없어 끝난 읽기의 신호까지 중단한다). 지도자가 멈춰도 추종자가 무한히 기다리지 않는다 |
 | 세대 가드 | 키별 `generation`. 무효화는 `generation++`. 지도자는 시작 시 세대를 기억하고, **끝났을 때 세대가 바뀌었으면 결과를 돌려주되 저장하지 않는다**(§4.3 경쟁 완화) |
 | 상한 | 키 수·바이트 상한(LRU). 첫 페이지는 키 1개, 스냅샷은 최근 head 2개, 딜 상세는 1,000개(제안) |
 | 키 | `<용도>:v<스키마 버전>:<범위>:<식별자>` — 예 `entries:v1:public:first`, `ws_snapshot:v1:public:<head>`, `deal:v1:public:<dealId>`. 범위(`public`/행위자)는 **키에 반드시 넣는다**(개인 값이 공개 키로 새지 않게) |
